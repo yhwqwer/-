@@ -115,27 +115,8 @@
             margin-bottom: 10px;
             min-width: 0;
         }
-        .boss-title-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
-            flex: 1;
-        }
-        .boss-thumb {
-            width: 24px;
-            height: 24px;
-            min-width: 24px;
-            min-height: 24px;
-            flex: 0 0 24px;
-            object-fit: contain;
-            border-radius: 4px;
-            background: #242424;
-            border: 1px solid #3d3d3d;
-            display: block;
-        }
         .boss-name {
-            font-size: 16px;
+            font-size: 17px;
             font-weight: bold;
             color: #ffffff;
             min-width: 0;
@@ -270,69 +251,15 @@
 
     <script>
         const bosses = [
-            {
-                id: 'papulatus',
-                name: '파풀라투스 ⏰',
-                hours: 24,
-                label: '24시간',
-                img: 'https://static.inven.co.kr/image_2011/site_image/maple/dataninfo/monsterscreen/s8500001.gif'
-            },
-            {
-                id: 'pianus',
-                name: '피아누스 🐟',
-                hours: 168,
-                label: '7일',
-                img: 'https://static.inven.co.kr/image_2011/site_image/maple/dataninfo/monsterscreen/s8510000.gif'
-            },
-            {
-                id: 'crimsonwood',
-                name: '크림슨우드 🌲',
-                hours: 168,
-                label: '7일',
-                img: 'https://static.inven.co.kr/image_2011/site_image/maple/dataninfo/monsterscreen/s9400592.gif'
-            },
-            {
-                id: 'spookyworld',
-                name: '스푸키월드 🧸',
-                hours: 168,
-                label: '7일',
-                img: 'https://static.inven.co.kr/image_2011/site_image/maple/dataninfo/monsterscreen/s9400583.gif'
-            },
-            {
-                id: 'zakum',
-                name: '일반자쿰 🗿',
-                hours: 24,
-                label: '1일',
-                img: 'https://i.namu.wiki/i/PJFCKjBGBvmsbwUQFyNxB1g3TxnBcg6WbFoHHvySyjUi6_Qr_j8FYbaZXCTX3eXiUxDhcPrWgbZX-SG6adZD4g.gif'
-            },
-            {
-                id: 'bergamot',
-                name: '베르가모트 🔥',
-                hours: 168,
-                label: '7일',
-                img: 'https://static.inven.co.kr/image_2011/site_image/maple/dataninfo/monsterscreen/s7220003.gif'
-            },
-            {
-                id: 'dunas',
-                name: '듀나스 🤖',
-                hours: 168,
-                label: '7일',
-                img: 'https://i.ytimg.com/vi/ZCCTE1j6cuI/maxresdefault.jpg'
-            },
-            {
-                id: 'nibelung',
-                name: '니벨룽겐 🛡️',
-                hours: 168,
-                label: '7일',
-                img: 'https://static.inven.co.kr/image_2011/site_image/maple/dataninfo/monsterscreen/s7220004.gif'
-            },
-            {
-                id: 'masu',
-                name: '마수 👹',
-                hours: 168,
-                label: '7일',
-                img: 'https://i.namu.wiki/i/zr_BmiDgLJl4pYklp6vHBnpJNvtYwxjO_Kbqw7xl8HbgYt4JS3JfB2V85ISllJCtvRAyYMKKQCEZqsqAANzqFA.webp'
-            }
+            { id: 'papulatus', name: '파풀라투스 ⏰', hours: 24, label: '24시간' },
+            { id: 'pianus', name: '피아누스 🐟', hours: 168, label: '7일' },
+            { id: 'crimsonwood', name: '크림슨우드 🌲', hours: 168, label: '7일' },
+            { id: 'spookyworld', name: '스푸키월드 🧸', hours: 168, label: '7일' },
+            { id: 'zakum', name: '일반자쿰 🗿', hours: 24, label: '1일' },
+            { id: 'bergamot', name: '베르가모트 🔥', hours: 168, label: '7일' },
+            { id: 'dunas', name: '듀나스 🤖', hours: 168, label: '7일' },
+            { id: 'nibelung', name: '니벨룽겐 🛡️', hours: 168, label: '7일' },
+            { id: 'masu', name: '마수 👹', hours: 168, label: '7일' }
         ];
 
         let currentChar = 'char1';
@@ -377,10 +304,7 @@
                 card.className = 'boss-card';
                 card.innerHTML = `
                     <div class="boss-header">
-                        <div class="boss-title-group">
-                            <img src="${boss.img}" alt="${boss.name} 이미지" class="boss-thumb" loading="lazy" onerror="this.style.visibility='hidden'">
-                            <span class="boss-name" title="${boss.name}">${boss.name}</span>
-                        </div>
+                        <span class="boss-name" title="${boss.name}">${boss.name}</span>
                         <span class="boss-cycle">주기: ${boss.label}</span>
                     </div>
                     <div class="time-info">
