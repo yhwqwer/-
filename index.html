@@ -39,25 +39,29 @@
             overflow-wrap: anywhere;
         }
         .controls-wrap {
-            max-width: 540px;
+            max-width: 780px;
             margin: 0 auto 20px auto;
             min-width: 0;
         }
         .char-tabs {
-            display: flex;
-            flex-wrap: wrap;
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 6px;
             margin-bottom: 10px;
         }
+        @media (max-width: 640px) {
+            .char-tabs {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
         .char-tab {
-            flex: 1 1 90px;
             min-width: 0;
-            padding: 10px 6px;
+            padding: 8px 6px;
             background: #1e1e1e;
             border: 1px solid #444;
             border-radius: 8px;
             color: #ccc;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: bold;
             cursor: pointer;
             text-align: center;
@@ -72,7 +76,15 @@
             border-color: #ffb74d;
         }
         .nick-edit-box {
-            text-align: right;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .current-char-label {
+            font-size: 12px;
+            color: #bbb;
         }
         .btn-nick {
             background: #2a2a2a;
@@ -235,12 +247,9 @@
     </header>
 
     <div class="controls-wrap">
-        <div class="char-tabs">
-            <div class="char-tab active" id="tab-char1" onclick="switchChar('char1')">닉네임1</div>
-            <div class="char-tab" id="tab-char2" onclick="switchChar('char2')">닉네임2</div>
-            <div class="char-tab" id="tab-char3" onclick="switchChar('char3')">닉네임3</div>
-        </div>
+        <div class="char-tabs" id="char-tabs"></div>
         <div class="nick-edit-box">
+            <span class="current-char-label" id="current-char-label">선택 슬롯: 1번 (닉네임1)</span>
             <button class="btn-nick" onclick="changeNickname()">✏️ 현재 탭 닉네임 변경</button>
         </div>
     </div>
@@ -250,6 +259,9 @@
     <footer>made by 더셈</footer>
 
     <script>
+        const CHAR_COUNT = 18;
+        const charIds = Array.from({ length: CHAR_COUNT }, (_, i) => `char${i + 1}`);
+
         const bosses = [
             { id: 'papulatus', name: '파풀라투스 ⏰', hours: 24, label: '1일' },
             { id: 'pianus', name: '피아누스 🐟', hours: 168, label: '7일' },
@@ -273,13 +285,33 @@
         let currentChar = 'char1';
         let timerIntervals = {};
 
-        function loadNicknames() {
-            ['char1', 'char2', 'char3'].forEach(id => {
+        function renderCharTabs() {
+            const tabsContainer = document.getElementById('char-tabs');
+            tabsContainer.innerHTML = '';
+
+            charIds.forEach((id, idx) => {
+                const tab = document.createElement('div');
+                tab.className = `char-tab${id === currentChar ? ' active' : ''}`;
+                tab.id = `tab-${id}`;
+                tab.onclick = () => switchChar(id);
+
                 const savedNick = localStorage.getItem(`nick_${id}`);
-                if (savedNick) {
-                    document.getElementById(`tab-${id}`).innerText = savedNick;
-                }
+                const displayText = savedNick || `닉네임${idx + 1}`;
+                tab.innerText = displayText;
+                tab.title = `${idx + 1}번 슬롯: ${displayText}`;
+                tabsContainer.appendChild(tab);
             });
+
+            updateCurrentCharLabel();
+        }
+
+        function updateCurrentCharLabel() {
+            const idx = charIds.indexOf(currentChar);
+            const nick = document.getElementById(`tab-${currentChar}`)?.innerText || '';
+            const labelEl = document.getElementById('current-char-label');
+            if (labelEl && idx !== -1) {
+                labelEl.innerText = `선택 슬롯: ${idx + 1}번 (${nick})`;
+            }
         }
 
         function changeNickname() {
@@ -288,19 +320,23 @@
             if (!newNick || !newNick.trim()) return;
 
             const trimmed = newNick.trim();
-            document.getElementById(`tab-${currentChar}`).innerText = trimmed;
+            const idx = charIds.indexOf(currentChar);
+            const tabEl = document.getElementById(`tab-${currentChar}`);
+            tabEl.innerText = trimmed;
+            tabEl.title = `${idx + 1}번 슬롯: ${trimmed}`;
             localStorage.setItem(`nick_${currentChar}`, trimmed);
+            updateCurrentCharLabel();
         }
 
         function switchChar(charId) {
             currentChar = charId;
             document.querySelectorAll('.char-tab').forEach(tab => tab.classList.remove('active'));
             document.getElementById(`tab-${charId}`).classList.add('active');
-            init();
+            updateCurrentCharLabel();
+            renderBosses();
         }
 
-        function init() {
-            loadNicknames();
+        function renderBosses() {
             Object.values(timerIntervals).forEach(interval => clearInterval(interval));
             timerIntervals = {};
 
@@ -335,6 +371,11 @@
                     startTimer(boss.id, data.clearTime, data.respawnTime);
                 }
             });
+        }
+
+        function init() {
+            renderCharTabs();
+            renderBosses();
         }
 
         function setKilled(bossId, hours) {
