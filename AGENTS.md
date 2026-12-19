@@ -6,8 +6,8 @@
 
 메이플랜드 보스 타이머. 보스를 잡은 시각을 기록하면 다시 입장할 수 있는 시각을 보여주는 사이트다. 운영 주소는 https://yhwqwer.github.io/-/ 이다.
 
-- **지금:** 루트의 `index.html` 하나가 전부다. 서버가 없고, 기록은 브라우저의 `localStorage`에만 있다.
-- **진행 중:** 서버 저장, 디스코드 로그인, 타이머 공유를 추가한다. 문서에 나오는 `js/`, `css/`, `worker/`, `.github/workflows/`는 아직 없을 수 있으니, 있다고 가정하지 말고 확인한다.
+- **지금:** `index.html`, `css/`, `js/`를 배포할 때 하나로 합친다. 서버가 없고, 기록은 브라우저의 `localStorage`에만 있다.
+- **진행 중:** 서버 저장, 디스코드 로그인, 타이머 공유를 추가한다. 문서에 나오는 `worker/`와 일부 `js/` 파일은 아직 없을 수 있으니, 있다고 가정하지 말고 확인한다.
 
 ## 먼저 읽을 문서
 
@@ -24,8 +24,10 @@
 ## 명령
 
 ```sh
-npm ci --prefix tests     # 처음 한 번
-npm test --prefix tests   # 테스트
+npm ci          # 처음 한 번 (Node 22.19 이상)
+npm run dev     # 내 컴퓨터에서 사이트 열기. index.html을 더블클릭하면 동작하지 않는다
+npm test        # 테스트
+npm run build   # 하나로 합치기. 결과는 dist/index.html
 ```
 
 ## 반드시 지킬 것

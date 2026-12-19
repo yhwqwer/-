@@ -1,12 +1,17 @@
 // 공통 규칙 C-1: 유저가 입력했거나 서버에서 받은 값을 HTML로 해석되게 넣지 않는다.
-// 실행: cd tests && npm ci && npm test
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM, VirtualConsole } = require('jsdom');
+// 실행: npm ci && npm test
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import { buildPage, openSite, ui } from './open-site.js';
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const root = new URL('../', import.meta.url);
+const sourceFiles = [
+  'index.html',
+  ...fs.readdirSync(new URL('js/', root), { recursive: true })
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => `js/${name.replaceAll('\\', '/')}`),
+];
 
 // 실패했을 때 보여주는 문구. "문제: 이 규칙이 막는 것" 형식으로, 개발자가 아니어도 이유를 알 수 있게 쓰되, 무엇을 지키는지는 정확한 용어로 적는다.
 const WHY = '닉네임 등에 숨긴 스크립트가 다른 유저의 브라우저에서 실행되어 로그인 키(토큰)를 훔치는 공격(XSS)을 막기 위한 규칙';
@@ -20,11 +25,12 @@ const ALLOWED = new Set(['boss.id', 'boss.name', 'boss.label', 'boss.hours']);
 
 const FORBIDDEN = /\b(?:insertAdjacentHTML|createContextualFragment|setHTMLUnsafe|parseFromString|srcdoc)\b|\bdocument\.write(?:ln)?\b|\beval\s*\(|\bnew\s+Function\b/g;
 const ASSIGN = /\.(?:innerHTML|outerHTML)\s*(?:\+|\?\?|\|\||&&)?=(?!=)\s*/g;
-const FIXED = /^(?:'[^'\\\n]*'|"[^"\\\n]*"|`([^`\\]*)`)\s*(?:;|\r?\n)/;
+// 세미콜론(;)까지 확인한다. 줄이 바뀌어도 다음 줄에서 "+ name"처럼 값을 이어 붙일 수 있다.
+const FIXED = /^(?:'[^'\\\n]*'|"[^"\\\n]*"|`([^`\\]*)`)\s*;/;
 
-function findUnsafe(source) {
+function findUnsafe(source, fileName = '') {
   const found = [];
-  const report = (index, why) => found.push(`${problem(why)} (index.html ${source.slice(0, index).split('\n').length}번째 줄)`);
+  const report = (index, why) => found.push(`${problem(why)} (${fileName} ${source.slice(0, index).split('\n').length}번째 줄)`);
 
   for (const m of source.matchAll(FORBIDDEN)) report(m.index, `글자를 코드로 실행할 수 있는 기능(${m[0]}) 사용`);
   for (const m of source.matchAll(ASSIGN)) {
@@ -41,7 +47,10 @@ function findUnsafe(source) {
 }
 
 test('코드: 고정 문구가 아닌 값을 HTML로 넣지 않는다', () => {
-  assert.deepEqual(findUnsafe(html), []);
+  assert.ok(sourceFiles.includes('js/main.js'), '검사할 파일을 찾지 못함');
+  for (const name of sourceFiles) {
+    assert.deepEqual(findUnsafe(fs.readFileSync(new URL(name, root), 'utf8'), name), []);
+  }
 });
 
 test('코드: 검사기가 위험한 코드를 찾아낸다', () => {
@@ -49,6 +58,8 @@ test('코드: 검사기가 위험한 코드를 찾아낸다', () => {
     'el.innerHTML = name;',
     'el.innerHTML += name;',
     "el.innerHTML = '<b>' + name + '</b>';",
+    "el.innerHTML = '<b>'\n  + name;",
+    'el.innerHTML = `<b>`\n  .concat(name);',
     'el.innerHTML = `<b>${name}</b>`;',
     'el.outerHTML = name;',
     "el.insertAdjacentHTML('beforeend', name);",
@@ -72,36 +83,18 @@ const ATTACKS = [
   `');window.hacked=1;//${MARK}`,
 ];
 
-// 화면 구조에 기대는 부분은 여기에만 둔다. 구조가 바뀌면 이 객체만 고친다.
-const ui = {
-  savedNicknames: (names) => Object.fromEntries(names.map((name, i) => [`nick_char${i + 1}`, name])),
-  characters: (document) => [...document.querySelectorAll('.char-tab')],
-  rename: (document) => document.querySelector('.btn-nick').click(),
-};
+const savedNicknames = (names) => Object.fromEntries(names.map((name, i) => [`nick_char${i + 1}`, name]));
+
+const page = await buildPage();
 
 // 페이지를 실제로 실행하면서, HTML로 해석되는 모든 통로에 들어온 문자열을 기록한다.
-async function openSite({ storage = {}, ask = () => null } = {}) {
+async function openAndWatch(options) {
   const written = [];
-  const errors = [];
-  const virtualConsole = new VirtualConsole();
-  virtualConsole.on('jsdomError', (e) => errors.push(e.detail?.stack ?? e.message));
-
-  const dom = new JSDOM(html, {
-    url: 'https://example.test/',
-    runScripts: 'dangerously',
-    virtualConsole,
-    beforeParse(window) {
-      for (const [k, v] of Object.entries(storage)) window.localStorage.setItem(k, v);
-      window.prompt = ask;
-
-      // jsdom에는 innerText가 없다. 글자로만 다루는 점이 같은 textContent로 대신한다.
-      Object.defineProperty(window.HTMLElement.prototype, 'innerText', {
-        configurable: true,
-        get() { return this.textContent; },
-        set(v) { this.textContent = v; },
-      });
-
-      for (const [proto, name] of [[window.Element.prototype, 'innerHTML'], [window.Element.prototype, 'outerHTML']]) {
+  const site = await openSite(page, {
+    ...options,
+    beforeRun(window) {
+      for (const name of ['innerHTML', 'outerHTML']) {
+        const proto = window.Element.prototype;
         const original = Object.getOwnPropertyDescriptor(proto, name);
         Object.defineProperty(proto, name, { ...original, set(v) { written.push(String(v)); original.set.call(this, v); } });
       }
@@ -111,8 +104,7 @@ async function openSite({ storage = {}, ask = () => null } = {}) {
       }
     },
   });
-  await new Promise((resolve) => dom.window.addEventListener('load', resolve));
-  return { window: dom.window, document: dom.window.document, written, errors };
+  return { ...site, written };
 }
 
 function assertSafe({ window, document, written, errors }) {
@@ -129,7 +121,7 @@ function assertSafe({ window, document, written, errors }) {
 
 // 페이지를 여는 것이 가장 오래 걸리므로, 한 번 열어서 모든 입력값을 확인한다.
 test('실행: 저장된 닉네임이 글자로만 보인다', async (t) => {
-  const site = await openSite({ storage: ui.savedNicknames(ATTACKS) });
+  const site = await openAndWatch({ storage: savedNicknames(ATTACKS) });
   t.after(() => site.window.close());
 
   for (const i of ATTACKS.keys()) {
@@ -141,7 +133,7 @@ test('실행: 저장된 닉네임이 글자로만 보인다', async (t) => {
 
 test('실행: 새로 입력한 닉네임이 글자로만 보인다', async (t) => {
   let answer;
-  const site = await openSite({ ask: () => answer });
+  const site = await openAndWatch({ ask: () => answer });
   t.after(() => site.window.close());
 
   for (answer of ATTACKS) {

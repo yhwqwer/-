@@ -1,34 +1,55 @@
-name: 사이트 배포
+name: 사이트
 
 on:
   push:
-    branches: [main]
-    paths: [index.html]
+    branches: [main, develop]
+    paths: &site-files
+      - index.html
+      - css/**
+      - js/**
+      - tests/**
+      - package.json
+      - package-lock.json
+      - vite.config.js
+      - .github/workflows/site.yml
+  pull_request:
+    paths: *site-files
   workflow_dispatch: # 손으로 실행하는 버튼
 
 permissions:
   contents: read
 
 jobs:
-  upload:
-    name: 파일 올리기
-    if: github.ref == 'refs/heads/main'
+  test:
+    name: 테스트와 빌드
     runs-on: ubuntu-latest
+    # 같은 브랜치에 연달아 올리면 앞의 테스트는 취소한다.
+    concurrency:
+      group: site-test-${{ github.ref }}
+      cancel-in-progress: true
     # 올린 파일의 이름. 다시 실행해도(Re-run) 이름이 겹치지 않게 실행 횟수를 붙인다.
     outputs:
       page: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
-      - name: 올릴 파일 모으기
-        run: mkdir _site && cp index.html _site/
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
         with:
           name: github-pages-${{ github.run_attempt }}
+          path: dist
 
   # 올린 직후에는 파일을 찾지 못할 때가 있어 배포를 다른 job으로 나눈다. https://github.com/actions/deploy-pages/issues/451
   deploy:
     name: 운영 사이트 배포
-    needs: upload
+    needs: test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # 실행 중인 배포는 취소하지 않는다. 기다리는 배포는 더 새로운 배포가 오면 취소되고, 새 배포에 앞의 변경도 들어 있다.
     concurrency:
@@ -44,4 +65,4 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v5
         with:
-          artifact_name: ${{ needs.upload.outputs.page }}
+          artifact_name: ${{ needs.test.outputs.page }}

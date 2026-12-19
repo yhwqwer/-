@@ -1,0 +1,231 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    background-color: #121212;
+    color: #f5f5f5;
+    padding: 20px 15px;
+    max-width: 1280px;
+    margin: 0 auto;
+    min-width: 0;
+}
+header {
+    text-align: center;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #333;
+}
+h1 {
+    font-size: 21px;
+    color: #ffb74d;
+    margin-bottom: 4px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.subtitle {
+    font-size: 12px;
+    color: #aaa;
+    overflow-wrap: anywhere;
+}
+.controls-wrap {
+    max-width: 780px;
+    margin: 0 auto 20px auto;
+    min-width: 0;
+}
+.char-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+}
+@media (max-width: 640px) {
+    .char-tabs {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+.char-tab {
+    min-width: 0;
+    padding: 8px 6px;
+    background: #1e1e1e;
+    border: 1px solid #444;
+    border-radius: 8px;
+    color: #ccc;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.char-tab.active {
+    background: #ff9800;
+    color: #121212;
+    border-color: #ffb74d;
+}
+.nick-edit-box {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.current-char-label {
+    font-size: 12px;
+    color: #bbb;
+}
+.btn-nick {
+    background: #2a2a2a;
+    color: #ddd;
+    border: 1px solid #555;
+    padding: 5px 10px;
+    font-size: 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+}
+#boss-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+    align-items: start;
+    width: 100%;
+    min-width: 0;
+}
+@media (min-width: 1020px) {
+    #boss-list {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+.boss-card {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.boss-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    min-width: 0;
+}
+.boss-name {
+    font-size: 17px;
+    font-weight: bold;
+    color: #ffffff;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.boss-cycle {
+    font-size: 11px;
+    background: #2c2c2c;
+    color: #ffb74d;
+    border: 1px solid #444;
+    padding: 3px 8px;
+    border-radius: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.time-info {
+    font-size: 12px;
+    color: #bbb;
+    margin-bottom: 10px;
+    line-height: 1.5;
+    background: #141414;
+    border: 1px solid #282828;
+    padding: 8px 12px;
+    border-radius: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.time-value {
+    color: #ffffff;
+    font-weight: 700;
+}
+.timer-display {
+    font-size: 16px;
+    font-weight: bold;
+    text-align: center;
+    padding: 10px;
+    background: #141414;
+    border: 1px solid #333;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    color: #66bb6a;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.timer-display.ready {
+    color: #ff5252;
+    background: #2a1515;
+    border-color: #6b2626;
+}
+.btn-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto;
+    min-width: 0;
+}
+button, .btn-file-like {
+    width: 100%;
+    min-width: 0;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s, opacity 0.2s;
+    text-align: center;
+    display: block;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+button:active, .btn-file-like:active {
+    opacity: 0.8;
+}
+.btn-primary {
+    background: #ff9800;
+    color: #121212;
+}
+.btn-manual {
+    background: #455a64;
+    color: #ffffff;
+}
+.btn-reset {
+    background: #2a2a2a;
+    color: #aaa;
+    border: 1px solid #444;
+    margin-top: 2px;
+}
+.hidden-datetime {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 0;
+    height: 0;
+}
+footer {
+    text-align: center;
+    margin-top: 30px;
+    padding-bottom: 20px;
+    font-size: 11px;
+    color: #777;
+    overflow-wrap: anywhere;
+}
