@@ -1,6 +1,6 @@
 # 다기기 지원과 타이머 공유 요구사항
 
-> 상태: 초안 v26 (2026-12-19)
+> 상태: 초안 v28 (2026-12-19)
 > 대상: 메이플랜드 보스 타이머 (`index.html`, GitHub Pages)
 > 화면 흐름: [보스 타이머 화면과 흐름](https://claude.ai/artifact/UeePJ91UrcXbAC2wqiS5Eo)
 > 빠진 번호는 논의 중에 기각했거나 다른 항목에 합친 항목이다.
@@ -267,9 +267,11 @@
 
 ## 8. 기술 구성
 
-- **프론트엔드:** 루트의 `index.html`, GitHub Pages
+파일 구조, 환경, 배포, 비용은 저장소 전체에 적용되는 [개발 구조와 배포](../개발-구조와-배포.md)에 있다.
+
+- **프론트엔드:** `index.html`, `css/`, `js/`. 배포할 때 하나로 합쳐 GitHub Pages에 올린다.
 - **백엔드:** `worker/`의 Cloudflare Workers(TypeScript)와 D1
-- **CI/CD:** GitHub Actions. `worker/`를 바꾼 PR은 검사와 테스트를 하고, `main`에 머지되면 D1 마이그레이션 후 배포한다.
+- **CI/CD:** GitHub Actions. `worker/`를 바꾼 PR은 검사와 테스트를 하고, 머지되면 D1 마이그레이션 후 배포한다. `develop`은 개발용, `main`은 운영용 환경에 배포한다.
 - **시크릿:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DISCORD_CLIENT_SECRET`
 - **JWT 서명 키:** Worker 시크릿에 직접 등록한다. GitHub Actions에는 두지 않는다(5.2).
 
@@ -297,6 +299,6 @@
 ## 11. 정할 것과 확인할 것
 
 - [ ] 디스코드 앱에서 연 링크가 기본 브라우저와 저장 공간을 공유하는지
-- [ ] Cloudflare 계정과 디스코드 애플리케이션의 소유자 (현재 가정: Sony-String)
-- [ ] Workers와 D1의 현재 무료 한도
+- [ ] DB 저장 단위와 테이블
+- [ ] API 목록, 로그인 흐름, 권한 확인
 - [ ] Workers의 요청 수 제한 기능을 무료 플랜에서 쓸 수 있는지 (7장 요청 수 제한)
