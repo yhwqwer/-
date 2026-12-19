@@ -1,6 +1,6 @@
 # DB 스키마
 
-> 상태: 초안 v13 (2026-12-20)
+> 상태: 초안 v14 (2026-12-20)
 > 기준: [요구사항 초안 v38](multi-device-requirements.md)
 > DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
@@ -30,11 +30,11 @@ erDiagram
 ```sql
 -- 보스 목록. 사라진 보스는 지우지 않고 is_active를 0으로 바꾼다.
 CREATE TABLE bosses (
-  id             TEXT    PRIMARY KEY,        -- 'zakum'. 지금 사이트의 id를 그대로 쓴다
-  name           TEXT    NOT NULL,
-  cooldown_hours INTEGER NOT NULL CHECK (cooldown_hours > 0),
-  sort_order     INTEGER NOT NULL,
-  is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+  id               TEXT    PRIMARY KEY,      -- 'zakum'. 지금 사이트의 id를 그대로 쓴다
+  name             TEXT    NOT NULL,
+  cooldown_minutes INTEGER NOT NULL CHECK (cooldown_minutes > 0),  -- 분 단위. 1일은 1440, 7일은 10080
+  sort_order       INTEGER NOT NULL,
+  is_active        INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
 );
 
 CREATE TABLE accounts (

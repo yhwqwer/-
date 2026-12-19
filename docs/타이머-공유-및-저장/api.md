@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
 > 상태: 초안 v9 (2026-12-20)
-> 기준: [요구사항 초안 v38](multi-device-requirements.md), [DB 스키마 초안 v13](db-schema.md)
+> 기준: [요구사항 초안 v38](multi-device-requirements.md), [DB 스키마 초안 v14](db-schema.md)
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 공통 약속
@@ -95,7 +95,7 @@
 ```json
 {
   "account": { "name": "디스코드 이름", "avatarUrl": "https://…" },
-  "bosses": [{ "id": "zakum", "name": "일반자쿰 🗿", "cooldownHours": 24 }],
+  "bosses": [{ "id": "zakum", "name": "일반자쿰 🗿", "cooldownMinutes": 1440 }],
   "timer": {
     "characters": [
       { "id": 57, "createRequestId": "0b9e…", "nickname": "달빛궁수", "records": { "zakum": 1797672871000 } }
@@ -104,6 +104,7 @@
 }
 ```
 
+- `cooldownMinutes`는 쿨타임을 분으로 나타낸 값이다. 화면의 "주기: 1일"은 사이트가 이 값으로 만든다.
 - 비로그인이면 `account`가 `null`이다. 계정에 아직 타이머가 없으면 `timer`가 `null`이다.
 - **AT와 수정 키가 모두 없으면** 처음 온 유저로 보고 `account`와 `timer`를 `null`로 준다. 사이트는 빈 타이머를 보여준다(G-9).
 - **AT나 수정 키가 있는데 맞지 않으면** 빈 타이머로 답하지 않고 거절한다(`login_expired`, `no_permission`). 빈 타이머를 보여주면 유저가 기록이 모두 사라진 줄 알 수 있기 때문이다.
