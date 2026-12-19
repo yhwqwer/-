@@ -1,7 +1,7 @@
 # DB 스키마
 
-> 상태: 초안 v5 (2026-12-19)
-> 기준: [요구사항 초안 v33](multi-device-requirements.md)
+> 상태: 초안 v13 (2026-12-20)
+> 기준: [요구사항 초안 v38](multi-device-requirements.md)
 > DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 한눈에 보기
@@ -63,28 +63,27 @@ CREATE TABLE timers (
 );
 
 CREATE TABLE characters (
-  timer_id   INTEGER NOT NULL REFERENCES timers(id) ON DELETE CASCADE,
-  id         TEXT    NOT NULL,               -- 브라우저가 만든 값 (3.3)
-  nickname   TEXT    NOT NULL,
-  sort_order INTEGER NOT NULL,
-  PRIMARY KEY (timer_id, id)
-) WITHOUT ROWID;
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,  -- DB가 발급한다. 지운 번호는 다시 쓰지 않는다
+  timer_id          INTEGER NOT NULL REFERENCES timers(id) ON DELETE CASCADE,
+  create_request_id TEXT    NOT NULL,                   -- 같은 캐릭터가 두 개 생기는 것을 막는다 (3.2)
+  nickname          TEXT    NOT NULL,
+  sort_order        INTEGER NOT NULL,
+  UNIQUE (timer_id, create_request_id)                  -- timer_id로 찾는 인덱스도 겸한다
+);
 
 -- 초기화하면 행을 지운다. 입장 가능 시각은 저장하지 않고 계산한다.
 CREATE TABLE boss_records (
-  timer_id     INTEGER NOT NULL,
-  character_id TEXT    NOT NULL,
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
   boss_id      TEXT    NOT NULL REFERENCES bosses(id),
   cleared_at   INTEGER NOT NULL,
-  PRIMARY KEY (timer_id, character_id, boss_id),
-  FOREIGN KEY (timer_id, character_id) REFERENCES characters(timer_id, id) ON DELETE CASCADE
+  PRIMARY KEY (character_id, boss_id)
 ) WITHOUT ROWID;
 
 -- 보는 사람은 계정 또는 비로그인 브라우저 중 정확히 하나다.
 CREATE TABLE read_permissions (
   timer_id   INTEGER NOT NULL REFERENCES timers(id) ON DELETE CASCADE,
   account_id TEXT    REFERENCES accounts(id) ON DELETE CASCADE,
-  guest_key  TEXT,                           -- 비로그인 브라우저마다 하나씩 주는 무작위 값
+  guest_key  TEXT,                           -- 비로그인 브라우저가 하나씩 만드는 무작위 값
   created_at INTEGER NOT NULL,
   CHECK ((account_id IS NULL) <> (guest_key IS NULL)),
   UNIQUE (account_id, timer_id),
@@ -98,8 +97,12 @@ CREATE INDEX read_permissions_by_timer ON read_permissions(timer_id);
 ## 3. 이렇게 정한 이유
 
 - **보스 기록마다 한 행:** 서로 다른 보스를 동시에 저장해도 둘 다 남는다(T-6). 같은 보스는 나중에 저장한 값이 남는다.
-- **`timer_id`로 시작하는 기본 키와 `WITHOUT ROWID`:** 한 타이머의 기록이 모여 있어 한 번에 읽는다. 별도 인덱스가 없어 저장할 때 쓰는 행도 줄어든다.
-- **캐릭터 ID는 타이머 안에서만 구분한다:** ID를 브라우저가 만들기 때문이다. 남의 캐릭터 ID를 알아내 보내도 남의 타이머에는 닿지 않는다.
+- **캐릭터 ID는 DB가 발급한다:** ID 하나로 캐릭터를 찾는다. `boss_records`에는 `timer_id`를 두지 않는다. 캐릭터를 알면 타이머도 알 수 있기 때문이다.
+- **캐릭터 ID만 믿지 않는다:** 1씩 늘어나는 번호라 남의 ID를 쉽게 짐작할 수 있다. 저장하고 지울 때마다 **그 캐릭터가 요청한 사람의 타이머에 속하는지** 같은 문장에서 확인한다.
+- **`characters.create_request_id`:** 새 캐릭터의 첫 저장이 두 번 와도 캐릭터가 하나만 생긴다. 브라우저가 캐릭터를 추가할 때 만들고, 저장될 때까지 같은 값을 쓴다. 같은 타이머 안에서만 비교한다.
+- **`timer_id`에 인덱스를 따로 두지 않는다:** `UNIQUE (timer_id, create_request_id)`의 인덱스가 `timer_id`로 시작하므로 타이머의 캐릭터를 찾을 때도 쓰인다. 하나 더 두면 캐릭터를 저장할 때 쓰는 행만 늘어난다.
+- **`AUTOINCREMENT`:** 지운 캐릭터의 번호를 새 캐릭터에 다시 쓰지 않는다. 다시 쓰면 다른 기기가 지워진 캐릭터에 보낸 기록이 새 캐릭터에 저장될 수 있다(T-12).
+- **`boss_records`의 기본 키와 `WITHOUT ROWID`:** 한 캐릭터의 기록이 모여 있다. 별도 인덱스가 없어 저장할 때 쓰는 행도 줄어든다.
 - **타이머 번호와 타이머 주소를 나눈다:** 공유 전체 초기화(S-4)는 주소를 바꿔야 한다. 번호를 주소로 쓰면 모든 기록의 번호까지 바꿔야 한다.
 - **수정 키와 초대 값은 그대로 저장한다:** 같은 요청이 다시 오면 수정 키를 다시 돌려줘야 하고(3.2), 공유 화면을 열 때마다 초대 링크를 보여줘야 한다(S-8). DB가 유출되면 이 값들도 드러난다는 점은 받아들인다.
 - **`timers`의 `UNIQUE` 다섯 개:** 모두 중복을 막는 동시에 그 값으로 타이머를 찾는 데 쓴다. 인덱스는 타이머 하나에 약 150바이트로, 1,000개에 약 0.15MB다(무료 DB 하나는 500MB). 격파를 저장할 때는 `timers`를 고치지 않으므로 쓰기도 늘지 않는다.
@@ -114,20 +117,23 @@ CREATE INDEX read_permissions_by_timer ON read_permissions(timer_id);
 |---|---|
 | 격파, 시각 입력 | `boss_records`에 넣거나 덮어쓴다. |
 | 초기화 | `boss_records`의 행을 지운다. |
-| 새 캐릭터의 첫 저장 | `characters`와 `boss_records`를 함께 넣는다. 이미 24개면 넣지 않는다. |
+| 새 캐릭터의 첫 저장 | `characters`와 `boss_records`를 함께 넣고, 발급된 캐릭터 ID를 돌려준다. 같은 `create_request_id`가 이미 있으면 그 캐릭터에 저장한다. 이미 24개면 넣지 않는다. |
 | 캐릭터 삭제 | `characters`의 행을 지운다. 기록은 함께 지워진다. |
-| 기존 기록 옮기기 (브라우저 → 서버, 처음 한 번) | 전체를 JSON 하나로 받아 `json_each`로 캐릭터와 기록을 두 문장으로 넣는다. D1은 문장 하나에 값을 100개까지만 받기 때문이다. |
-| 계정으로 옮기기 (로그인할 때) | `account_id`를 채우고 `edit_key`를 비운다. 캐릭터와 기록은 건드리지 않는다. 계정에 타이머가 이미 있으면 옮기지 않고 비로그인 타이머를 지운다(U-2). |
+| 기존 기록 옮기기 (브라우저 → 서버, 처음 한 번) | 전체를 JSON 하나로 받아 `json_each`로 캐릭터와 기록을 두 문장으로 넣는다. D1은 문장 하나에 값을 100개까지만 받기 때문이다. `create_request_id`에는 `char1` 같은 기존 값을 넣고, 이 값으로 기록과 캐릭터를 짝짓는다. 이미 있는 캐릭터와 기록은 바꾸지 않는다. |
+| 로그인 | 계정을 만들거나 이름과 사진을 갱신하고, 같은 트랜잭션에서 타이머와 읽기 권한을 옮긴다. |
+| 로그인 중 타이머 옮기기 | 계정에 타이머가 없으면 `account_id`를 채우고 `edit_key`를 비운다. 캐릭터와 기록은 건드리지 않는다. 계정에 타이머는 있지만 캐릭터가 없으면 아래의 합치기처럼 옮긴다. 양쪽에 모두 캐릭터가 있으면 바꾸지 않는다(U-2). |
+| 기록 합치기 | `characters`의 `timer_id`를 계정의 타이머로 바꾸고 비로그인 타이머를 지운다. 기록은 캐릭터를 따라온다. `char1`처럼 양쪽에 같은 `create_request_id`가 있을 수 있으므로 겹치지 않는 새 값으로 바꾸고, `sort_order`는 계정의 캐릭터 뒤로 민다. 개수는 검사하지 않는다(5.3). |
+| 기록을 합치지 않기 | 비로그인 타이머를 지운다. 캐릭터와 기록이 함께 지워진다. |
 | 처음 공유하기 | `share_address`, `invite_code`, `share_name`을 채운다. |
 | 초대 링크 새로 만들기 | `invite_code`만 바꾼다. |
 | 공유 전체 초기화 | `share_address`와 `invite_code`를 바꾸고 `read_permissions`를 지운다. |
 | 공유받은 목록에서 지우기 | 내 `read_permissions` 행을 지운다. 다시 보려면 초대 링크가 필요하다. |
-| 비로그인 읽기 권한을 계정으로 옮기기 | `guest_key`를 `account_id`로 바꾼다. 계정에 이미 있는 것과 내 타이머에 대한 것은 지운다. |
+| 로그인 중 읽기 권한 옮기기 | `guest_key`를 `account_id`로 바꾼다. 계정에 이미 있는 것과 내 타이머에 대한 것은 지운다. |
 | 탈퇴 | `accounts`의 행을 지운다. 타이머, 기록, 권한이 함께 지워진다. |
 
-**저장하는 방법:** 저장 하나는 D1의 `batch()` 하나로 보내 전부 되거나 전부 안 되게 한다. 권한(수정 키, 또는 계정과 토큰 버전), 보스, 시각을 확인하는 조건을 저장 문장에 함께 붙인다. 새 캐릭터와 첫 기록을 함께 넣을 때는 두 문장에 같은 조건을 붙여, 기록이 거절되면 캐릭터도 남지 않게 한다. 바뀐 행이 없으면 거절한 것이고, 이때만 이유를 다시 조회한다. 이미 지운 것을 다시 지우는 요청은 바뀐 행이 없어도 성공이다(3.3).
+**저장하는 방법:** 저장 하나는 D1의 `batch()` 하나로 보내 전부 되거나 전부 안 되게 한다. 권한(수정 키, 또는 계정과 토큰 버전), 보스, 시각을 확인하는 조건을 저장 문장에 함께 붙인다. 새 캐릭터와 첫 기록을 함께 넣을 때는 두 문장에 같은 조건을 붙여, 기록이 거절되면 캐릭터도 남지 않게 한다. 기록을 넣는 문장은 `create_request_id`로 캐릭터를 찾는다. 바뀐 행이 없으면 거절한 것이고, 이때만 이유를 다시 조회한다. 이미 지운 것을 다시 지우는 요청은 바뀐 행이 없어도 성공이다(3.3).
 
 ## 5. 확인한 것
 
-- SQLite에서 위 테이블을 만들고 테스트 시나리오 중 DB에 걸린 것(103, 106, 112, 116, 117, 121, 126, 129, 141, 142, 143, 153, 155, 201, 205, 206, 223, 303, 307, 309)을 SQL로 실행해 확인했다. 실제 D1에서는 아직 확인하지 않았다.
+- SQLite에서 위 테이블을 만들고 테스트 시나리오 중 DB에 걸린 것(103, 106, 112, 116, 117, 121, 126, 129, 141, 142, 143, 153, 155, 201, 202, 203, 204, 205, 206, 210, 223, 241, 243, 244, 303, 307, 309)을 SQL로 실행해 확인했다. 다른 유저의 캐릭터 ID로 요청하는 경우(134)도 확인했다. 로그인은 중간에 멈추면 전부 취소되는 것까지 확인했다. 실제 D1에서는 아직 확인하지 않았다.
 - 저장 하나에 쓰는 행은 **1행**이 될 것으로 본다. 그러면 무료 한도(하루 10만 행)로 하루 약 10만 번 저장할 수 있다. 개발용 D1을 만든 뒤 실제 값을 확인한다.
