@@ -14,21 +14,23 @@ export const FIRST = '닉네임'; // 저장된 캐릭터가 없을 때 보여주
 export const SITE = 'https://example.test/-/';
 export const NOW = new Date('2026-12-20T12:00:00').getTime();
 
-let page;
-async function buildPage() {
+let pages;
+// 폴더 이름 → 페이지. 첫 주소는 빈 글자다.
+async function buildPages() {
   const { output } = await build({ root, logLevel: 'silent', build: { write: false } });
-  return output.find((file) => file.fileName === 'index.html').source;
+  return new Map(output.map(({ fileName, source }) => [fileName.replace(/index\.html$/, ''), source]));
 }
 
 export const createClock = () => ({ now: NOW });
-export const startServer = (clock, options) => createFakeServer({ now: () => clock.now, ...options });
+export const startServer = (clock, options) => createFakeServer({ now: () => clock.now, site: SITE, ...options });
 
 // 사이트를 연다. 열고 나면 최신 내용을 불러오는 일까지 끝나 있다.
 // storage: 브라우저에 저장되어 있던 값. reopen()은 지금 값을 그대로 가지고 다시 연다.
-// address: 사이트 주소 뒤에 붙는 부분. 디스코드에서 돌아온 주소를 열 때 쓴다.
+// address: 사이트 주소 뒤에 붙는 부분. 초대 링크나 디스코드에서 돌아온 주소를 열 때 쓴다.
 // beforeRun: 페이지의 코드가 실행되기 전에 window를 바꿀 때 쓴다.
 export async function openSite(t, { storage = {}, clock = createClock(), server = startServer(clock), ask = () => null, address = '', beforeRun = () => {} } = {}) {
-  page ??= buildPage();
+  pages ??= buildPages();
+  const page = (await pages).get(address.replace(/\?.*/, ''));
   const errors = [];
   const virtualConsole = new VirtualConsole();
   let reloads = 0;
@@ -44,7 +46,7 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
   const repeating = new Map();
   let lastId = 0;
 
-  const dom = new JSDOM(await page, {
+  const dom = new JSDOM(page, {
     url: `${SITE}${address}`,
     runScripts: 'dangerously',
     pretendToBeVisual: true,
@@ -86,7 +88,9 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     window, document: window.document, server, clock, repeating, settle, pass, stored,
     copy: () => JSON.parse(window.localStorage.getItem('bossTimer.copy')),
     reloads: () => reloads,
-    sentTo: () => sentTo, // 디스코드로 보낸 주소. 보내지 않았으면 null
+    sentTo: () => sentTo, // 디스코드나 다른 타이머로 보낸 주소. 보내지 않았으면 null
+    address: () => window.location.href.slice(SITE.length), // 사이트 주소 뒤에 붙는 부분
+    follow: () => site.reopen({ address: sentTo.href.slice(SITE.length) }), // 보낸 주소를 연다
     // 로그인 버튼부터 눌러 디스코드에 다녀온 사이트를 준다. 디스코드가 준 코드가 곧 그 사람이다 (fake-server.js).
     async logIn(code, options) {
       await site.askLogIn();
@@ -218,6 +222,31 @@ function makeUi(document, settle) {
       document.querySelector('.btn-profile img').dispatchEvent(new document.defaultView.Event('error'));
       await settle();
     },
+    canShare: () => isVisible(document.getElementById('open-share')) && !document.getElementById('open-share').disabled,
+    askShare: () => click(document.getElementById('open-share')),
+    // 공유 모달에 보이는 내용
+    shown: () => ({ name: modal().querySelector('input').value, link: modal().querySelector('.share-link').value }),
+    typeTimerName(name) {
+      const input = modal().querySelector('input');
+      input.value = name;
+      input.dispatchEvent(new document.defaultView.Event('input'));
+    },
+    canSaveTimerName: () => !modal().querySelector('.share-save-name').disabled,
+    saveTimerName: () => click(modal().querySelector('.share-save-name')),
+    copyInvite: () => click(modal().querySelector('.share-copy')),
+    makeNewInvite: () => click(modal().querySelector('.share-new-invite')),
+    resetShare: () => click(modal().querySelector('.share-reset')),
+
+    // 보고 있는 공유받은 타이머의 이름. 내 타이머면 null
+    sharedName: () => (isVisible(document.getElementById('shared-title')) ? document.querySelector('.shared-name').textContent : null),
+    canOpenList: () => isVisible(document.getElementById('open-timer-list')),
+    askList: () => click(document.getElementById('open-timer-list')),
+    listed: () => [...modal().querySelectorAll('.timer-choice')].slice(1).map((button) => button.title), // 공유받은 타이머의 이름
+    openListed: (name) => click([...modal().querySelectorAll('.timer-choice')].find((button) => button.title === name)),
+    openMine: () => click(modal().querySelector('.timer-choice')),
+    leaveListed: (index) => click(modal().querySelectorAll('.timer-leave')[index]),
+    logInFromList: () => click(modal().querySelector('.btn-discord')),
+
     canMerge: () => Boolean(modal().querySelector('.btn-primary')) && modal().dataset.kind === 'merge',
     dropMerge: () => click(modal().querySelector('.btn-danger')),
     // 창의 바깥을 누른다. jsdom에서 창의 크기는 언제나 0이다.

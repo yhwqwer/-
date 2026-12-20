@@ -1,8 +1,8 @@
 // 내 타이머를 불러오고 저장한다. 주인인지, 캐릭터가 내 것인지는 저장하는 SQL의 조건으로 함께 확인한다.
 
-import { MAX_CHARACTERS } from '../../../js/timer-rules.js';
+import { FIRST_NICKNAME, MAX_CHARACTERS } from '../../../js/timer-rules.js';
 import { activeBosses, bossAccepts, type Boss } from '../boss/sql';
-import { read, sql, type Results, type Statements } from '../common/database';
+import { read, sql, type Results, type Sql, type Statements } from '../common/database';
 import { Rejection } from '../common/rejection';
 import type { ReadRequester, SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
@@ -120,6 +120,12 @@ export async function createCharacter(env: Env, requester: SaveRequester, { crea
   const { characterCount } = await findWhyNotSaved(env, requester, {});
   throw characterCount >= MAX_CHARACTERS ? new Rejection('invalid_input', { field: 'characters' }) : unknownReason();
 }
+
+// 캐릭터가 하나도 없으면 화면에 보이던 첫 캐릭터를 만든다 (T-18). 실행은 share/에서 다른 SQL과 한 번에 한다.
+export const createFirstCharacter = (timer: Sql) => sql`
+  INSERT INTO characters (timer_id, create_request_id, nickname, sort_order)
+  SELECT id, ${crypto.randomUUID()}, ${FIRST_NICKNAME}, 1 FROM timers
+  WHERE id = ${timer} AND NOT EXISTS (SELECT 1 FROM characters WHERE timer_id = ${timer})`;
 
 export async function renameCharacter(env: Env, requester: SaveRequester, characterId: number, nickname: string) {
   const [[saved]] = await changeTimer<[SavedCharacter]>(env, requester, [

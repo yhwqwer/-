@@ -5,7 +5,7 @@ import { makeLoginButton } from './login.js';
 import { makeButton, makeElement } from './safe-element.js';
 
 export function createProfileMenu({ document, modal, onLogIn, onOpenProfile, onLogOut }) {
-  const container = document.getElementById('account-bar');
+  const container = document.getElementById('account-menu');
   let shown = null;
   let opened = null; // 열려 있는 메뉴를 닫는 함수
 
@@ -54,8 +54,8 @@ export function createProfileMenu({ document, modal, onLogIn, onOpenProfile, onL
   }
 
   return {
-    show({ mode, loggedIn, account, accountBusy }) {
-      container.hidden = mode === 'logging_in';
+    show({ mode, page, loggedIn, account, accountBusy }) {
+      container.hidden = page.kind !== 'mine'; // 공유받은 타이머에서는 타이머 목록에서 로그인한다
       // 로그인이 풀렸으면 다시 로그인할 수 있게 로그인 버튼을 보여준다.
       const hasProfile = loggedIn && mode !== 'login_expired';
       const status = JSON.stringify([hasProfile, account, accountBusy]);

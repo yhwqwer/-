@@ -5,22 +5,36 @@ import {
   accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
   firstMadeNotice, selectedGoneNotice, startNewQuestion, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
 } from './notices.js';
+import { pagePath } from './page-address.js';
 import { cardId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
+import { createShareActions } from './share-actions.js';
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, findWrongTime } from './timer-rules.js';
 
 export function createUserActions({
-  state, api, storage, queue, modal, askLogin, askMerge, askProfile, drawScreens, now, newId, askNickname, isTabVisible, reloadPage, goToDiscord,
+  state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, now, newId,
+  askNickname, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage,
 }) {
   let loading = null;
-  let shownOwner = storage.readOwner(); // 화면에 보여주는 타이머의 주인 (browser-storage.js의 readOwner)
+  let shownOwner = null; // 화면에 보여주는 타이머의 주인. 공유받은 타이머면 보는 사람 (readWho)
   let askingMerge = false;
   let deniedEditKey = null; // 서버가 맞는 타이머가 없다고 답한 수정 키
   let usedSelected = false; // 캐릭터 추가를 기다리는 사이에 보고 있던 캐릭터를 썼는지
   let lateNotices = []; // 서버와 끊겨 알리지 못한 것. 다시 연결되면 알린다.
 
+  const isMine = () => state.page.kind === 'mine';
+  const readWho = () => (isMine() ? storage.readOwner() : storage.readViewer());
+
+  // 주소를 바꾸고 그 타이머를 처음부터 보여준다.
+  function goTo(page) {
+    state.page = page;
+    showAddress(page);
+    shownOwner = readWho();
+  }
+
   function draw() {
     state.loggedIn = storage.readLogin() !== null;
+    state.hasSharedTimers = storage.readViewer() !== null;
     drawScreens();
   }
 
@@ -35,7 +49,7 @@ export function createUserActions({
 
   // 화면에 보이던 타이머(owner)가 이제 쓰는 타이머가 아닌지. 다른 탭에서 로그인하거나 로그아웃하면 바뀐다.
   // 타이머가 없던 화면이면 다른 탭에서 만든 타이머를 이어서 쓴다.
-  const isOwnerChanged = (owner) => owner !== null && storage.readOwner() !== owner;
+  const isOwnerChanged = (owner) => owner !== null && readWho() !== owner;
 
   function tellOwnerChanged() {
     modal.tell(ownerChangedNotice);
@@ -48,17 +62,24 @@ export function createUserActions({
   async function loadLatest() {
     for (;;) {
       await queue.waitUntilEmpty();
+      if (state.page.kind === 'invite' && state.page.code && !storage.readLogin()) storage.makeGuestKey();
       // 로그인하거나 로그아웃했으면 (다른 탭에서 했을 수도 있다) 보여주던 타이머를 치운다.
-      if (storage.readOwner() !== shownOwner) {
-        shownOwner = storage.readOwner();
+      if (readWho() !== shownOwner) {
+        shownOwner = readWho();
         clearScreen();
       }
       const startedCount = queue.startedCount();
       const editKey = storage.readEditKey();
       const [content, error] = await load().then((loaded) => [loaded], (reason) => [null, reason]);
-      if (queue.startedCount() !== startedCount || storage.readOwner() !== shownOwner) continue;
+      if (queue.startedCount() !== startedCount || readWho() !== shownOwner) continue;
 
-      if (content) showLoaded(content);
+      // 내가 공유한 타이머면 내 타이머로 연다 (S-14).
+      if (content?.mine) {
+        goTo({ kind: 'mine' });
+        continue;
+      }
+      if (content && isMine()) showLoaded(content);
+      else if (content) showShared(content);
       else showLoadFailure(error, editKey);
       draw();
       if (state.mode !== 'ready') return false;
@@ -74,10 +95,22 @@ export function createUserActions({
   }
 
   async function load() {
-    const oldCharacters = storage.readOldCharacters();
-    if (oldCharacters.length === 0) return api.current().loadTimer();
+    const { kind, code, address } = state.page;
+    if (kind === 'invite') {
+      if (!code) throw new Rejected({ code: 'invite_invalid' });
+      return api.current().joinTimer(code);
+    }
+    if (kind === 'shared') {
+      // 로그인하지 않았고 초대 링크로 들어온 적도 없으면 볼 권한이 있을 수 없다.
+      if (!address || storage.readViewer() === null) throw new Rejected({ code: 'no_permission' });
+      return api.current().loadSharedTimer(address);
+    }
+    return storage.readOldCharacters().length > 0 ? importOldRecords() : api.current().loadTimer();
+  }
 
-    // 서버를 쓰기 전의 기록을 먼저 옮긴다 (G-11). 옮기면 최신 내용을 받는다.
+  // 서버를 쓰기 전의 기록을 서버로 옮긴다 (G-11). 옮기면 내 타이머의 최신 내용을 받는다.
+  async function importOldRecords() {
+    const oldCharacters = storage.readOldCharacters();
     try {
       const ids = storage.readImportIds(oldCharacters.map(({ number }) => number));
       const server = await prepareTimer(api.current());
@@ -105,15 +138,32 @@ export function createUserActions({
     storage.saveCopy(state.copy);
   }
 
+  function showShared({ address, name, bosses, timer }) {
+    if (state.page.kind === 'invite') goTo({ kind: 'shared', address });
+    state.load({ loadedAt: now(), name, bosses, characters: timer.characters });
+    state.mode = 'view_only';
+    storage.saveSharedCopy(address, state.copy);
+  }
+
   function showLoadFailure(error, editKey) {
     if (error.code === 'update_required') return showUpdateRequired();
+    if (!isMine() && ['no_permission', 'invite_invalid'].includes(error.code)) {
+      if (state.page.address) storage.deleteSharedCopy(state.page.address);
+      state.clear();
+      state.mode = error.code === 'invite_invalid' ? 'invite_invalid' : 'not_shared';
+      return;
+    }
     if (error.code === 'no_permission' || error.code === 'login_expired') {
-      storage.deleteCopy();
+      if (error.code === 'login_expired') storage.deleteCopies();
+      else storage.deleteCopy();
       state.clear();
       state.mode = error.code;
       deniedEditKey = editKey;
     } else {
       state.mode = error instanceof ImportFailed ? 'import_failed' : 'offline';
+      // 공유받은 타이머는 권한이 없어졌을 수 있어서, 서버와 연결하지 못했을 때만 사본을 보여준다 (T-17).
+      const copy = state.page.address && !state.hasContent ? storage.readSharedCopy(state.page.address) : null;
+      if (copy) state.load(copy);
     }
   }
 
@@ -133,7 +183,7 @@ export function createUserActions({
     if (storage.readOwner() === null) {
       const { editKey } = await server.createTimer(storage.readNewTimerId());
       storage.saveEditKey(editKey);
-      shownOwner = storage.readOwner();
+      shownOwner = readWho();
     }
     return api.current();
   }
@@ -230,10 +280,17 @@ export function createUserActions({
 
   // ── 로그인 ──
 
-  // 디스코드에서 돌아온 로그인을 마친다 (U-6). 로그인하지 못했으면 그 이유를 준다 (notices.js의 loginFailedNotice).
+  // 디스코드에서 돌아온 로그인을 마친다 (U-6). 로그인하지 못했으면 그 이유를 준다 (failure, notices.js의 loginFailedNotice).
+  // share: 공유 모달을 이어서 열어야 하는지 (G-14)
   async function finishLogin({ code, cancelled, ...returned }) {
     // 이 브라우저가 시작한 로그인이 아니면 남이 만든 링크일 수 있다 (5.2).
-    if (!storage.finishLoginState(returned.state)) return storage.readLogin() ? null : 'wrong_state';
+    const returnTo = storage.finishLoginState(returned.state);
+    if (!returnTo) return { failure: storage.readLogin() ? null : 'wrong_state', share: false };
+    goTo(readPage(returnTo.page));
+    return { failure: await sendLogin(code, cancelled), share: returnTo.share };
+  }
+
+  async function sendLogin(code, cancelled) {
     if (!code) return cancelled ? 'cancelled' : 'failed';
 
     const server = api.current();
@@ -242,9 +299,10 @@ export function createUserActions({
     draw();
     try {
       const { token, askMerge: guest, ...content } = await server.logIn(code);
-      storage.saveLogin(token, guest?.characterCount ?? null, server.editKey);
-      shownOwner = storage.readOwner();
-      showLoaded(content);
+      storage.saveLogin(token, guest?.characterCount ?? null, server);
+      shownOwner = readWho();
+      if (isMine()) showLoaded(content);
+      else state.mode = 'loading';
       return null;
     } catch (error) {
       state.mode = 'loading';
@@ -254,14 +312,14 @@ export function createUserActions({
     }
   }
 
-  // failure: 방금 로그인하지 못한 이유
-  async function logIn(failure = null) {
-    if (!await askLogin(failure && loginFailedNotice(failure))) return;
+  // failure: 방금 로그인하지 못한 이유   forShare: 로그인한 뒤 공유 모달을 이어서 열지 (G-14)
+  async function logIn({ failure = null, forShare = false } = {}) {
+    if (!await askLogin(failure && loginFailedNotice(failure), forShare)) return;
     state.accountBusy = true;
     draw();
     try {
       // 예전 기록을 아직 옮기지 못했으면 먼저 옮긴다 (5.3).
-      if (storage.readOldCharacters().length > 0 && !await refresh()) {
+      if (storage.readOldCharacters().length > 0 && !await importBeforeLogin()) {
         if (state.mode !== 'update_required') modal.tell(importFirstNotice);
         return;
       }
@@ -271,8 +329,21 @@ export function createUserActions({
       draw();
     }
     const loginState = newId();
-    storage.saveLoginState(loginState);
+    // 쓸 수 없는 초대 링크로 돌아가면 또 같은 안내만 나오므로 내 타이머로 돌아간다.
+    storage.saveLoginState(loginState, { page: state.mode === 'invite_invalid' ? '' : pagePath(state.page), share: forShare });
     goToDiscord(loginState);
+  }
+
+  // 옮겼으면 true를 준다. 공유받은 타이머를 보는 중이면 화면은 그대로 둔다.
+  async function importBeforeLogin() {
+    if (isMine()) return refresh();
+    try {
+      await importOldRecords();
+      return true;
+    } catch (error) {
+      if (error.code === 'update_required') showUpdateRequired();
+      return false;
+    }
   }
 
   function logOut() {
@@ -374,25 +445,34 @@ export function createUserActions({
     await logOut();
   }
 
+  const shareActions = createShareActions({
+    state, api, storage, queue, modal, askTimer, openShareModal, draw, refresh, tellOwnerChanged, showUpdateRequired, logIn, copyText, openPage,
+  });
+
   return {
     // 페이지를 열 때. 최신 내용을 기다리는 동안 사본을 보여준다 (T-17).
+    // page: 주소가 가리키는 타이머 (page-address.js)
     // loginReturn: 디스코드에서 돌아왔으면 그 내용 (discord-login.js). 아니면 null
-    async open(loginReturn) {
+    async open(page, loginReturn) {
+      state.page = page;
+      shownOwner = readWho();
       let failure = null;
+      let share = false;
       if (loginReturn) {
         // 로그인하는 사이에 탭으로 돌아와도 따로 불러오지 않고 함께 기다린다.
         loading = finishLogin(loginReturn).finally(() => { loading = null; });
-        failure = await loading;
+        ({ failure, share } = await loading);
       }
-      if (state.mode === 'loading') {
+      if (state.mode === 'loading' && isMine()) {
         const copy = storage.readCopy();
         if (copy) state.load(copy);
       }
       draw();
       if (failure === 'update_required') return showUpdateRequired();
-      if (failure) logIn(failure);
+      if (failure) logIn({ failure, forShare: share });
       if (state.mode === 'loading') await refresh();
       await chooseMerge();
+      if (share && !failure && state.postponedMerge === null) await shareActions.openShare();
     },
 
     // 탭으로 돌아올 때 (T-8)
@@ -404,7 +484,7 @@ export function createUserActions({
 
     // 다른 탭이나 창에서 로그인하거나 로그아웃하면 바로 따라간다. 나란히 열어 둔 창은 returnToTab이 불리지 않는다.
     async followOwner() {
-      if (storage.readOwner() === shownOwner || ['logging_in', 'update_required'].includes(state.mode)) return;
+      if (readWho() === shownOwner || ['logging_in', 'update_required'].includes(state.mode)) return;
       clearScreen();
       await refreshAndAsk();
     },
@@ -430,6 +510,7 @@ export function createUserActions({
 
     logIn: () => logIn(),
     logOut,
+    ...shareActions,
 
     async openProfile() {
       const questions = {

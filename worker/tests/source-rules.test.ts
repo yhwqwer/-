@@ -6,7 +6,7 @@ const files = import.meta.glob<string>('../src/**/*.ts', { query: '?raw', import
 
 const RULES: { pattern: RegExp; allowedIn: string[]; inComments?: boolean; message: string }[] = [
   {
-    pattern: /\bas\s+(\w+\s+as\s+)?(Account|Save|Read|New)Requester\b|(?<!\w)<(Account|Save|Read|New)Requester>/,
+    pattern: /\bas\s+(\w+\s+as\s+)?((Account|Save|Read|New)Requester|Viewer|ViewerChange)\b|(?<!\w)<((Account|Save|Read|New)Requester|Viewer|ViewerChange)>/,
     allowedIn: ['common/requester.ts'],
     message: '확인 함수를 거치지 않고 "확인된 사람"을 만들었다: 권한이 없는 사람이 타이머를 바꿀 수 있다',
   },
@@ -16,7 +16,7 @@ const RULES: { pattern: RegExp; allowedIn: string[]; inComments?: boolean; messa
     message: 'DB를 직접 썼다: 누가 보냈는지 확인하지 않고 DB를 읽거나 바꿀 수 있다. database.ts의 함수를 쓴다',
   },
   {
-    pattern: /\bsave(New)?\b/,
+    pattern: /\bsave(New|Viewer)?\b/,
     allowedIn: ['common/database.ts', 'timer/change-timer.ts'],
     message: '타이머를 직접 바꿨다: 타이머를 바꾸는 SQL은 모두 change-timer.ts를 거쳐야 한다',
   },
@@ -55,6 +55,9 @@ describe('서버 코드 검사', () => {
       'save(env, { editKey } as SaveRequester, [])',
       'const me = {} as unknown as ReadRequester',
       'const me = <NewRequester>{}',
+      'const me = {} as Viewer',
+      'const me = {} as ViewerChange',
+      'saveViewer(env, me, [])',
       'env.DB.prepare("")',
       "env['DB']",
       'const { DB } = env',

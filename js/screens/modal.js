@@ -7,6 +7,7 @@ export function createModal({ document }) {
 
   // 누른 버튼의 value를 준다. 버튼을 누르지 않고 닫으면 null이다.
   // buttons의 note: 버튼 위에 적는 설명   icon: 글자 앞에 넣는 그림
+  // content 안에 버튼이 있으면 buttons를 비워도 된다.
   // canClose가 false면 버튼을 눌러야만 닫힌다. closable이 true면 ✕와 바깥 누르기로도 닫는다 (S-13).
   function open({ kind, title, text }, buttons, { canClose = true, closable = false, content = [] } = {}) {
     return new Promise((resolve) => {

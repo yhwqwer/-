@@ -20,10 +20,11 @@ export class Unconfirmed extends Error {}
 export class OwnerChanged extends Error {}
 
 export function createServerApi({ address, fetch, storage }) {
-  async function request({ login, editKey }, method, path, body) {
+  async function request({ login, editKey, guestKey }, method, path, body) {
     const headers = {};
     if (login) headers.Authorization = `Bearer ${login.token}`;
     else if (editKey) headers['X-Edit-Key'] = editKey;
+    else if (guestKey) headers['X-Guest-Key'] = guestKey;
     if (body) headers['Content-Type'] = 'application/json';
 
     const controller = new AbortController();
@@ -80,18 +81,26 @@ export function createServerApi({ address, fetch, storage }) {
     // 다른 타이머에 보내지 않도록, 버튼을 누른 순간에 한 번 부르고 끝까지 쓴다.
     current() {
       const sender = { login: storage.readLogin(), editKey: storage.readEditKey() };
+      const viewer = { login: sender.login, guestKey: storage.readGuestKey() }; // 공유받은 타이머를 볼 때
       const owner = storage.readOwner();
-      const own = async (answer) => {
-        try {
-          return await answer;
-        } finally {
-          if (storage.readOwner() !== owner) throw new OwnerChanged();
-        }
+      // 답을 받은 뒤에도 readWho의 값이 그대로인지 확인한다.
+      const watch = (readWho) => {
+        const before = readWho();
+        return async (answer) => {
+          try {
+            return await answer;
+          } finally {
+            if (readWho() !== before) throw new OwnerChanged();
+          }
+        };
       };
+      const own = watch(storage.readOwner);
+      const view = watch(storage.readViewer);
 
       return {
         owner,
         editKey: sender.editKey,
+        guestKey: viewer.guestKey,
 
         loadTimer: () => own(request(sender, 'GET', '/timer')),
         importCharacters: (characters) => own(save(sender, '/timer/import', { characters })),
@@ -105,10 +114,21 @@ export function createServerApi({ address, fetch, storage }) {
         logOutEverywhere: () => own(endLogins(sender, '/account/logout-all', { mustBeSure: false })),
         deleteAccount: () => own(endLogins(sender, '/account/delete', { mustBeSure: true })),
 
+        // 넷 모두 지금의 공유 내용(name, inviteUrl, viewerCount)을 준다.
+        openShare: () => own(save(sender, '/share')),
+        renameTimer: (name) => own(save(sender, '/share/rename', { name })),
+        makeNewInvite: () => own(save(sender, '/share/new-invite')),
+        resetShare: () => own(save(sender, '/share/reset')),
+
+        joinTimer: (inviteCode) => view(save(viewer, '/shared/join', { inviteCode })),
+        loadSharedTimer: (address) => view(request(viewer, 'GET', `/shared/${address}`)),
+        loadSharedTimers: () => view(request(viewer, 'GET', '/shared')),
+        leaveTimer: (address) => view(save(viewer, '/shared/remove', { address })),
+
         // 이 둘은 답을 받아야 쓸 타이머가 정해진다.
         createTimer: (createRequestId) => save(sender, '/timer/new', { createRequestId }),
         // 디스코드의 코드는 한 번만 쓸 수 있으므로 다시 보내지 않는다 (5.1).
-        logIn: (code) => request(sender, 'POST', '/login', { code, editKey: sender.editKey }),
+        logIn: (code) => request(sender, 'POST', '/login', { code, editKey: sender.editKey, guestKey: viewer.guestKey }),
       };
     },
   };

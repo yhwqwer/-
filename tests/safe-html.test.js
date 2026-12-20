@@ -148,6 +148,21 @@ test('001: 디스코드 이름과 프로필 사진 주소가 글자로만 들어
   }
 });
 
+test('001: 공유받은 타이머의 이름과 닉네임이 글자로만 보인다', async (t) => {
+  for (const attack of ATTACKS) {
+    const server = startServer(createClock());
+    const { inviteCode } = server.addShare('owner', { name: attack, nicknames: [attack] });
+    const site = await openAndWatch(t, { server, address: `invite/?code=${inviteCode}` });
+    assert.equal(site.sharedName(), attack);
+    await site.askList();
+    assert.deepEqual(site.listed(), [attack]);
+    assertSafe(site);
+    await site.leaveListed(0); // 지울지 묻는 창에도 이름이 나온다
+    assertShown(site, attack);
+    assertSafe(site);
+  }
+});
+
 test('002: 서버가 준 보스 이름과 ID가 글자로만 보인다', async (t) => {
   const bosses = ATTACKS.map((attack) => ({ ...BOSSES[0], id: attack, name: attack }));
   const site = await openAndWatch(t, { server: startServer(createClock(), { bosses }) });

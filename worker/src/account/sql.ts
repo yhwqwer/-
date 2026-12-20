@@ -6,6 +6,7 @@ import type { Login } from '../common/login-token';
 import { Rejection } from '../common/rejection';
 import type { AccountRequester, NewRequester } from '../common/requester';
 import { changeBothTimers, changeTimer, changeTimerAtLogin } from '../timer/change-timer';
+import { moveReadPermissions } from '../share/shared-sql';
 import { deleteGuestTimer, guestCharacterCount, moveToAccount } from '../timer/move-to-account';
 import { notOwner, ownerOf, timerOfAccount } from '../timer/owner';
 import { timerStatements, toTimerContent, type TimerRows } from '../timer/sql';
@@ -13,16 +14,17 @@ import type { DiscordUser } from './discord';
 
 type Count = { characterCount: number };
 
-// 계정이 없으면 만들고, 이 브라우저의 타이머를 계정으로 옮긴다. 양쪽에 모두 캐릭터가 있으면 옮기지 않고 합칠지 묻게 한다 (U-2).
-export async function logIn(env: Env, requester: NewRequester, user: DiscordUser, editKey: string | null, now: number) {
+// 계정이 없으면 만들고, 이 브라우저의 타이머와 읽기 권한을 계정으로 옮긴다. 양쪽에 모두 캐릭터가 있으면 옮기지 않고 합칠지 묻게 한다 (U-2).
+export async function logIn(env: Env, requester: NewRequester, user: DiscordUser, { editKey, guestKey }: { editKey: string | null; guestKey: string | null }, now: number) {
   const account = sql`(SELECT id FROM accounts WHERE discord_id = ${user.id})`;
-  const [[login], , , , [left], ...timer] = await changeTimerAtLogin<[Login, object, object, object, Count, ...TimerRows]>(env, requester, user.id, editKey, [
+  const [[login], , , , , , [left], ...timer] = await changeTimerAtLogin<[Login, object, object, object, object, object, Count, ...TimerRows]>(env, requester, user.id, editKey, [
     sql`
       INSERT INTO accounts (id, discord_id, discord_name, avatar_url, created_at)
       VALUES (${crypto.randomUUID()}, ${user.id}, ${user.name}, ${user.avatarUrl}, ${now})
       ON CONFLICT (discord_id) DO UPDATE SET discord_name = excluded.discord_name, avatar_url = excluded.avatar_url
       RETURNING id AS accountId, token_version AS tokenVersion`,
     ...moveToAccount(account, editKey, 'one_side_empty'),
+    ...moveReadPermissions(account, guestKey),
     guestCharacterCount(editKey),
     ...timerStatements({ account, timer: timerOfAccount(account) }),
   ]);

@@ -2,6 +2,7 @@
 
 import { sql, type Sql } from '../common/database';
 import { Rejection } from '../common/rejection';
+import type { Login } from '../common/login-token';
 import type { ReadRequester, SaveRequester } from '../common/requester';
 
 export type Owner = { account: Sql; timer: Sql };
@@ -9,10 +10,12 @@ export type Owner = { account: Sql; timer: Sql };
 export const timerOfAccount = (account: Sql) => sql`(SELECT id FROM timers WHERE account_id = ${account})`;
 export const timerOfEditKey = (editKey: string | null) => sql`(SELECT id FROM timers WHERE edit_key = ${editKey})`;
 
+// 모든 기기에서 로그아웃하면 토큰 버전이 달라진다 (L-6).
+export const accountOf = ({ accountId, tokenVersion }: Login) => sql`(SELECT id FROM accounts WHERE id = ${accountId} AND token_version = ${tokenVersion})`;
+
 export function ownerOf(requester: ReadRequester | SaveRequester): Owner {
   if (requester.kind === 'guest') return { account: sql`NULL`, timer: timerOfEditKey(requester.editKey) };
-  // 모든 기기에서 로그아웃하면 토큰 버전이 달라진다 (L-6).
-  const account = sql`(SELECT id FROM accounts WHERE id = ${requester.accountId} AND token_version = ${requester.tokenVersion})`;
+  const account = accountOf(requester);
   return { account, timer: timerOfAccount(account) };
 }
 

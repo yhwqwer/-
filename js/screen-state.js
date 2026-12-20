@@ -2,10 +2,12 @@
 //   saved  서버가 확인해 준 내용. 브라우저에도 사본으로 남긴다.
 //   early  서버가 확인하기 전에 먼저 보여주는 변경 (3.3). 저장에 실패하면 빼기만 하면 원래대로 돌아간다.
 
-// 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
-const FIRST_CHARACTER = { id: 'first', nickname: '닉네임', records: {}, unsaved: true };
+import { FIRST_NICKNAME } from './timer-rules.js';
 
-const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] };
+// 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
+const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, unsaved: true };
+
+const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] }; // 공유받은 타이머면 name도 있다
 
 export function createScreenState() {
   let saved = EMPTY;
@@ -15,7 +17,7 @@ export function createScreenState() {
   function characters() {
     const deleted = new Set([...early].filter((change) => change.deleted).map(({ id }) => id));
     const left = saved.characters.filter(({ id }) => !deleted.has(id));
-    const shown = left.length === 0 && state.hasContent ? [FIRST_CHARACTER] : left;
+    const shown = left.length === 0 && state.hasContent && state.page.kind === 'mine' ? [FIRST_CHARACTER] : left;
     const nicknames = new Map([...early].filter((change) => !change.deleted).map(({ id, nickname }) => [id, nickname]));
     return shown.map((character) => ({ ...character, nickname: nicknames.get(character.id) ?? character.nickname }));
   }
@@ -34,14 +36,18 @@ export function createScreenState() {
   });
 
   const state = {
+    page: { kind: 'mine' }, // 지금 주소가 가리키는 타이머 (page-address.js)
     // loading: 최신 내용을 기다리는 중   ready: 수정할 수 있음
-    // logging_in: 로그인하는 중
+    // logging_in: 로그인하는 중   view_only: 공유받은 타이머를 보는 중
+    // not_shared: 공유받은 타이머를 볼 권한이 없음   invite_invalid: 쓸 수 없는 초대 링크
     // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   update_required: 새로고침 필요
     mode: 'loading',
     adding: false, // 캐릭터를 추가하고 서버의 확인을 기다리는 중
     saving: new Set(), // 저장을 기다리는 보스 카드 (cardId)
     messages: new Map(), // 보스 카드(cardId)에 보여줄 안내
     loggedIn: false,
+    hasSharedTimers: false, // 공유받은 타이머가 있을 수 있는지
+    waitingFor: null, // 'share'(공유 모달)나 'list'(타이머 목록)를 열려고 서버의 답을 기다리는 중
     accountBusy: false, // 로그인하러 가거나, 기록을 합치거나, 탈퇴하는 중. 로그인 버튼과 계정 메뉴를 누를 수 없다.
     hasGuestTimer: false, // 로그인하면서 옮길 타이머가 있는지
     postponedMerge: null, // 합치기를 미뤄 두고 캐릭터를 지우는 중이면 이 브라우저의 캐릭터 수 (5.3)
@@ -49,12 +55,13 @@ export function createScreenState() {
     get hasContent() { return saved.loadedAt !== null; },
     get loadedAt() { return saved.loadedAt; },
     get account() { return saved.account ?? null; }, // 디스코드 이름과 사진
-    get bosses() { return saved.bosses; },
+    get sharedName() { return saved.name ?? null; }, // 공유받은 타이머의 이름
+    get bosses() { return state.selected ? saved.bosses : []; },
     // 저장된 캐릭터가 없으면 아직 저장하지 않은 첫 캐릭터(unsaved) 하나다.
     get characters() { return characters(); },
     get savedCount() { return characters().filter(({ unsaved }) => !unsaved).length; },
-    // 첫 캐릭터를 저장하는 중인지. 끝날 때까지 다른 저장을 막는다. 함께 보내면 캐릭터가 두 개 생긴다.
-    get savingFirst() { return state.savedCount === 0 && (state.adding || state.saving.size > 0 || early.size > 0); },
+    // 첫 캐릭터를 저장하는 중인지. 공유할 때도 서버가 만든다 (S-1). 끝날 때까지 다른 저장을 막는다. 함께 보내면 캐릭터가 두 개 생긴다.
+    get savingFirst() { return state.savedCount === 0 && (state.adding || state.saving.size > 0 || early.size > 0 || state.waitingFor === 'share'); },
     // 선택한 캐릭터. 보여줄 내용이 없으면 null
     get selected() {
       const character = characters()[selected.index];

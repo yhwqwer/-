@@ -16,6 +16,12 @@ const rightBody = (characterId: number, guestEditKey: string): Record<string, ob
   'POST /account/merge': [{ editKey: guestEditKey, merge: true }, { editKey: guestEditKey, merge: false }],
   'POST /account/logout-all': [{}],
   'POST /account/delete': [{}],
+  'POST /share': [{}],
+  'POST /share/rename': [{ name: '공대' }],
+  'POST /share/new-invite': [{}],
+  'POST /share/reset': [{}],
+  'POST /shared/join': [{ inviteCode: 'A'.repeat(22) }],
+  'POST /shared/remove': [{ address: 'A'.repeat(22) }],
 });
 
 const routesToCheck = Object.keys(routes)
@@ -36,7 +42,7 @@ describe('누가 보냈는지 확인', () => {
       const bodies = rightBody(characterId, editKey)[route];
       expect(bodies, `${route}: 이 테스트에 올바른 내용을 더해야 권한 검사를 확인할 수 있다`).toBeDefined();
       for (const body of bodies ?? []) {
-        const rejected = route.startsWith('POST /account/') ? { status: 401, code: 'login_expired' } : { status: 403, code: 'no_permission' };
+        const rejected = /^POST \/(account|share)\b/.test(route) ? { status: 401, code: 'login_expired' } : { status: 403, code: 'no_permission' };
         for (const wrongKey of [undefined, '', crypto.randomUUID(), "x' OR 1=1 --", editKey.toUpperCase() + '0']) {
           const answer = await send(route, { editKey: wrongKey, body });
           expect(answer, `${route}에 키 "${wrongKey}": 주인이 아닌 사람이 타이머를 바꿀 수 있다`).toMatchObject(rejected);

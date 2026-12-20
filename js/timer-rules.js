@@ -2,6 +2,8 @@
 
 export const MAX_CHARACTERS = 24;
 export const MAX_NICKNAME_LENGTH = 20;
+export const FIRST_NICKNAME = '닉네임'; // 첫 캐릭터의 닉네임 (T-18)
+export const MAX_TIMER_NAME_LENGTH = 30; // 공유받은 사람에게 보이는 이름 (S-15)
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;

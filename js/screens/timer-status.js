@@ -1,4 +1,4 @@
-// 타이머 위에 보여주는 안내: 불러오는 중, 로그인하는 중, 서버 장애, 열 수 없는 타이머, 미뤄 둔 합치기.
+// 타이머 위에 보여주는 안내: 불러오는 중, 로그인하는 중, 서버 장애, 열 수 없는 타이머와 초대 링크, 미뤄 둔 합치기.
 
 import { statusNotice } from '../notices.js';
 import { makeMovingScreen } from './login.js';
@@ -19,7 +19,14 @@ export function createTimerStatus({ document, now, actions }) {
     }
     if (!notice) return [];
     const buttons = (notice.buttons ?? []).map(({ label, action }) => makeButton(document, 'btn-manual status-button', label, () => actions[action]()));
-    return [makeElement(document, 'div', 'status-notice', makeElement(document, 'div', 'status-title', notice.title), notice.text, ...buttons)];
+    return [makeElement(document, 'div', 'status-notice',
+      makeElement(document, 'div', 'status-title', notice.title),
+      ...(notice.todo ? [makeElement(document, 'div', 'status-todo', notice.todo)] : []),
+      notice.text,
+      ...(notice.reasons ? [makeElement(document, 'ul', 'status-reasons', ...notice.reasons.map((reason) => makeElement(document, 'li', '', reason)))] : []),
+      ...(notice.note ? [makeElement(document, 'div', '', notice.note)] : []),
+      ...buttons,
+    )];
   }
 
   return {

@@ -5,7 +5,6 @@ import { makeButton, makeElement } from './safe-element.js';
 export function createCharacterTabs({ document, onSelect, onAdd, onRename, onDelete }) {
   const controls = document.getElementById('controls');
   const container = document.getElementById('char-tabs');
-  const editBox = document.getElementById('nick-edit-box');
   const label = document.getElementById('current-char-label');
   const actions = document.getElementById('char-actions');
   const renameButton = document.getElementById('change-nickname');
@@ -22,10 +21,9 @@ export function createCharacterTabs({ document, onSelect, onAdd, onRename, onDel
   }
 
   return {
-    show({ mode, hasContent, characters, selected, adding, savingFirst }) {
-      controls.hidden = !hasContent;
-      const readOnly = mode !== 'ready' && mode !== 'loading';
-      editBox.hidden = !selected;
+    show({ mode, page, characters, selected, adding, savingFirst }) {
+      controls.hidden = !selected;
+      const readOnly = page.kind !== 'mine' || (mode !== 'ready' && mode !== 'loading');
       actions.hidden = readOnly;
       for (const button of [addButton, renameButton, deleteButton]) button.disabled = mode !== 'ready' || savingFirst;
       if (adding) addButton.disabled = true;

@@ -1,6 +1,6 @@
 // 유저에게 알리는 문구.
 
-import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countToDelete } from './timer-rules.js';
+import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete } from './timer-rules.js';
 
 // 저장하지 못한 이유 (요구사항 3.1). 서버가 준 code와 같은 이름이다.
 const REJECTED = {
@@ -17,6 +17,7 @@ const LOG_IN = { action: 'log_in', label: '로그인' };
 const LOG_OUT = { action: 'log_out', label: '로그아웃' };
 const MERGE = { action: 'merge', label: '합치기' };
 const CHOOSE_MERGE = { action: 'choose_merge', label: '다시 고르기' };
+const OPEN_LIST = { action: 'open_list', label: '📋 타이머 목록' };
 const UNKNOWN_REASON = { title: '저장하지 못했어요', text: '최신 내용을 불러올게요.' };
 
 export const wrongInput = {
@@ -104,8 +105,11 @@ export const startNewQuestion = {
 // ── 로그인 ──
 
 export const loginIntro = { kind: 'login', title: '로그인', text: '디스코드 계정으로 바로 쓸 수 있어요.', privacy: '이메일이나 서버 목록은 받지 않아요.' };
+// 로그인하지 않고 공유를 눌렀을 때 (G-14)
+export const loginForShare = { ...loginIntro, kind: 'login_for_share', title: '로그인이 필요해요', text: '디스코드로 로그인하면 바로 공유할 수 있어요.' };
 export const LOGIN_BENEFITS = [
   { icon: '📱', title: '폰과 PC에서 같은 타이머를 써요', text: '어느 기기든 로그인하면 내 타이머가 나와요.' },
+  { icon: '🔗', title: '공대원에게 타이머를 보여줘요', text: '링크를 받은 사람은 볼 수만 있어요.' },
   { icon: '🍁', title: '처음 로그인하면 지금 타이머를 그대로 쓸 수 있어요', text: '계정에 이미 기록이 있으면 합칠지 물어봐요.' },
 ];
 
@@ -161,7 +165,7 @@ export const profileNotice = {
   title: '프로필',
   label: '디스코드 계정',
   logOutEverywhere: { label: '모든 기기에서 로그아웃', note: '이 기기도 다시 로그인해야 해요. 기록은 그대로 남아요.' },
-  deleteAccount: { label: '탈퇴', note: '타이머와 기록이 모두 지워져요. 되돌릴 수 없어요.' },
+  deleteAccount: { label: '탈퇴', note: '타이머와 기록, 공유가 모두 지워져요. 되돌릴 수 없어요.' },
 };
 
 export const logOutEverywhereQuestion = {
@@ -174,9 +178,55 @@ export const logOutEverywhereQuestion = {
 export const deleteAccountQuestion = {
   kind: 'delete_account',
   title: '탈퇴할까요?',
-  text: '계정의 캐릭터와 보스 기록이 모두 지워져요. 되돌릴 수 없어요.',
+  text: '계정의 캐릭터와 보스 기록, 공유가 모두 지워져요. 되돌릴 수 없어요.',
   yes: '탈퇴하기',
 };
+
+// ── 공유 ──
+
+export const shareNotice = {
+  kind: 'share',
+  title: '🔗 타이머 공유',
+  text: '초대 링크를 받은 사람은 볼 수만 있어요. 모든 캐릭터가 보여요.',
+  nameLabel: `공대원에게 보이는 이름 (${MAX_TIMER_NAME_LENGTH}자까지)`,
+  linkLabel: '초대 링크',
+};
+
+// 새로 만들기와 전체 초기화의 차이를 버튼 옆에 적는다 (S-5). count: 이미 들어온 사람 수
+export const shareNotes = (count) => ({
+  newInvite: `예전 링크만 막혀요. ${count > 0 ? `이미 들어온 ${count}명은 계속 볼 수 있어요.` : '아직 들어온 사람은 없어요.'}`,
+  reset: count > 0 ? `예전 링크도 막히고, 이미 들어온 ${count}명도 더 이상 볼 수 없어요.` : '예전 링크가 막히고, 들어온 사람이 있으면 그 사람도 볼 수 없어요.',
+});
+
+export const resetShareQuestion = (count) => ({
+  kind: 'reset_share',
+  title: `${count}명이 더 이상 볼 수 없게 돼요`,
+  text: '예전 링크도 모두 막혀요. 다시 보여주려면 새 초대 링크를 보내야 해요.',
+  yes: '공유 전체 초기화',
+});
+
+// 초대 링크가 바뀌었는지 알 수 없어서 공유 모달을 닫고 알린다.
+export const shareUnsureNotice = { kind: 'share_unsure', title: '처리됐는지 확인하지 못했어요', text: '잠시 뒤 공유를 다시 열어 확인해 주세요.' };
+
+export const sharedNotice = '볼 수만 있어요';
+
+export const listNotice = {
+  kind: 'timer_list',
+  title: '📋 타이머 목록',
+  text: '',
+  shared: '공유받은 타이머',
+  empty: '공유받은 타이머가 없어요. 초대 링크로 들어가면 여기에 나와요.',
+  guest: '로그인해 두면 이 목록이 사라지지 않아요.',
+};
+
+export const listFailedNotice = { kind: 'list_failed', title: '서버에 연결할 수 없어요', text: '타이머 목록을 확인하지 못했어요. 잠시 뒤 다시 해 주세요.' };
+
+export const leaveQuestion = ({ name }) => ({
+  kind: 'leave_timer',
+  title: '목록에서 지울까요?',
+  text: `'${name}' 타이머를 더 이상 볼 수 없어요. 다시 보려면 초대 링크가 필요해요.`,
+  yes: '지우기',
+});
 
 // 합치기를 미뤄 두고 캐릭터를 지우는 동안 보여준다 (5.3).
 function postponedMergeNotice(guestCount, toDelete) {
@@ -186,8 +236,30 @@ function postponedMergeNotice(guestCount, toDelete) {
 }
 
 // 타이머 위에 보여준다. 수정할 수 없는 이유이거나, 다음에 할 일의 안내다.
-export function statusNotice({ mode, hasContent, loadedAt, savedCount, postponedMerge }, now) {
+export function statusNotice({ mode, page, loggedIn, hasContent, loadedAt, savedCount, postponedMerge }, now) {
   switch (mode) {
+    case 'view_only':
+      return savedCount > 0 ? null : { title: '지금은 캐릭터가 없어요', text: '공유한 사람이 캐릭터를 추가하면 여기에 보여요.' };
+    case 'not_shared':
+      return {
+        title: '이 타이머를 볼 권한이 없어요',
+        todo: '공유한 사람에게 초대 링크를 다시 받아 주세요.',
+        ...(loggedIn
+          ? { text: '다른 계정으로 로그인했거나, 공유가 초기화됐을 수 있어요.', buttons: [OPEN_LIST] }
+          : {
+            text: '전에는 보였다면 이런 이유일 수 있어요.',
+            reasons: ['처음 들어왔을 때와 다른 브라우저나 앱으로 열었어요', '브라우저의 저장 데이터가 지워졌어요', '공유한 사람이 공유를 초기화했어요'],
+            note: '로그인해 두면 앞의 두 가지 이유로는 사라지지 않아요.',
+            buttons: [LOG_IN, OPEN_LIST],
+          }),
+      };
+    case 'invite_invalid':
+      return {
+        title: '더 이상 쓸 수 없는 초대 링크예요',
+        todo: '공유한 사람에게 새 초대 링크를 받아 주세요.',
+        text: '전에 들어온 적이 있다면 타이머 목록에서 열 수 있어요.',
+        buttons: [OPEN_LIST],
+      };
     case 'ready':
       return postponedMerge === null ? null : postponedMergeNotice(postponedMerge, countToDelete(savedCount, postponedMerge));
     case 'offline':
@@ -207,7 +279,7 @@ export function statusNotice({ mode, hasContent, loadedAt, savedCount, postponed
         buttons: [START_NEW, LOG_IN],
       };
     case 'login_expired':
-      return { title: '로그인이 풀렸어요', text: '다시 로그인하면 내 타이머가 나와요.', buttons: [LOG_IN, LOG_OUT] };
+      return { title: '로그인이 풀렸어요', text: page.kind === 'mine' ? '다시 로그인하면 내 타이머가 나와요.' : '다시 로그인하면 이어서 볼 수 있어요.', buttons: [LOG_IN, LOG_OUT] };
     default:
       return null;
   }

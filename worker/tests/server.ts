@@ -45,22 +45,22 @@ export function fakeDiscord(people: Record<string, Person>, { status = 200 } = {
 }
 
 // 디스코드 계정으로 로그인한 결과. 같은 id로 다시 부르면 같은 계정이다.
-export async function logIn(id: string, editKey?: string) {
+export async function logIn(id: string, editKey?: string, guestKey?: string) {
   const code = crypto.randomUUID();
   fakeDiscord({ [code]: { id, username: `user${id}` } });
-  return (await send('POST /login', { body: { code, editKey } })).content;
+  return (await send('POST /login', { body: { code, editKey, guestKey } })).content;
 }
 
-type Options = { token?: string; editKey?: string; body?: unknown; rawBody?: string; headers?: Record<string, string>; env?: Partial<Env> };
+type Options = { token?: string; editKey?: string; guestKey?: string; body?: unknown; rawBody?: string; headers?: Record<string, string>; env?: Partial<Env> };
 // 테스트에서 응답의 모양을 일일이 적지 않으려고 느슨하게 둔다.
 type Answer = { status: number; code?: string; field?: string; deleteCount?: number; headers: Headers; content: any };
 
 // route는 'POST /timer/record'처럼 쓴다.
-export async function send(route: string, { token, editKey, body, rawBody, headers, env: changedEnv }: Options = {}): Promise<Answer> {
+export async function send(route: string, { token, editKey, guestKey, body, rawBody, headers, env: changedEnv }: Options = {}): Promise<Answer> {
   const [method = '', path = ''] = route.split(' ');
   const request = new Request(`https://api.example/api/v1${path}`, {
     method,
-    headers: { 'CF-Connecting-IP': '192.0.2.1', ...(editKey !== undefined && { 'X-Edit-Key': editKey }), ...(token !== undefined && { Authorization: `Bearer ${token}` }), ...headers },
+    headers: { 'CF-Connecting-IP': '192.0.2.1', ...(editKey !== undefined && { 'X-Edit-Key': editKey }), ...(guestKey !== undefined && { 'X-Guest-Key': guestKey }), ...(token !== undefined && { Authorization: `Bearer ${token}` }), ...headers },
     body: method === 'POST' ? (rawBody ?? JSON.stringify(body ?? {})) : undefined,
   }) as Parameters<typeof worker.fetch>[0];
 
@@ -101,13 +101,14 @@ export async function loadCharacters(owner: Owner) {
 
 // DB에 저장된 유저의 데이터 전체. 요청 전후를 비교해 아무것도 바뀌지 않았는지 확인한다.
 export async function savedData() {
-  const [accounts, timers, characters, records] = await env.DB.batch([
+  const [accounts, timers, characters, records, permissions] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM accounts ORDER BY id'),
     env.DB.prepare('SELECT * FROM timers ORDER BY id'),
     env.DB.prepare('SELECT * FROM characters ORDER BY id'),
     env.DB.prepare('SELECT * FROM boss_records ORDER BY character_id, boss_id'),
+    env.DB.prepare('SELECT * FROM read_permissions ORDER BY rowid'),
   ]);
-  return { accounts: accounts!.results, timers: timers!.results, characters: characters!.results, records: records!.results };
+  return { accounts: accounts!.results, timers: timers!.results, characters: characters!.results, records: records!.results, permissions: permissions!.results };
 }
 
 export async function runSql(text: string) {

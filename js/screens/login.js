@@ -1,6 +1,6 @@
 // 로그인 모달, 로그인하는 동안 보여주는 화면, 기록 합치기 모달.
 
-import { LOGIN_BENEFITS, loginIntro, mergeQuestion, movingNotice } from '../notices.js';
+import { LOGIN_BENEFITS, loginForShare, loginIntro, mergeQuestion, movingNotice } from '../notices.js';
 import { makeButton, makeElement } from './safe-element.js';
 
 export function createLoginModals({ document, modal }) {
@@ -14,12 +14,13 @@ export function createLoginModals({ document, modal }) {
 
   return {
     // 디스코드로 로그인하기를 누르면 true다. failure: 방금 로그인하지 못했으면 그 이유. 아니면 null
-    async askLogin(failure) {
+    // forShare: 로그인하지 않고 공유를 눌러서 열었는지 (G-14)
+    async askLogin(failure, forShare) {
       const benefits = LOGIN_BENEFITS.map(({ icon, title, text }) => makeElement(document, 'div', 'benefit',
         makeElement(document, 'span', 'benefit-icon', icon),
         makeElement(document, 'div', '', makeElement(document, 'div', 'benefit-title', title), text),
       ));
-      const answer = await modal.choose(loginIntro, [
+      const answer = await modal.choose(forShare ? loginForShare : loginIntro, [
         { label: '디스코드로 로그인', className: 'btn-discord', value: true, icon: makeDiscordIcon(document) },
       ], {
         closable: true,
@@ -58,7 +59,7 @@ export function makeLoginButton(document, onClick, isBusy) {
   return button;
 }
 
-function makeDiscordIcon(document) {
+export function makeDiscordIcon(document) {
   const SVG = 'http://www.w3.org/2000/svg';
   const icon = document.createElementNS(SVG, 'svg');
   icon.setAttribute('viewBox', '0 -28.5 256 256');

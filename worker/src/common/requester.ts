@@ -65,6 +65,35 @@ export async function checkLoginRequester(request: Request, env: Env): Promise<N
   return {} as NewRequester;
 }
 
+// checkViewer만이 만들 수 있다.
+declare const fromCheckViewer: unique symbol;
+
+// 공유받은 타이머를 보는 사람. 로그인하지 않았으면 브라우저가 만든 읽기 키로 구분한다.
+// 볼 권한이 있는지는 불러오는 SQL이 확인한다.
+export type Viewer = (Account | { kind: 'guest'; guestKey: string }) & { [fromCheckViewer]: true };
+
+export async function checkViewer(request: Request, env: Env): Promise<Viewer> {
+  const token = readLoginHeader(request);
+  if (token === null) return { kind: 'guest', guestKey: readGuestKey(request) } as Viewer;
+  return toAccount(await readToken(env, token, Date.now())) as Viewer;
+}
+
+// checkViewerChange만이 만들 수 있다.
+declare const fromCheckViewerChange: unique symbol;
+
+// 자기의 읽기 권한을 얻거나 지우려는 사람. 요청 수 제한도 확인했다.
+export type ViewerChange = (Account | { kind: 'guest'; guestKey: string }) & { [fromCheckViewerChange]: true };
+
+export async function checkViewerChange(request: Request, env: Env): Promise<ViewerChange> {
+  if (readLoginHeader(request) !== null) {
+    const { accountId, tokenVersion } = await checkAccountRequester(request, env);
+    return { kind: 'account', accountId, tokenVersion } as ViewerChange;
+  }
+  const guestKey = readGuestKey(request);
+  await checkGuestLimit(request, env, guestKey);
+  return { kind: 'guest', guestKey } as ViewerChange;
+}
+
 function toAccount(login: Login | null): Account {
   if (!login) throw new Rejection('login_expired');
   return { kind: 'account', accountId: login.accountId, tokenVersion: login.tokenVersion };
@@ -74,6 +103,12 @@ function toAccount(login: Login | null): Account {
 export function readLoginHeader(request: Request) {
   const header = request.headers.get('Authorization');
   return header === null ? null : header.replace(/^Bearer /, '');
+}
+
+function readGuestKey(request: Request) {
+  const guestKey = request.headers.get('X-Guest-Key');
+  if (!isUuid(guestKey)) throw new Rejection('no_permission');
+  return guestKey;
 }
 
 function readEditKey(request: Request) {

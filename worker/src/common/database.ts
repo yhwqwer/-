@@ -1,6 +1,6 @@
 // DB에 요청을 보내는 유일한 곳. SQL은 sql`…`로만 만든다.
 
-import type { NewRequester, ReadRequester, SaveRequester } from './requester';
+import type { NewRequester, ReadRequester, SaveRequester, Viewer, ViewerChange } from './requester';
 
 type Value = string | number | null;
 
@@ -38,7 +38,7 @@ export function sql(parts: TemplateStringsArray, ...inputs: (Value | Sql)[]): Sq
 export type Statements<Rows extends object[]> = { [K in keyof Rows]: Sql };
 export type Results<Rows extends object[]> = { [K in keyof Rows]: Rows[K][] };
 
-export function read<Rows extends object[]>(env: Env, _requester: ReadRequester | SaveRequester, statements: Statements<Rows>) {
+export function read<Rows extends object[]>(env: Env, _requester: ReadRequester | SaveRequester | Viewer, statements: Statements<Rows>) {
   return run<Rows>(env, statements);
 }
 
@@ -47,6 +47,11 @@ export function save<Rows extends object[]>(env: Env, _requester: SaveRequester,
 }
 
 export function saveNew<Rows extends object[]>(env: Env, _requester: NewRequester, statements: Statements<Rows>) {
+  return run<Rows>(env, statements);
+}
+
+// 공유받은 사람은 자기의 읽기 권한만 바꾼다.
+export function saveViewer<Rows extends object[]>(env: Env, _requester: ViewerChange, statements: Statements<Rows>) {
   return run<Rows>(env, statements);
 }
 

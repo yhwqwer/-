@@ -13,6 +13,11 @@ export function readOldEditKey({ editKey }: Body) {
   return isUuid(editKey) ? editKey : null;
 }
 
+// 로그인하는 브라우저가 공유받을 때 쓰던 읽기 키
+export function readOldGuestKey({ guestKey }: Body) {
+  return isUuid(guestKey) ? guestKey : null;
+}
+
 // 합치거나 지울 타이머의 수정 키. 없는데 성공으로 답하면, 사이트가 합친 줄 알고 수정 키를 지워 기록을 잃는다.
 export function readMergeEditKey({ editKey }: Body) {
   if (!isUuid(editKey)) throw new Rejection('invalid_input', { field: 'editKey' });

@@ -3,7 +3,7 @@
 import { renewToken } from './common/login-token';
 import { Rejection } from './common/rejection';
 import { readLoginHeader } from './common/requester';
-import { LOGIN_CHANGES, routes } from './routes';
+import { findHandler, LOGIN_CHANGES } from './routes';
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -25,7 +25,7 @@ const NEW_TOKEN = 'X-New-Token';
 
 async function answer(request: Request, env: Env) {
   const route = `${request.method} ${new URL(request.url).pathname}`;
-  const handler = routes[route];
+  const handler = findHandler(route);
   if (!handler) return Response.json({ error: {} }, { status: 404 });
 
   try {
@@ -51,7 +51,7 @@ function allowRequest() {
     status: 204,
     headers: {
       'Access-Control-Allow-Methods': 'GET, POST',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Edit-Key, Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Edit-Key, X-Guest-Key, Authorization',
       'Access-Control-Max-Age': '86400',
     },
   });

@@ -1,4 +1,5 @@
 // 나눠 둔 파일을 index.html 하나로 합친다. 결과는 dist/index.html에 생긴다.
+// 초대 링크(invite/)와 공유받은 타이머(timer/)의 주소에도 같은 페이지를 둔다. 어느 화면을 열지는 js/page-address.js가 정한다.
 // 하나로 합치는 이유: GitHub Pages가 파일을 10분 동안 캐시하게 해서, 나눠서 올리면 옛 파일과 새 파일이 섞일 수 있다.
 
 import { defineConfig } from 'vite';
@@ -52,6 +53,10 @@ const oneFile = {
       .replace('</body>', () => `<script>\n${code}</script>\n</body>`);
 
     for (const file of files) delete bundle[file.fileName];
+
+    // 초대받은 사람만 보는 주소라 검색에 나오지 않게 한다.
+    const sharedPage = DEV_SITE ? page.source : page.source.replace('<title>', '<meta name="robots" content="noindex">\n    <title>');
+    for (const folder of ['invite', 'timer']) this.emitFile({ type: 'asset', fileName: `${folder}/index.html`, source: sharedPage });
   },
 };
 

@@ -4,6 +4,7 @@ const STATUS = {
   invalid_input: 400,
   login_expired: 401,
   no_permission: 403,
+  invite_invalid: 403,
   character_gone: 409,
   boss_gone: 409,
   too_many_characters: 409,

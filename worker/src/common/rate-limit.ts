@@ -2,9 +2,10 @@
 
 import { Rejection } from './rejection';
 
-export async function checkGuestLimit(request: Request, env: Env, editKey: string) {
+// key: 수정 키, 또는 공유받은 사람의 읽기 키
+export async function checkGuestLimit(request: Request, env: Env, key: string) {
   await count(env.GUEST_IP_LIMIT, clientNetwork(request));
-  await count(env.TIMER_LIMIT, editKey);
+  await count(env.TIMER_LIMIT, key);
 }
 
 export async function checkAccountLimit(request: Request, env: Env, accountId: string) {
