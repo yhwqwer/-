@@ -254,7 +254,7 @@ button:disabled {
     border: 1px solid #6b2626;
 }
 .save-message {
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.5;
     color: #ffcf87;
     background: #141414;
@@ -269,17 +269,18 @@ button:disabled {
 .status-notice {
     max-width: 780px;
     margin: 0 auto 10px auto;
-    font-size: 12px;
+    font-size: 15px;
     line-height: 1.5;
     color: #ddd;
     background: #141414;
     border: 1px solid #282828;
-    padding: 8px 12px;
+    padding: 14px 16px;
     border-radius: 6px;
     word-break: keep-all;
 }
 .status-title {
     color: #ffb74d;
+    font-size: 17px;
     font-weight: 700;
 }
 .status-button {
@@ -354,7 +355,7 @@ button:disabled {
     overflow-wrap: anywhere;
 }
 .modal-text {
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.5;
     color: #ddd;
     margin-bottom: 12px;
@@ -363,7 +364,7 @@ button:disabled {
 }
 .modal-details {
     margin-bottom: 12px;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.5;
     color: #ffb74d;
     word-break: keep-all;
@@ -411,7 +412,7 @@ button:disabled {
     margin-bottom: 10px;
 }
 .modal-alert {
-    font-size: 13px;
+    font-size: 15px;
     line-height: 1.5;
     color: #ddd;
     background: #141414;
@@ -633,14 +634,21 @@ button:disabled {
     font-size: 15px;
     font-weight: bold;
     color: #ffffff;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 .shared-note {
     flex-shrink: 0;
     font-size: 12px;
     color: #aaa;
+}
+/* 폰에서는 이름을 윗줄에 따로 둔다. 버튼 옆에 두면 좁아서 이름이 여러 줄로 나뉜다. */
+@media (max-width: 640px) {
+    .account-bar {
+        flex-wrap: wrap;
+    }
+    .shared-title {
+        flex-basis: 100%;
+    }
 }
 .status-todo {
     margin: 4px 0;
@@ -679,8 +687,8 @@ button:disabled {
     text-overflow: ellipsis;
 }
 .share-message {
-    min-height: 18px; /* 글자가 나와도 아래 버튼이 움직이지 않게 한다 */
-    font-size: 12px;
+    min-height: 21px; /* 글자가 나와도 아래 버튼이 움직이지 않게 한다 */
+    font-size: 14px;
     line-height: 1.5;
     color: #ffcf87;
     word-break: keep-all;
