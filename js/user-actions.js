@@ -2,18 +2,45 @@
 // 먼저 화면에 보여주고 저장하는 것은 닉네임 변경과 캐릭터 지우기뿐이다 (3.3).
 
 import {
-  deleteQuestion, newCharacterQuestion, notEditableNotice, rejectedNotice, selectedGoneNotice, startNewQuestion, target, timeQuestion, unconfirmedNotice, updateRequiredNotice,
-  wrongInput,
+  accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
+  selectedGoneNotice, startNewQuestion, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
 } from './notices.js';
 import { cardId } from './screen-state.js';
-import { Rejected, Unconfirmed } from './server-api.js';
-import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, cutNickname, findWrongTime } from './timer-rules.js';
+import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
+import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, findWrongTime } from './timer-rules.js';
 
-export function createUserActions({ state, api, storage, queue, modal, draw, now, newId, askNickname, isTabVisible, reloadPage }) {
+export function createUserActions({
+  state, api, storage, queue, modal, askLogin, askMerge, askProfile, drawScreens, now, newId, askNickname, isTabVisible, reloadPage, goToDiscord,
+}) {
   let loading = null;
+  let shownOwner = storage.readOwner(); // 화면에 보여주는 타이머의 주인 (browser-storage.js의 readOwner)
+  let askingMerge = false;
   let deniedEditKey = null; // 서버가 맞는 타이머가 없다고 답한 수정 키
   let usedSelected = false; // 캐릭터 추가를 기다리는 사이에 보고 있던 캐릭터를 썼는지
   let lateNotices = []; // 서버와 끊겨 알리지 못한 것. 다시 연결되면 알린다.
+
+  function draw() {
+    state.loggedIn = storage.readLogin() !== null;
+    drawScreens();
+  }
+
+  function clearScreen() {
+    state.clear();
+    state.messages.clear();
+    state.postponedMerge = null;
+    state.mode = 'loading';
+    lateNotices = [];
+    draw();
+  }
+
+  // 화면에 보이던 타이머(owner)가 이제 쓰는 타이머가 아닌지. 다른 탭에서 로그인하거나 로그아웃하면 바뀐다.
+  // 타이머가 없던 화면이면 다른 탭에서 만든 타이머를 이어서 쓴다.
+  const isOwnerChanged = (owner) => owner !== null && storage.readOwner() !== owner;
+
+  function tellOwnerChanged() {
+    modal.tell(ownerChangedNotice);
+    return refreshAndAsk();
+  }
 
   // ── 불러오기 ──
 
@@ -21,10 +48,15 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
   async function loadLatest() {
     for (;;) {
       await queue.waitUntilEmpty();
+      // 로그인하거나 로그아웃했으면 (다른 탭에서 했을 수도 있다) 보여주던 타이머를 치운다.
+      if (storage.readOwner() !== shownOwner) {
+        shownOwner = storage.readOwner();
+        clearScreen();
+      }
       const startedCount = queue.startedCount();
       const editKey = storage.readEditKey();
       const [content, error] = await load().then((loaded) => [loaded], (reason) => [null, reason]);
-      if (queue.startedCount() !== startedCount) continue;
+      if (queue.startedCount() !== startedCount || storage.readOwner() !== shownOwner) continue;
 
       if (content) showLoaded(content);
       else showLoadFailure(error, editKey);
@@ -43,13 +75,13 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
 
   async function load() {
     const oldCharacters = storage.readOldCharacters();
-    if (oldCharacters.length === 0) return api.loadTimer();
+    if (oldCharacters.length === 0) return api.current().loadTimer();
 
     // 서버를 쓰기 전의 기록을 먼저 옮긴다 (G-11). 옮기면 최신 내용을 받는다.
     try {
       const ids = storage.readImportIds(oldCharacters.map(({ number }) => number));
-      await prepareTimer();
-      const content = await api.importCharacters(
+      const server = await prepareTimer(api.current());
+      const content = await server.importCharacters(
         oldCharacters.map(({ number, nickname, records }) => ({
           createRequestId: ids[number],
           nickname: cutNickname(nickname) || `닉네임${number}`,
@@ -59,25 +91,26 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
       storage.finishImport();
       return content;
     } catch (cause) {
-      throw ['no_permission', 'update_required'].includes(cause.code) ? cause : new ImportFailed('기존 기록을 옮기지 못함', { cause });
+      throw ['no_permission', 'login_expired', 'update_required'].includes(cause.code) ? cause : new ImportFailed('기존 기록을 옮기지 못함', { cause });
     }
   }
 
-  function showLoaded({ bosses, timer }) {
+  function showLoaded({ account, bosses, timer }) {
     const before = state.selected;
-    state.load({ loadedAt: now(), bosses, characters: timer?.characters ?? [] });
+    state.load({ loadedAt: now(), account, bosses, characters: timer?.characters ?? [] });
     // 말없이 다른 캐릭터로 바뀌면 엉뚱한 캐릭터에 기록할 수 있다.
     if (before && state.selected?.id !== before.id) modal.tell(selectedGoneNotice(before, state.selected));
+    if (storage.readMergeCount() === null) state.postponedMerge = null; // 다른 탭에서 골랐을 수 있다
     state.mode = 'ready';
     storage.saveCopy(state.copy);
   }
 
   function showLoadFailure(error, editKey) {
     if (error.code === 'update_required') return showUpdateRequired();
-    if (error.code === 'no_permission') {
+    if (error.code === 'no_permission' || error.code === 'login_expired') {
       storage.deleteCopy();
       state.clear();
-      state.mode = 'no_permission';
+      state.mode = error.code;
       deniedEditKey = editKey;
     } else {
       state.mode = error instanceof ImportFailed ? 'import_failed' : 'offline';
@@ -94,25 +127,33 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
   // ── 저장 ──
 
   // 타이머가 없으면 만들고 수정 키를 받는다 (G-2, G-9). 첫 캐릭터를 추가하거나 기존 기록을 옮길 때 부른다.
-  async function prepareTimer() {
-    if (storage.readEditKey()) return;
-    const { editKey } = await api.createTimer(storage.readNewTimerId());
-    storage.saveEditKey(editKey);
+  // 계정의 타이머는 서버가 알아서 만든다. 그 타이머에 요청을 보내는 server(server-api.js의 current)를 준다.
+  async function prepareTimer(server) {
+    if (server.owner !== null) return server;
+    if (storage.readOwner() === null) {
+      const { editKey } = await server.createTimer(storage.readNewTimerId());
+      storage.saveEditKey(editKey);
+      shownOwner = storage.readOwner();
+    }
+    return api.current();
   }
 
   // 서버에 저장하고, 실패하면 최신 내용을 불러온 뒤 알린다 (3.1). send는 저장이 확인되면 state를 바꾼다.
   // what: 무엇을 저장하는지 (notices.js의 target)
   async function save(characterId, what, send, showUnconfirmed = modal.tell) {
+    if (isOwnerChanged(shownOwner)) return tellOwnerChanged();
+    const server = api.current();
     try {
       await queue.add(characterId, async () => {
-        await send();
+        await send(server);
         storage.saveCopy(state.copy);
       });
     } catch (error) {
+      if (error instanceof OwnerChanged) return refresh();
       if (error instanceof Rejected) return handleRejected(error, what);
       if (!(error instanceof Unconfirmed)) console.error(error);
       // 타이머를 처음 만드는 저장이었다면 불러올 기록이 없다.
-      if (!storage.readEditKey()) showUnconfirmed(unconfirmedNotice(false, what));
+      if (storage.readOwner() === null) showUnconfirmed(unconfirmedNotice(false, what));
       else if (await refresh()) showUnconfirmed(unconfirmedNotice(true, what));
       else lateNotices.push(unconfirmedNotice(true, what));
     }
@@ -144,13 +185,18 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
     draw();
   }
 
-  const recordBoss = (character, boss, clearedAt) => saveOnCard(character, boss, async () => {
-    const saved = await api.saveRecord(character.id, boss.id, clearedAt);
+  const recordBoss = (character, boss, clearedAt) => saveOnCard(character, boss, async (server) => {
+    const saved = await server.saveRecord(character.id, boss.id, clearedAt);
     state.confirmRecord(character.id, boss.id, saved.clearedAt);
   });
 
-  // 묻는 창에 답한 뒤에 부른다. 창을 열어 둔 사이에 서버와 끊겼으면 알린다.
-  function isStillEditable() {
+  // 묻는 창에 답한 뒤에 부른다. 창을 열어 둔 사이에 타이머가 바뀌었거나 서버와 끊겼으면 알린다.
+  // owner: 창을 열 때의 shownOwner
+  function isStillEditable(owner) {
+    if (isOwnerChanged(owner)) {
+      tellOwnerChanged();
+      return false;
+    }
     if (state.mode !== 'ready') modal.tell(notEditableNotice);
     return state.mode === 'ready';
   }
@@ -164,8 +210,8 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
   async function saveEarly(change, what, send) {
     state.showEarly(change);
     draw();
-    await save(change.id, what, async () => {
-      await send();
+    await save(change.id, what, async (server) => {
+      await send(server);
       state.removeEarly(change);
       draw();
     });
@@ -173,20 +219,185 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
     draw();
   }
 
+  // ── 로그인 ──
+
+  // 디스코드에서 돌아온 로그인을 마친다 (U-6). 로그인하지 못했으면 그 이유를 준다 (notices.js의 loginFailedNotice).
+  async function finishLogin({ code, cancelled, ...returned }) {
+    // 이 브라우저가 시작한 로그인이 아니면 남이 만든 링크일 수 있다 (5.2).
+    if (!storage.finishLoginState(returned.state)) return storage.readLogin() ? null : 'wrong_state';
+    if (!code) return cancelled ? 'cancelled' : 'failed';
+
+    const server = api.current();
+    state.hasGuestTimer = server.editKey !== null;
+    state.mode = 'logging_in';
+    draw();
+    try {
+      const { token, askMerge: guest, ...content } = await server.logIn(code);
+      storage.saveLogin(token, guest?.characterCount ?? null, server.editKey);
+      shownOwner = storage.readOwner();
+      showLoaded(content);
+      return null;
+    } catch (error) {
+      state.mode = 'loading';
+      if (error instanceof Rejected) return error.code;
+      if (!(error instanceof Unconfirmed)) console.error(error);
+      return 'unconfirmed';
+    }
+  }
+
+  // failure: 방금 로그인하지 못한 이유
+  async function logIn(failure = null) {
+    if (!await askLogin(failure && loginFailedNotice(failure))) return;
+    state.accountBusy = true;
+    draw();
+    try {
+      // 예전 기록을 아직 옮기지 못했으면 먼저 옮긴다 (5.3).
+      if (storage.readOldCharacters().length > 0 && !await refresh()) {
+        if (state.mode !== 'update_required') modal.tell(importFirstNotice);
+        return;
+      }
+      await queue.waitUntilEmpty(); // 첫 타이머를 만드는 중에 떠나면 수정 키를 받지 못해 그 기록을 옮길 수 없다
+    } finally {
+      state.accountBusy = false; // 디스코드에서 뒤로 가기로 돌아와도 다시 누를 수 있게 한다
+      draw();
+    }
+    const loginState = newId();
+    storage.saveLoginState(loginState);
+    goToDiscord(loginState);
+  }
+
+  function logOut() {
+    storage.logOut();
+    clearScreen();
+    return refresh();
+  }
+
+  // 타이머 전체나 계정을 바꾸는 요청. 앞의 저장이 끝난 뒤에 보내고, 끝날 때까지 다른 저장을 막는다.
+  async function saveAlone(send) {
+    const server = api.current();
+    state.mode = 'loading';
+    state.accountBusy = true;
+    draw();
+    try {
+      await queue.waitUntilEmpty();
+      await queue.add('account', () => send(server));
+    } finally {
+      state.accountBusy = false;
+    }
+  }
+
+  // ── 기록 합치기 (5.3) ──
+
+  // 로그인할 때 이 브라우저와 계정에 모두 캐릭터가 있었으면 묻는다. 고를 때까지 열 때마다 다시 묻는다.
+  // failure: 방금 보낸 것이 실패했으면 그 오류
+  async function chooseMerge(failure = null) {
+    const guest = storage.readMergeCount();
+    if (askingMerge || state.mode !== 'ready' || guest === null) return;
+    const sentChoice = storage.readMergeChoice();
+    // 고른 답을 보냈지만 처리됐는지 모르는 채로 페이지를 닫았으면, 다시 묻지 않고 같은 답을 보낸다. 두 번 처리해도 결과가 같다.
+    if (sentChoice !== null && failure === null) return sendMerge(sentChoice === 'merge');
+
+    const account = state.characters.length;
+    const tooMany = failure?.code === 'too_many_characters';
+    // 이미 합쳤을 수도 있으면 계정의 캐릭터에 또 더해서 세지 않는다. 정말 넘으면 서버가 거절하면서 알려 준다.
+    const counted = sentChoice === null ? countToDelete(account, guest) : 0;
+
+    askingMerge = true;
+    const owner = shownOwner;
+    const answer = await askMerge(
+      { guest, account, toDelete: tooMany ? failure.deleteCount : counted },
+      failure && !tooMany ? accountFailedNotice(failure) : null,
+    );
+    askingMerge = false;
+    if (answer === 'later') {
+      state.postponedMerge = storage.readMergeCount();
+      draw();
+      return;
+    }
+    await sendMerge(answer === 'merge', owner);
+  }
+
+  // owner: 고를 때 보여주던 타이머의 주인
+  async function sendMerge(merge, owner = shownOwner) {
+    let failure = null;
+    // 다른 탭에서 먼저 고르거나 로그아웃했으면 보내지 않는다.
+    if (storage.readOwner() === owner && storage.readMergeCount() !== null) {
+      try {
+        storage.saveMergeChoice(merge);
+        await saveAlone(async (server) => {
+          const content = await server.mergeTimers(merge);
+          storage.finishMerge(server.editKey);
+          showLoaded(content);
+        });
+        draw();
+        return;
+      } catch (error) {
+        if (error.code === 'update_required') return showUpdateRequired();
+        if (error.code === 'too_many_characters') storage.forgetMergeChoice(); // 합치지 않은 것이 확실하다
+        if (!(error instanceof OwnerChanged)) failure = error;
+        if (!(error instanceof Rejected || error instanceof Unconfirmed || error instanceof OwnerChanged)) console.error(error);
+      }
+    }
+    await refresh();
+    await chooseMerge(failure);
+  }
+
+  // 불러온 뒤에 아직 고르지 않은 것이 있으면 묻는다.
+  async function refreshAndAsk() {
+    await refresh();
+    if (state.postponedMerge === null) await chooseMerge();
+  }
+
+  // 모든 기기에서 로그아웃하거나 탈퇴한다. 끝나면 이 브라우저도 로그아웃한다.
+  // unsureNotice: 처리됐는지 모르는데 로그인이 풀려 있을 때 알릴 말
+  async function endAccount(send, unsureNotice) {
+    try {
+      await saveAlone(send);
+    } catch (error) {
+      if (error.code === 'update_required') return showUpdateRequired();
+      if (!(error instanceof Rejected || error instanceof Unconfirmed || error instanceof OwnerChanged)) console.error(error);
+      await refresh();
+      if (error instanceof OwnerChanged) return;
+      const isUnsure = error instanceof Unconfirmed && state.mode === 'login_expired';
+      modal.tell((isUnsure && unsureNotice) || accountFailedNotice(error));
+      return;
+    }
+    await logOut();
+  }
+
   return {
     // 페이지를 열 때. 최신 내용을 기다리는 동안 사본을 보여준다 (T-17).
-    async open() {
-      const copy = storage.readCopy();
-      if (copy) state.load(copy);
+    // loginReturn: 디스코드에서 돌아왔으면 그 내용 (discord-login.js). 아니면 null
+    async open(loginReturn) {
+      let failure = null;
+      if (loginReturn) {
+        // 로그인하는 사이에 탭으로 돌아와도 따로 불러오지 않고 함께 기다린다.
+        loading = finishLogin(loginReturn).finally(() => { loading = null; });
+        failure = await loading;
+      }
+      if (state.mode === 'loading') {
+        const copy = storage.readCopy();
+        if (copy) state.load(copy);
+      }
       draw();
-      await refresh();
+      if (failure === 'update_required') return showUpdateRequired();
+      if (failure) logIn(failure);
+      if (state.mode === 'loading') await refresh();
+      await chooseMerge();
     },
 
     // 탭으로 돌아올 때 (T-8)
     async returnToTab() {
       if (state.mode === 'update_required') return;
       state.messages.clear();
-      await refresh();
+      await refreshAndAsk();
+    },
+
+    // 다른 탭이나 창에서 로그인하거나 로그아웃하면 바로 따라간다. 나란히 열어 둔 창은 returnToTab이 불리지 않는다.
+    async followOwner() {
+      if (storage.readOwner() === shownOwner || ['logging_in', 'update_required'].includes(state.mode)) return;
+      clearScreen();
+      await refreshAndAsk();
     },
 
     // 서버와 다시 연결됐거나 "다시 시도"를 누를 때 (T-10)
@@ -194,7 +405,7 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
       if (state.mode !== 'offline' && state.mode !== 'import_failed') return;
       state.mode = 'loading';
       draw();
-      await refresh();
+      await refreshAndAsk();
     },
 
     // 서버에 없는 타이머의 수정 키를 지우고 빈 타이머를 연다 (T-11).
@@ -204,11 +415,32 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
       if (state.mode !== 'no_permission') return;
       // 그 사이에 다른 탭에서 새 타이머를 만들었으면 그 키를 지우지 않고 그 타이머를 연다.
       if (storage.readEditKey() === deniedEditKey) storage.deleteEditKey();
-      lateNotices = [];
-      state.mode = 'loading';
-      draw();
+      clearScreen();
       await refresh();
     },
+
+    logIn: () => logIn(),
+    logOut,
+
+    async openProfile() {
+      const questions = {
+        log_out_everywhere: [logOutEverywhereQuestion, (server) => server.logOutEverywhere()],
+        delete_account: [deleteAccountQuestion, (server) => server.deleteAccount(), deletionUnsureNotice],
+      };
+      const owner = shownOwner;
+      for (;;) {
+        const chosen = await askProfile(state.account);
+        if (chosen === null) return;
+        const [question, send, unsureNotice] = questions[chosen];
+        const isSure = await modal.ask(question);
+        // 창을 열어 둔 사이에 다른 탭에서 계정을 바꿨으면, 바꾼 계정을 탈퇴시키지 않는다.
+        if (isOwnerChanged(owner)) return tellOwnerChanged();
+        if (isSure) return endAccount(send, unsureNotice); // 취소하면 프로필로 돌아간다 (U-10)
+      }
+    },
+
+    merge: () => sendMerge(true),
+    chooseMerge: () => chooseMerge(),
 
     selectCharacter(id) {
       usedSelected = true;
@@ -220,16 +452,17 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
     async addCharacter() {
       if (state.mode !== 'ready') return;
       if (state.characters.length >= MAX_CHARACTERS) return modal.tell({ kind: 'too_many_characters', ...wrongInput.characters });
+      const owner = shownOwner;
       const nickname = await modal.askNickname(newCharacterQuestion, unusedNickname(state.characters), isRightNickname);
-      if (nickname === null || !isStillEditable()) return;
+      if (nickname === null || !isStillEditable(owner)) return;
 
       state.adding = true;
       usedSelected = false;
       draw();
       const createRequestId = newId();
-      await save(createRequestId, target.newCharacter(nickname), async () => {
-        await prepareTimer();
-        const saved = await api.createCharacter(createRequestId, nickname);
+      await save(createRequestId, target.newCharacter(nickname), async (server) => {
+        const ready = await prepareTimer(server);
+        const saved = await ready.createCharacter(createRequestId, nickname);
         state.confirmNewCharacter({ id: saved.characterId, createRequestId, nickname: saved.nickname });
       });
       state.adding = false;
@@ -247,19 +480,20 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
       if (!nickname || nickname === before) return;
       if (!isRightNickname(nickname)) return modal.tell({ kind: 'wrong_nickname', ...wrongInput.nickname });
 
-      await saveEarly({ id, nickname }, target.nickname(before, nickname), async () => {
-        const saved = await api.renameCharacter(id, nickname);
+      await saveEarly({ id, nickname }, target.nickname(before, nickname), async (server) => {
+        const saved = await server.renameCharacter(id, nickname);
         state.confirmNickname(id, saved.nickname);
       });
     },
 
     async deleteCharacter() {
       if (state.mode !== 'ready' || !state.selected) return;
+      const owner = shownOwner;
       const character = useSelected();
-      if (!await modal.ask(deleteQuestion(character)) || !isStillEditable()) return;
+      if (!await modal.ask(deleteQuestion(character)) || !isStillEditable(owner)) return;
 
-      await saveEarly({ id: character.id, deleted: true }, target.deletion(character), async () => {
-        await api.deleteCharacter(character.id);
+      await saveEarly({ id: character.id, deleted: true }, target.deletion(character), async (server) => {
+        await server.deleteCharacter(character.id);
         state.confirmDelete(character.id);
       });
     },
@@ -268,9 +502,10 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
     recordNow: (boss) => recordBoss(useSelected(), boss),
 
     async recordAt(boss) {
+      const owner = shownOwner;
       const character = useSelected();
       const clearedAt = await modal.askTime(timeQuestion(boss.name), now());
-      if (clearedAt === null || !isStillEditable()) return;
+      if (clearedAt === null || !isStillEditable(owner)) return;
       const wrong = findWrongTime(clearedAt, boss.cooldownMinutes, now());
       if (wrong) return modal.tell({ kind: `wrong_time_${wrong}`, ...wrongInput[wrong] });
       return recordBoss(character, boss, clearedAt);
@@ -278,8 +513,8 @@ export function createUserActions({ state, api, storage, queue, modal, draw, now
 
     resetRecord(boss) {
       const character = useSelected();
-      return saveOnCard(character, boss, async () => {
-        await api.resetRecord(character.id, boss.id);
+      return saveOnCard(character, boss, async (server) => {
+        await server.resetRecord(character.id, boss.id);
         state.confirmRecord(character.id, boss.id, null);
       });
     },

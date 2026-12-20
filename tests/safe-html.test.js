@@ -137,6 +137,17 @@ test('001: 새로 입력한 닉네임이 글자로만 보인다', async (t) => {
   }
 });
 
+test('001: 디스코드 이름과 프로필 사진 주소가 글자로만 들어간다', async (t) => {
+  for (const attack of ATTACKS) {
+    const server = startServer(createClock());
+    server.accounts.set('me', { name: attack, avatarUrl: attack, version: 1, characters: [] });
+    const site = await openAndWatch(t, { server, storage: { 'bossTimer.login': JSON.stringify({ id: 'id', token: 'me/1' }) } });
+    await site.openProfile();
+    assertShown(site, attack);
+    assertSafe(site);
+  }
+});
+
 test('002: 서버가 준 보스 이름과 ID가 글자로만 보인다', async (t) => {
   const bosses = ATTACKS.map((attack) => ({ ...BOSSES[0], id: attack, name: attack }));
   const site = await openAndWatch(t, { server: startServer(createClock(), { bosses }) });

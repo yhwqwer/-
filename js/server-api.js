@@ -1,25 +1,29 @@
-// 서버에 요청을 보낸다. 실패는 두 가지뿐이다 (요구사항 3.1).
+// 서버에 요청을 보낸다. 저장 실패는 두 가지뿐이다 (요구사항 3.1).
 //   Rejected     거절. 우리 서버가 이유(code)를 알려 줬다.
 //   Unconfirmed  확인 못 함. 연결이 끊겼거나 서버에 오류가 났다. 저장됐는지 알 수 없다.
+//
+//   OwnerChanged  답을 기다리는 사이에 로그인하거나 로그아웃했다. 답은 이제 보지 않는 타이머의 내용이므로 화면에 쓰지 않는다.
 
 const TIMEOUT = 5000;
 
 export class Rejected extends Error {
-  constructor(code, field) {
+  constructor({ code, field, deleteCount }) {
     super(code);
     this.code = code;
     this.field = field; // 입력값이 잘못됐을 때 어느 값인지
+    this.deleteCount = deleteCount; // 합치려면 지워야 하는 캐릭터 수
   }
 }
 
 export class Unconfirmed extends Error {}
 
-// readEditKey: 다른 탭에서 바뀔 수 있으므로 요청할 때마다 읽는다.
-export function createServerApi({ address, fetch, readEditKey }) {
-  async function request(method, path, body) {
+export class OwnerChanged extends Error {}
+
+export function createServerApi({ address, fetch, storage }) {
+  async function request({ login, editKey }, method, path, body) {
     const headers = {};
-    const editKey = readEditKey();
-    if (editKey) headers['X-Edit-Key'] = editKey;
+    if (login) headers.Authorization = `Bearer ${login.token}`;
+    else if (editKey) headers['X-Edit-Key'] = editKey;
     if (body) headers['Content-Type'] = 'application/json';
 
     const controller = new AbortController();
@@ -33,9 +37,11 @@ export function createServerApi({ address, fetch, readEditKey }) {
         signal: controller.signal,
       });
       const content = response.status === 204 ? null : await response.json();
+      const newToken = response.headers.get('X-New-Token'); // 하루가 지난 토큰을 보내면 새 토큰을 준다 (L-2)
+      if (newToken && login) storage.renewToken(login.id, newToken);
       if (response.ok) return content;
       // HTTP 숫자로 판단하지 않는다. Cloudflare도 429를 보낼 수 있다.
-      if (content?.error?.code) throw new Rejected(content.error.code, content.error.field);
+      if (content?.error?.code) throw new Rejected(content.error);
       throw new Unconfirmed(`HTTP ${response.status}`);
     } catch (error) {
       if (error instanceof Rejected) throw error;
@@ -46,23 +52,64 @@ export function createServerApi({ address, fetch, readEditKey }) {
   }
 
   // 저장됐는지 확인하지 못하면 같은 내용을 한 번만 다시 보낸다. 서버는 같은 저장이 두 번 와도 중복해서 만들지 않는다 (3.2).
-  async function save(path, body) {
+  async function save(sender, path, body) {
     try {
-      return await request('POST', path, body);
+      return await request(sender, 'POST', path, body);
     } catch (error) {
-      if (error instanceof Rejected) throw error;
-      return request('POST', path, body);
+      if (!(error instanceof Unconfirmed)) throw error;
+      return request(sender, 'POST', path, body);
+    }
+  }
+
+  // 모든 로그인을 끊는 요청. 다시 보냈을 때 로그인이 풀렸다고 하면, 응답을 받지 못한 앞의 요청이 처리된 것으로 본다.
+  // mustBeSure: 그 전에 이미 로그인이 풀려 있었을 수도 있으므로 처리됐다고 하지 않는다.
+  async function endLogins(sender, path, { mustBeSure }) {
+    try {
+      await request(sender, 'POST', path);
+    } catch (error) {
+      if (!(error instanceof Unconfirmed)) throw error;
+      await request(sender, 'POST', path).catch((second) => {
+        if (second.code !== 'login_expired') throw second;
+        if (mustBeSure) throw new Unconfirmed('처리돼서 로그인이 풀렸는지 알 수 없음', { cause: second });
+      });
     }
   }
 
   return {
-    loadTimer: () => request('GET', '/timer'),
-    createTimer: (createRequestId) => save('/timer/new', { createRequestId }),
-    importCharacters: (characters) => save('/timer/import', { characters }),
-    saveRecord: (characterId, bossId, clearedAt) => save('/timer/record', { characterId, bossId, clearedAt }),
-    resetRecord: (characterId, bossId) => save('/timer/record/reset', { characterId, bossId }),
-    createCharacter: (createRequestId, nickname) => save('/timer/character/new', { createRequestId, nickname }),
-    renameCharacter: (characterId, nickname) => save('/timer/character/rename', { characterId, nickname }),
-    deleteCharacter: (characterId) => save('/timer/character/delete', { characterId }),
+    // 지금의 로그인 토큰과 수정 키로 요청을 보낸다. 다시 보내거나 순서를 기다리는 사이에 로그인이나 로그아웃을 해도
+    // 다른 타이머에 보내지 않도록, 버튼을 누른 순간에 한 번 부르고 끝까지 쓴다.
+    current() {
+      const sender = { login: storage.readLogin(), editKey: storage.readEditKey() };
+      const owner = storage.readOwner();
+      const own = async (answer) => {
+        try {
+          return await answer;
+        } finally {
+          if (storage.readOwner() !== owner) throw new OwnerChanged();
+        }
+      };
+
+      return {
+        owner,
+        editKey: sender.editKey,
+
+        loadTimer: () => own(request(sender, 'GET', '/timer')),
+        importCharacters: (characters) => own(save(sender, '/timer/import', { characters })),
+        saveRecord: (characterId, bossId, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, clearedAt })),
+        resetRecord: (characterId, bossId) => own(save(sender, '/timer/record/reset', { characterId, bossId })),
+        createCharacter: (createRequestId, nickname) => own(save(sender, '/timer/character/new', { createRequestId, nickname })),
+        renameCharacter: (characterId, nickname) => own(save(sender, '/timer/character/rename', { characterId, nickname })),
+        deleteCharacter: (characterId) => own(save(sender, '/timer/character/delete', { characterId })),
+        // merge: true면 합치고, false면 이 브라우저의 기록을 지운다.
+        mergeTimers: (merge) => own(save(sender, '/account/merge', { editKey: sender.editKey, merge })),
+        logOutEverywhere: () => own(endLogins(sender, '/account/logout-all', { mustBeSure: false })),
+        deleteAccount: () => own(endLogins(sender, '/account/delete', { mustBeSure: true })),
+
+        // 이 둘은 답을 받아야 쓸 타이머가 정해진다.
+        createTimer: (createRequestId) => save(sender, '/timer/new', { createRequestId }),
+        // 디스코드의 코드는 한 번만 쓸 수 있으므로 다시 보내지 않는다 (5.1).
+        logIn: (code) => request(sender, 'POST', '/login', { code, editKey: sender.editKey }),
+      };
+    },
   };
 }

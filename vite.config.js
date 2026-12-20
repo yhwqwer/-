@@ -3,19 +3,26 @@
 
 import { defineConfig } from 'vite';
 
-// 배포할 사이트가 요청을 보낼 서버의 주소. 정하지 않으면 index.html에 적힌 내 컴퓨터의 서버를 쓴다.
-const API_URL = process.env.API_URL;
-const API_URL_TAG = /(<meta name="api-url" content=")[^"]*(">)(?:<!--.*?-->)?/;
+// 배포할 때 바꾸는 값. 환경 변수로 정하지 않으면 index.html에 적힌 내 컴퓨터용 값을 쓴다.
+//   API_URL            사이트가 요청을 보낼 서버의 주소
+//   DISCORD_CLIENT_ID  디스코드 앱의 번호
+const { API_URL, DISCORD_CLIENT_ID } = process.env;
 
-const serverAddress = {
-  name: 'server-address',
+const settings = {
+  name: 'settings',
   transformIndexHtml(html) {
-    if (!API_URL) return html;
-    if (!API_URL.startsWith('https://') || new URL(API_URL).origin !== API_URL) throw new Error(`API_URL은 "https://주소" 형식이어야 합니다: ${API_URL}`);
-    if (!API_URL_TAG.test(html)) throw new Error('index.html에서 서버 주소를 넣을 곳을 찾을 수 없습니다.');
-    return html.replace(API_URL_TAG, (_, before, after) => before + API_URL + after);
+    if (API_URL && (!API_URL.startsWith('https://') || new URL(API_URL).origin !== API_URL)) throw new Error(`API_URL은 "https://주소" 형식이어야 합니다: ${API_URL}`);
+    if (DISCORD_CLIENT_ID && !/^\d+$/.test(DISCORD_CLIENT_ID)) throw new Error(`DISCORD_CLIENT_ID는 숫자여야 합니다: ${DISCORD_CLIENT_ID}`);
+    return setMeta(setMeta(html, 'api-url', API_URL), 'discord-client-id', DISCORD_CLIENT_ID);
   },
 };
+
+function setMeta(html, name, value) {
+  if (!value) return html;
+  const tag = new RegExp(`(<meta name="${name}" content=")[^"]*(">)(?:<!--.*?-->)?`);
+  if (!tag.test(html)) throw new Error(`index.html에서 ${name}를 넣을 곳을 찾을 수 없습니다.`);
+  return html.replace(tag, (_, before, after) => before + value + after);
+}
 
 const SCRIPT_TAG = /[ \t]*<script type="module"[^>]*><\/script>\n?/;
 const STYLE_TAG = /<link rel="stylesheet"[^>]*>/;
@@ -51,5 +58,5 @@ export default defineConfig({
     cssCodeSplit: false, // CSS를 JavaScript에 넣지 않고 따로 받아서 <style>로 넣는다.
     rollupOptions: { output: { format: 'iife' } },
   },
-  plugins: [serverAddress, oneFile],
+  plugins: [settings, oneFile],
 });

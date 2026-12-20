@@ -1,33 +1,35 @@
-// 타이머 위에 보여주는 안내: 불러오는 중, 서버 장애, 열 수 없는 타이머, 캐릭터가 없는 타이머.
+// 타이머 위에 보여주는 안내: 불러오는 중, 로그인하는 중, 서버 장애, 열 수 없는 타이머, 캐릭터가 없는 타이머, 미뤄 둔 합치기.
 
 import { statusNotice } from '../notices.js';
+import { makeMovingScreen } from './login.js';
 import { makeButton, makeElement } from './safe-element.js';
 
-export function createTimerStatus({ document, now, onRetry, onStartNew }) {
+// actions: 안내의 버튼(notices.js의 action)을 눌렀을 때 할 일
+export function createTimerStatus({ document, now, actions }) {
   const container = document.getElementById('timer-status');
   container.setAttribute('role', 'status');
-  const actions = { retry: onRetry, start_new: onStartNew };
   let shown = null;
 
-  function makeContent(state) {
+  function makeContent(state, notice) {
+    if (state.mode === 'logging_in') return [makeMovingScreen(document, state.hasGuestTimer)];
     if (state.mode === 'loading') {
       if (state.hasContent) return [makeElement(document, 'div', 'status-updating', '⏳ 최신 내용을 불러오는 중...')];
       const dots = makeElement(document, 'div', 'loading-dots', ...['', '', ''].map(() => makeElement(document, 'span')));
       return [makeElement(document, 'div', 'status-loading', dots, '타이머를 불러오고 있어요')];
     }
-    const notice = statusNotice(state, now());
     if (!notice) return [];
-    const buttons = notice.button ? [makeButton(document, 'btn-manual status-button', notice.button.label, actions[notice.button.action])] : [];
+    const buttons = (notice.buttons ?? []).map(({ label, action }) => makeButton(document, 'btn-manual status-button', label, () => actions[action]()));
     return [makeElement(document, 'div', 'status-notice', makeElement(document, 'div', 'status-title', notice.title), notice.text, ...buttons)];
   }
 
   return {
     show(state) {
-      const status = JSON.stringify([state.mode, state.hasContent, state.loadedAt, state.characters.length === 0]);
+      const notice = statusNotice(state, now());
+      const status = JSON.stringify([state.mode, state.hasContent, notice]);
       if (status === shown) return;
       shown = status;
       container.dataset.mode = state.mode;
-      container.replaceChildren(...makeContent(state));
+      container.replaceChildren(...makeContent(state, notice));
     },
   };
 }

@@ -2,7 +2,7 @@
 //   saved  서버가 확인해 준 내용. 브라우저에도 사본으로 남긴다.
 //   early  서버가 확인하기 전에 먼저 보여주는 변경 (3.3). 저장에 실패하면 빼기만 하면 원래대로 돌아간다.
 
-const EMPTY = { loadedAt: null, bosses: [], characters: [] };
+const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] };
 
 export function createScreenState() {
   let saved = EMPTY;
@@ -33,14 +33,20 @@ export function createScreenState() {
 
   const state = {
     // loading: 최신 내용을 기다리는 중   ready: 수정할 수 있음
-    // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   import_failed: 기존 기록을 옮기지 못함   update_required: 새로고침 필요
+    // logging_in: 로그인하는 중
+    // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   update_required: 새로고침 필요
     mode: 'loading',
     adding: false, // 캐릭터를 추가하고 서버의 확인을 기다리는 중
     saving: new Set(), // 저장을 기다리는 보스 카드 (cardId)
     messages: new Map(), // 보스 카드(cardId)에 보여줄 안내
+    loggedIn: false,
+    accountBusy: false, // 로그인하러 가거나, 기록을 합치거나, 탈퇴하는 중. 로그인 버튼과 계정 메뉴를 누를 수 없다.
+    hasGuestTimer: false, // 로그인하면서 옮길 타이머가 있는지
+    postponedMerge: null, // 합치기를 미뤄 두고 캐릭터를 지우는 중이면 이 브라우저의 캐릭터 수 (5.3)
 
     get hasContent() { return saved.loadedAt !== null; },
     get loadedAt() { return saved.loadedAt; },
+    get account() { return saved.account ?? null; }, // 디스코드 이름과 사진
     get bosses() { return saved.bosses; },
     get characters() { return characters(); },
     // 선택한 캐릭터. 캐릭터가 없으면 null

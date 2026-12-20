@@ -8,6 +8,10 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+// 두 타이머를 합치려면 지워야 하는 캐릭터 수. 음수면 그만큼 자리가 남는다.
+/** @param {number} accountCount @param {number} guestCount */
+export const countToDelete = (accountCount, guestCount) => accountCount + guestCount - MAX_CHARACTERS;
+
 // 이모지도 한 글자로 센다.
 /** @param {string} text */
 export function countLetters(text) {

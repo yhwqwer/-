@@ -519,6 +519,17 @@ test('128: 우리 서버가 이유를 알려 주지 않은 실패는 모두 "확
   }
 });
 
+test('첫 캐릭터를 추가하는 창을 열어 둔 사이에 다른 탭에서 타이머를 만들었으면, 그 타이머에 추가한다', async (t) => {
+  const site = await openSite(t);
+  const otherTab = await site.reopen();
+  await site.askAdd();
+  await otherTab.addCharacter('달빛궁수');
+  for (const [key, value] of Object.entries(otherTab.stored())) site.window.localStorage.setItem(key, value);
+  await site.noticeStorage();
+  await site.accept();
+  assert.equal(savedCharacters(site.server).length, 2);
+});
+
 test('다른 탭에서 만든 타이머를 이어서 쓴다', async (t) => {
   const site = await openSite(t);
   const otherTab = await site.reopen();

@@ -6,22 +6,33 @@ export function createModal({ document }) {
   const openNotices = new Map(); // 열려 있는 알림의 제목 → 자세한 내용을 적는 곳
 
   // 누른 버튼의 value를 준다. 버튼을 누르지 않고 닫으면 null이다.
-  function open({ kind, title, text }, buttons, { canClose = true, content = null } = {}) {
+  // buttons의 note: 버튼 위에 적는 설명   icon: 글자 앞에 넣는 그림
+  // canClose가 false면 버튼을 눌러야만 닫힌다. closable이 true면 ✕와 바깥 누르기로도 닫는다 (S-13).
+  function open({ kind, title, text }, buttons, { canClose = true, closable = false, content = [] } = {}) {
     return new Promise((resolve) => {
       let answer = null;
       const dialog = makeElement(document, 'dialog', 'modal',
         makeElement(document, 'div', 'modal-title', title),
-        makeElement(document, 'div', 'modal-text', text),
-        ...(content ? [content] : []),
-        makeElement(document, 'div', 'btn-group', ...buttons.map(({ label, className, value, autofocus = false }) => {
+        ...(text ? [makeElement(document, 'div', 'modal-text', text)] : []),
+        ...content,
+        makeElement(document, 'div', 'btn-group', ...buttons.flatMap(({ label, className, value, note, icon, autofocus = false }) => {
           const button = makeButton(document, className, label, () => {
             answer = value;
             dialog.close();
           });
           button.autofocus = autofocus;
-          return button;
+          if (icon) button.prepend(icon);
+          return note ? [makeElement(document, 'div', 'modal-note', note), button] : [button];
         })),
       );
+      if (closable) {
+        const close = makeButton(document, 'modal-close', '✕', () => dialog.close());
+        close.setAttribute('aria-label', '닫기');
+        dialog.append(close);
+        dialog.addEventListener('click', (event) => {
+          if (event.target === dialog && isOutside(dialog, event)) dialog.close();
+        });
+      }
       dialog.dataset.kind = kind;
       dialog.addEventListener('close', () => {
         // Esc를 연달아 누르면 브라우저가 cancel 없이 닫을 때가 있다.
@@ -35,6 +46,8 @@ export function createModal({ document }) {
   }
 
   return {
+    choose: open,
+
     // 같은 제목의 창이 열려 있으면 거기에 detail만 더한다. 연달아 누른 저장이 모두 실패했을 때 창이 쌓이지 않게 한다.
     async tell({ detail, ...notice }) {
       const opened = openNotices.get(notice.title);
@@ -42,7 +55,7 @@ export function createModal({ document }) {
       if (detail) details.append(makeElement(document, 'div', '', detail));
       if (opened) return;
       openNotices.set(notice.title, details);
-      await open(notice, [{ label: '확인', className: 'btn-primary', value: true }], { content: details });
+      await open(notice, [{ label: '확인', className: 'btn-primary', value: true }], { content: [details] });
       openNotices.delete(notice.title);
     },
 
@@ -64,7 +77,7 @@ export function createModal({ document }) {
       const answered = open(question, [
         { label: yes, className: 'btn-primary', value: true },
         { label: '취소', className: 'btn-reset', value: false },
-      ], { content: input });
+      ], { content: [input] });
       const accept = input.closest('dialog').querySelector('.btn-primary');
       input.addEventListener('input', () => { accept.disabled = !isRight(input.value.trim()); });
       input.addEventListener('keydown', (event) => {
@@ -84,7 +97,7 @@ export function createModal({ document }) {
       const answered = open(question, [
         { label: yes, className: 'btn-primary', value: true },
         { label: '취소', className: 'btn-reset', value: false },
-      ], { content: input });
+      ], { content: [input] });
       try {
         input.showPicker(); // 날짜 선택 창을 바로 연다
       } catch {
@@ -98,6 +111,12 @@ export function createModal({ document }) {
     // 버튼을 눌러야만 닫힌다.
     mustAccept: ({ yes, ...notice }) => open(notice, [{ label: yes, className: 'btn-primary', value: true }], { canClose: false }),
   };
+}
+
+// 창의 여백을 눌러도 event.target이 dialog라서, 누른 위치로 구분한다.
+function isOutside(dialog, { clientX, clientY }) {
+  const { left, right, top, bottom } = dialog.getBoundingClientRect();
+  return clientX < left || clientX > right || clientY < top || clientY > bottom;
 }
 
 // 입력란에 넣는 형식. 예: 2026-12-20T09:30

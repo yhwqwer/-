@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 export const MINUTE = 60 * 1000;
 export const HOUR = 60 * MINUTE;
+export const SITE = 'https://example.test/-/';
 export const NOW = new Date('2026-12-20T12:00:00').getTime();
 
 let page;
@@ -23,12 +24,14 @@ export const startServer = (clock, options) => createFakeServer({ now: () => clo
 
 // 사이트를 연다. 열고 나면 최신 내용을 불러오는 일까지 끝나 있다.
 // storage: 브라우저에 저장되어 있던 값. reopen()은 지금 값을 그대로 가지고 다시 연다.
+// address: 사이트 주소 뒤에 붙는 부분. 디스코드에서 돌아온 주소를 열 때 쓴다.
 // beforeRun: 페이지의 코드가 실행되기 전에 window를 바꿀 때 쓴다.
-export async function openSite(t, { storage = {}, clock = createClock(), server = startServer(clock), ask = () => null, beforeRun = () => {} } = {}) {
+export async function openSite(t, { storage = {}, clock = createClock(), server = startServer(clock), ask = () => null, address = '', beforeRun = () => {} } = {}) {
   page ??= buildPage();
   const errors = [];
   const virtualConsole = new VirtualConsole();
   let reloads = 0;
+  let sentTo = null;
   virtualConsole.on('jsdomError', (e) => {
     // jsdom은 새로고침하지 못하고 이 오류를 낸다.
     if (e.type === 'not implemented' && e.message.includes('navigation')) reloads += 1;
@@ -41,13 +44,14 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
   let lastId = 0;
 
   const dom = new JSDOM(await page, {
-    url: 'https://example.test/',
+    url: `${SITE}${address}`,
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     virtualConsole,
     beforeParse(window) {
       for (const [k, v] of Object.entries(storage)) window.localStorage.setItem(k, v);
       window.prompt = ask;
+      window.open = (url) => { sentTo = new URL(url); };
       window.fetch = server.fetch;
       window.Date.now = () => clock.now;
       window.setInterval = (run) => { repeating.set(++lastId, run); return lastId; };
@@ -81,6 +85,15 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     window, document: window.document, server, clock, repeating, settle, pass, stored,
     copy: () => JSON.parse(window.localStorage.getItem('bossTimer.copy')),
     reloads: () => reloads,
+    sentTo: () => sentTo, // 디스코드로 보낸 주소. 보내지 않았으면 null
+    // 로그인 버튼부터 눌러 디스코드에 다녀온 사이트를 준다. 디스코드가 준 코드가 곧 그 사람이다 (fake-server.js).
+    async logIn(code, options) {
+      await site.askLogIn();
+      await site.accept();
+      return site.returnFromDiscord({ code }, options);
+    },
+    // 디스코드에서 돌아온다. values: 디스코드가 주소에 붙이는 값
+    returnFromDiscord: (values, options) => site.reopen({ address: `?${new URLSearchParams({ state: sentTo.searchParams.get('state'), ...values })}`, ...options }),
     // 다른 탭으로 간다. returnToTab()으로 돌아온다.
     leaveTab() {
       Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -93,6 +106,11 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     async returnToTab() {
       Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'visible' });
       window.document.dispatchEvent(new window.Event('visibilitychange'));
+      await settle();
+    },
+    // 다른 탭이 저장 공간을 바꿨다고 브라우저가 알려 준다.
+    async noticeStorage() {
+      window.dispatchEvent(new window.Event('storage'));
       await settle();
     },
     reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, beforeRun, ...options }),
@@ -167,7 +185,44 @@ function makeUi(document, settle) {
     canEditCharacters: () => ['change-nickname', 'delete-character'].some((id) => isVisible(document.getElementById(id)) && !document.getElementById(id).disabled),
 
     mode: () => document.getElementById('timer-status').dataset.mode,
-    pressStatusButton: () => click(document.querySelector('.status-button')), // 다시 시도, 새로 시작하기
+    statusButtons: () => [...document.querySelectorAll('.status-button')].length,
+    pressStatusButton: (index = 0) => click(document.querySelectorAll('.status-button')[index]), // 다시 시도, 새로 시작하기, 로그인, 합치기
+
+    canLogIn: () => isVisible(document.querySelector('.btn-login')),
+    askLogIn: () => click(document.querySelector('.btn-login')),
+    isLoggedIn: () => isVisible(document.querySelector('.btn-profile')),
+    isMoving: () => isVisible(document.querySelector('.status-moving')),
+    loginFailure: () => modal()?.querySelector('.modal-alert')?.dataset.kind ?? null,
+    toggleMenu: () => click(document.querySelector('.btn-profile')),
+    isMenuOpen: () => isVisible(document.querySelector('.profile-menu')),
+    async openProfile() {
+      await this.toggleMenu();
+      await click(document.querySelectorAll('.profile-menu-item')[0]);
+    },
+    async logOut() {
+      await this.toggleMenu();
+      await click(document.querySelectorAll('.profile-menu-item')[1]);
+    },
+    chooseLogOutEverywhere: () => click(modal().querySelector('.btn-manual')),
+    chooseDeleteAccount: () => click(modal().querySelector('.btn-danger')),
+    // 사진이면 주소, 기본 그림이면 null
+    picture: () => document.querySelector('.btn-profile img')?.src ?? null,
+    async failPicture() {
+      document.querySelector('.btn-profile img').dispatchEvent(new document.defaultView.Event('error'));
+      await settle();
+    },
+    canMerge: () => Boolean(modal().querySelector('.btn-primary')) && modal().dataset.kind === 'merge',
+    dropMerge: () => click(modal().querySelector('.btn-danger')),
+    // 창의 바깥을 누른다. jsdom에서 창의 크기는 언제나 0이다.
+    async pressOutside() {
+      const target = modal() ?? document.body;
+      target.dispatchEvent(new document.defaultView.MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }));
+      await settle();
+    },
+    async pressEscapeOnPage() {
+      document.body.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+    },
     // 보이는 안내의 종류. 없으면 빈 글자
     messageOf(bossId) {
       const message = card(bossId).querySelector('.save-message');

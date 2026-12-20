@@ -1,6 +1,6 @@
 // 유저에게 알리는 문구.
 
-import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH } from './timer-rules.js';
+import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countToDelete } from './timer-rules.js';
 
 // 저장하지 못한 이유 (요구사항 3.1). 서버가 준 code와 같은 이름이다.
 const REJECTED = {
@@ -8,10 +8,15 @@ const REJECTED = {
   boss_gone: { title: '목록에서 빠진 보스예요', text: '지금은 기록할 수 없는 보스라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   no_permission: { title: '수정할 수 없는 타이머예요', text: '이 브라우저에 수정 권한이 없어 저장하지 않았어요. 최신 내용을 불러올게요.' },
   too_many_requests: { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌러서 저장하지 않았어요.' },
-  discord_unavailable: { title: '지금은 디스코드 로그인을 쓸 수 없어요', text: '몇 분 뒤에 다시 시도해 주세요.' },
+  login_expired: { title: '로그인이 풀렸어요', text: '저장하지 않았어요. 다시 로그인해 주세요.' },
 };
-// 다시 불러오기를 누르는 버튼
+// 안내에 넣는 버튼. action은 main.js에서 할 일과 연결한다.
 const RETRY = { action: 'retry', label: '다시 시도' };
+const START_NEW = { action: 'start_new', label: '새로 시작하기' };
+const LOG_IN = { action: 'log_in', label: '로그인' };
+const LOG_OUT = { action: 'log_out', label: '로그아웃' };
+const MERGE = { action: 'merge', label: '합치기' };
+const CHOOSE_MERGE = { action: 'choose_merge', label: '다시 고르기' };
 const UNKNOWN_REASON = { title: '저장하지 못했어요', text: '최신 내용을 불러올게요.' };
 
 export const wrongInput = {
@@ -39,6 +44,9 @@ export function rejectedNotice({ code, field }, what) {
 export const updateRequiredNotice = { kind: 'update_required', title: '사이트가 새로워졌어요', text: '새로고침하면 계속 쓸 수 있어요. 기록은 그대로 있어요.' };
 
 // 묻는 창을 열어 둔 사이에 수정할 수 없게 됐을 때
+// 창에 답하는 사이에 다른 탭에서 로그인하거나 로그아웃했을 때
+export const ownerChangedNotice = { kind: 'owner_changed', title: '처리하지 않았어요', text: '다른 탭에서 로그인이나 로그아웃을 해서 타이머가 바뀌었어요. 지금 보이는 타이머를 확인해 주세요.' };
+
 export const notEditableNotice = { kind: 'not_editable', title: '저장하지 못했어요', text: '지금은 타이머를 수정할 수 없어요. 잠시 뒤 다시 해 주세요.' };
 
 // 보고 있던 캐릭터가 최신 내용에 없을 때. shown: 이제 보여줄 캐릭터. 없으면 null
@@ -90,10 +98,95 @@ export const startNewQuestion = {
   yes: '새로 시작하기',
 };
 
-// 타이머 위에 보여준다. 수정할 수 없는 이유이거나, 캐릭터가 아직 없을 때의 안내다.
-export function statusNotice({ mode, hasContent, loadedAt, characters }, now) {
+// ── 로그인 ──
+
+export const loginIntro = { kind: 'login', title: '로그인', text: '디스코드 계정으로 바로 쓸 수 있어요.', privacy: '이메일이나 서버 목록은 받지 않아요.' };
+export const LOGIN_BENEFITS = [
+  { icon: '📱', title: '폰과 PC에서 같은 타이머를 써요', text: '어느 기기든 로그인하면 내 타이머가 나와요.' },
+  { icon: '🍁', title: '처음 로그인하면 지금 타이머를 그대로 쓸 수 있어요', text: '계정에 이미 기록이 있으면 합칠지 물어봐요.' },
+];
+
+const TRY_LATER = { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌렀어요.' };
+const LOGIN_FAILED = {
+  cancelled: { title: '로그인을 취소했어요', text: '로그인하지 않아도 계속 쓸 수 있어요.' },
+  unconfirmed: { title: '로그인됐는지 확인하지 못했어요', text: '다시 로그인해 주세요.' },
+  too_many_requests: TRY_LATER,
+  discord_unavailable: { title: '지금은 디스코드 로그인을 쓸 수 없어요', text: '몇 분 뒤에 다시 시도해 주세요.' },
+};
+// reason: 'cancelled', 'unconfirmed' 또는 서버가 준 거절 이유
+export const loginFailedNotice = (reason) => ({ kind: reason, ...(LOGIN_FAILED[reason] ?? { title: '로그인하지 못했어요', text: '다시 시도해 주세요.' }) });
+
+// 로그인하기 전에 이 브라우저의 예전 기록을 서버로 옮기지 못했을 때 (5.3)
+export const importFirstNotice = { kind: 'import_first', title: '지금까지의 기록을 옮기지 못했어요', text: '기록은 이 브라우저에 그대로 있어요. 기록을 옮긴 뒤에 로그인할 수 있으니 잠시 뒤 다시 시도해 주세요.' };
+
+export const movingNotice = (hasGuestTimer) => ({ title: hasGuestTimer ? '타이머를 계정으로 옮기고 있어요' : '로그인하고 있어요', text: '끝나면 바로 타이머가 열려요.' });
+
+// 이 브라우저와 계정에 모두 캐릭터가 있을 때 (5.3)
+export function mergeQuestion({ guest, account, toDelete }) {
+  const drop = { label: '합치지 않기', note: '이 브라우저의 기록이 지워져요. 되돌릴 수 없어요.' };
+  const counts = `계정에 ${account}개, 이 브라우저에 ${guest}개`;
+  if (toDelete > 0) {
+    return {
+      kind: 'merge_too_many',
+      title: '캐릭터가 너무 많아서 합칠 수 없어요',
+      text: `${counts}가 있어요. ${toDelete}개를 지우면 합칠 수 있어요.`,
+      later: { label: '캐릭터 지우러 가기' },
+      drop,
+    };
+  }
+  return {
+    kind: 'merge',
+    title: '기록을 합칠까요?',
+    text: `캐릭터가 ${counts} 있어요.`,
+    merge: { label: '합치기', note: '양쪽의 기록이 모두 남아요. 같은 캐릭터가 두 개 보이면 하나를 지워 주세요.' },
+    drop,
+  };
+}
+
+// 합치기나 탈퇴처럼 계정을 바꾸는 요청이 실패했을 때
+const ACCOUNT_FAILED = { login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' }, too_many_requests: TRY_LATER };
+export const accountFailedNotice = ({ code }) => ({
+  kind: code ?? 'unconfirmed',
+  ...(ACCOUNT_FAILED[code] ?? { title: '처리됐는지 확인하지 못했어요', text: '잠시 뒤 다시 해 주세요.' }),
+});
+
+// 탈퇴의 답을 받지 못했고 로그인도 풀려 있을 때
+export const deletionUnsureNotice = { kind: 'deletion_unsure', title: '탈퇴됐는지 확인하지 못했어요', text: '다시 로그인했을 때 기록이 없으면 탈퇴된 거예요.' };
+
+export const profileNotice = {
+  kind: 'profile',
+  title: '프로필',
+  label: '디스코드 계정',
+  logOutEverywhere: { label: '모든 기기에서 로그아웃', note: '이 기기도 다시 로그인해야 해요. 기록은 그대로 남아요.' },
+  deleteAccount: { label: '탈퇴', note: '타이머와 기록이 모두 지워져요. 되돌릴 수 없어요.' },
+};
+
+export const logOutEverywhereQuestion = {
+  kind: 'log_out_everywhere',
+  title: '모든 기기에서 로그아웃할까요?',
+  text: '폰과 PC 모두 로그인이 풀려요. 기록은 계정에 그대로 남아요.',
+  yes: '모든 기기에서 로그아웃',
+};
+
+export const deleteAccountQuestion = {
+  kind: 'delete_account',
+  title: '탈퇴할까요?',
+  text: '계정의 캐릭터와 보스 기록이 모두 지워져요. 되돌릴 수 없어요.',
+  yes: '탈퇴하기',
+};
+
+// 합치기를 미뤄 두고 캐릭터를 지우는 동안 보여준다 (5.3).
+function postponedMergeNotice(guestCount, toDelete) {
+  return toDelete > 0
+    ? { title: '아직 기록을 합치지 않았어요', text: `${toDelete}개를 더 지우면 이 브라우저의 캐릭터 ${guestCount}개를 합칠 수 있어요.`, buttons: [CHOOSE_MERGE] }
+    : { title: '이제 기록을 합칠 수 있어요', text: `이 브라우저의 캐릭터 ${guestCount}개를 계정에 더해요.`, buttons: [MERGE, CHOOSE_MERGE] };
+}
+
+// 타이머 위에 보여준다. 수정할 수 없는 이유이거나, 다음에 할 일의 안내다.
+export function statusNotice({ mode, hasContent, loadedAt, characters, postponedMerge }, now) {
   switch (mode) {
     case 'ready':
+      if (postponedMerge !== null) return postponedMergeNotice(postponedMerge, countToDelete(characters.length, postponedMerge));
       return characters.length === 0
         ? { title: '캐릭터를 추가해 주세요', text: '캐릭터를 추가하면 보스를 잡은 시각을 기록할 수 있어요.' }
         : null;
@@ -103,12 +196,18 @@ export function statusNotice({ mode, hasContent, loadedAt, characters }, now) {
         text: hasContent
           ? `${formatDay(loadedAt, now)}에 불러온 기록이에요. 지금은 볼 수만 있어요.`
           : '이 브라우저에 보여줄 기록이 없어요. 잠시 뒤 다시 시도해 주세요.',
-        button: RETRY,
+        buttons: [RETRY],
       };
     case 'import_failed':
-      return { title: '지금까지의 기록을 옮기지 못했어요', text: '기록은 이 브라우저에 그대로 있어요. 잠시 뒤 다시 시도해 주세요.', button: RETRY };
+      return { title: '지금까지의 기록을 옮기지 못했어요', text: '기록은 이 브라우저에 그대로 있어요. 잠시 뒤 다시 시도해 주세요.', buttons: [RETRY] };
     case 'no_permission':
-      return { title: '타이머를 열 수 없어요', text: '이 브라우저에서 쓰던 타이머를 서버에서 찾지 못했어요.', button: { action: 'start_new', label: '새로 시작하기' } };
+      return {
+        title: '타이머를 열 수 없어요',
+        text: '이 브라우저에서 쓰던 타이머를 서버에서 찾지 못했어요. 로그인한 적이 있으면 다시 로그인해 주세요. 이어서 쓸 수 있어요.',
+        buttons: [START_NEW, LOG_IN],
+      };
+    case 'login_expired':
+      return { title: '로그인이 풀렸어요', text: '다시 로그인하면 내 타이머가 나와요.', buttons: [LOG_IN, LOG_OUT] };
     default:
       return null;
   }
