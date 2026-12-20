@@ -9,28 +9,44 @@ const isRightName = (name) => name !== '' && countLetters(name) <= MAX_TIMER_NAM
 
 export function createShareBar({ document, onShare, onOpenList }) {
   const bar = document.getElementById('account-bar');
+  const floatButtons = document.getElementById('float-buttons');
   const title = document.getElementById('shared-title');
   const listButton = document.getElementById('open-timer-list');
   const shareButton = document.getElementById('open-share');
   listButton.addEventListener('click', onOpenList);
   shareButton.addEventListener('click', onShare);
+  // 아이콘만 보이므로 이름은 마우스를 올렸을 때와 화면 낭독기에 알려준다.
+  function showButton(button, { isShown, isDisabled, isWaiting, name }) {
+    button.hidden = !isShown;
+    button.disabled = isDisabled;
+    button.classList.toggle('is-waiting', isWaiting);
+    button.title = name;
+    button.setAttribute('aria-label', name);
+  }
 
   return {
     show({ mode, page, loggedIn, hasSharedTimers, sharedName, waitingFor, accountBusy }) {
       const isMine = page.kind === 'mine';
       bar.hidden = mode === 'logging_in';
+      floatButtons.hidden = bar.hidden;
       title.hidden = !sharedName;
       title.replaceChildren(
         makeElement(document, 'span', 'shared-name', sharedName ?? ''),
         makeElement(document, 'span', 'shared-note', sharedNotice),
       );
       // 공유받은 적이 없는 비로그인 유저에게는 목록을 보여주지 않는다. 열 수 없다는 안내에는 같은 버튼이 이미 있다.
-      listButton.hidden = (isMine && !hasSharedTimers) || mode === 'not_shared' || mode === 'invite_invalid';
-      listButton.disabled = waitingFor !== null || accountBusy;
-      listButton.textContent = waitingFor === 'list' ? '⏳ 불러오는 중...' : '📋 타이머 목록';
-      shareButton.hidden = !isMine;
-      shareButton.disabled = waitingFor !== null || accountBusy || (loggedIn && mode !== 'ready');
-      shareButton.textContent = waitingFor === 'share' ? '⏳ 여는 중...' : '🔗 공유';
+      showButton(listButton, {
+        isShown: !(isMine && !hasSharedTimers) && mode !== 'not_shared' && mode !== 'invite_invalid',
+        isDisabled: waitingFor !== null || accountBusy,
+        isWaiting: waitingFor === 'list',
+        name: '타이머 목록',
+      });
+      showButton(shareButton, {
+        isShown: isMine,
+        isDisabled: waitingFor !== null || accountBusy || (loggedIn && mode !== 'ready'),
+        isWaiting: waitingFor === 'share',
+        name: '공유',
+      });
     },
   };
 }
@@ -142,8 +158,13 @@ export function createShareModals({ document, modal }) {
       });
       const content = makeElement(document, 'div', 'timer-list',
         makeRow('내 타이머', { kind: 'mine' }, page.kind === 'mine'),
-        makeElement(document, 'div', 'modal-note', timers.length > 0 ? listNotice.shared : listNotice.empty),
-        ...rows,
+        makeElement(document, 'div', 'shared-timers',
+          makeElement(document, 'div', 'shared-timers-title', listNotice.shared),
+          ...(rows.length > 0 ? rows : [makeElement(document, 'div', 'shared-timers-empty',
+            makeElement(document, 'div', '', listNotice.empty),
+            makeElement(document, 'div', 'modal-note', listNotice.howToAdd),
+          )]),
+        ),
       );
       if (isGuest) {
         const logIn = makeButton(document, 'btn-discord', '로그인', choose({ logIn: true }));

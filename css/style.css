@@ -436,18 +436,6 @@ button:disabled {
     justify-content: flex-end;
     gap: 8px;
 }
-.btn-bar {
-    width: auto;
-    height: 30px;
-    padding: 4px 10px;
-    flex-shrink: 0;
-    background: #2a2a2a;
-    color: #ddd;
-    border: 1px solid #555;
-}
-.btn-bar:hover {
-    background: #333;
-}
 .btn-discord {
     display: flex;
     align-items: center;
@@ -641,13 +629,61 @@ button:disabled {
     font-size: 12px;
     color: #aaa;
 }
-/* 폰에서는 이름을 윗줄에 따로 둔다. 버튼 옆에 두면 좁아서 이름이 여러 줄로 나뉜다. */
+
+/* 왼쪽 아래에 떠 있는 버튼 */
+.float-buttons {
+    position: fixed;
+    z-index: 1;
+    left: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none; /* 버튼 사이의 빈 곳에서는 뒤의 카드가 눌린다 */
+}
+.btn-float {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 20px;
+    background: #f5f5f5;
+    color: #1a1a1a;
+    box-shadow: 0 0 0 3px rgba(18, 18, 18, 0.75), 0 6px 16px rgba(0, 0, 0, 0.7);
+}
+.btn-float:hover {
+    background: #ffe0b2;
+}
+/* 뒤의 카드가 비치면 알아보기 어려우므로 투명하게 하지 않는다 */
+.btn-float:disabled {
+    opacity: 1;
+    background: #bdbdbd;
+}
+.btn-float.is-waiting::before {
+    content: '⏳';
+}
+.btn-float.is-waiting .float-icon {
+    display: none;
+}
+.float-icon {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+/* 폰에서는 가운데에 두면 떠 있는 버튼과 겹친다 */
 @media (max-width: 640px) {
-    .account-bar {
-        flex-wrap: wrap;
-    }
-    .shared-title {
-        flex-basis: 100%;
+    .status-updating {
+        left: auto;
+        right: 15px;
+        transform: none;
     }
 }
 .status-todo {
@@ -664,6 +700,29 @@ button:disabled {
     display: flex;
     flex-direction: column;
     gap: 6px;
+}
+.shared-timers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 14px;
+    border-top: 1px solid #333;
+}
+.shared-timers-title {
+    margin-bottom: 2px;
+    font-size: 14px;
+    font-weight: bold;
+    color: #ffffff;
+}
+.shared-timers-empty {
+    padding: 16px 12px;
+    text-align: center;
+    font-size: 14px;
+    color: #ddd;
+    border: 1px dashed #555;
+    border-radius: 6px;
+    word-break: keep-all;
 }
 .share-content .modal-input {
     margin-bottom: 0;
@@ -703,7 +762,7 @@ button:disabled {
 footer {
     text-align: center;
     margin-top: 30px;
-    padding-bottom: 20px;
+    padding-bottom: 90px; /* 맨 아래까지 내리면 떠 있는 버튼이 마지막 카드를 가리지 않는다 */
     font-size: 11px;
     color: #777;
     overflow-wrap: anywhere;
