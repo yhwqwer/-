@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
 > 상태: 초안 v12 (2026-12-20)
-> 기준: [요구사항 초안 v42](multi-device-requirements.md), [DB 스키마 초안 v16](db-schema.md)
+> 기준: [요구사항 초안 v43](multi-device-requirements.md), [DB 스키마 초안 v16](db-schema.md)
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 공통 약속
@@ -77,6 +77,7 @@
 | `POST /timer/import` | 주인 | 기존 `localStorage` 기록을 옮긴다. 20KB까지 받는다. | G-11 |
 | `POST /timer/record` | 주인 | 격파 시각을 저장한다. | T-6, T-7, T-16 |
 | `POST /timer/record/reset` | 주인 | 보스 기록을 초기화한다. | 7장 |
+| `POST /timer/character/new` | 주인 | 캐릭터를 추가한다. | T-1 |
 | `POST /timer/character/rename` | 주인 | 닉네임을 바꾼다. | T-15 |
 | `POST /timer/character/delete` | 주인 | 캐릭터와 기록을 지운다. | T-2 |
 
@@ -125,7 +126,7 @@
 - **AT와 수정 키가 모두 없으면** 처음 온 유저로 보고 `account`와 `timer`를 `null`로 준다. 사이트는 빈 타이머를 보여준다(G-9).
 - **AT나 수정 키가 있는데 맞지 않으면** 빈 타이머로 답하지 않고 거절한다(`login_expired`, `no_permission`). 빈 타이머를 보여주면 유저가 기록이 모두 사라진 줄 알 수 있기 때문이다.
 - `id`는 DB가 발급한 번호다. 이미 저장된 캐릭터를 바꾸거나 지울 때는 이 번호를 `characterId`로 보낸다.
-- `createRequestId`는 첫 저장의 응답을 받지 못했을 때 화면의 새 캐릭터와 서버의 캐릭터를 짝짓는 데 쓴다.
+- `createRequestId`는 캐릭터를 추가한 응답을 받지 못했을 때, 최신 내용에 그 캐릭터가 있는지 찾는 데 쓴다.
 - `GET /shared/{타이머 주소}`는 `account` 대신 타이머 이름(`name`)을 주고, 캐릭터의 `createRequestId`는 빼고 준다. 주인의 디스코드 정보는 넣지 않는다(비목표).
 - 주인이 자기 주소나 초대 링크를 열면 `{ "mine": true }`만 준다. 사이트는 내 타이머를 연다(S-14).
 
@@ -135,16 +136,17 @@
 |---|---|---|
 | `POST /timer/new` | `createRequestId` | `editKey` |
 | `POST /timer/import` | `characters` (`GET /timer`와 같은 모양이고 `id`는 없다) | `GET /timer`와 같은 내용 |
-| `POST /timer/record` | `characterId` 또는 `newCharacter`, `bossId`, `clearedAt`(선택) | `characterId`, 저장된 `clearedAt` |
+| `POST /timer/record` | `characterId`, `bossId`, `clearedAt`(선택) | `characterId`, 저장된 `clearedAt` |
 | `POST /timer/record/reset` | `characterId`, `bossId` | 없음 |
-| `POST /timer/character/rename` | `characterId`와 `nickname`, 또는 `newCharacter` | `characterId`, 저장된 `nickname` |
+| `POST /timer/character/new` | `createRequestId`, `nickname` | `characterId`, 저장된 `nickname` |
+| `POST /timer/character/rename` | `characterId`, `nickname` | `characterId`, 저장된 `nickname` |
 | `POST /timer/character/delete` | `characterId` | 없음 |
 
 - `clearedAt`이 없으면 "격파 완료"로 보고 서버 시각을 쓴다(T-7).
-- 새 캐릭터의 첫 저장이면 `characterId` 대신 `newCharacter: { "createRequestId": "0b9e…", "nickname": "닉네임3" }`을 보낸다. 내 타이머에 같은 `createRequestId`의 캐릭터가 이미 있으면 그 캐릭터에 저장한다(3.2). `createRequestId`가 UUID v4가 아니면 거절한다. 사이트는 응답의 `characterId`를 기억해 다음 요청부터 쓴다.
+- `POST /timer/character/new`는 내 타이머에 같은 `createRequestId`의 캐릭터가 이미 있으면 새로 만들지 않고 닉네임만 보낸 값으로 저장한다(3.2). `createRequestId`가 UUID v4가 아니면 거절한다. 캐릭터가 이미 최대 개수면 `invalid_input`으로 거절하고 `field`는 `characters`다. 사이트는 응답의 `characterId`를 다음 요청부터 쓴다.
 - `POST /timer/import`는 미래 시각, 깨진 기록, 목록에 없는 보스의 기록을 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).
 - `characterId`로 보냈는데 내 타이머에 그 캐릭터가 없으면 `character_gone`이다(T-12). 다른 유저의 캐릭터여도 똑같이 답한다. 이미 지운 캐릭터를 다시 지우는 요청은 성공이다(3.3).
-- 로그인했지만 타이머가 없는 계정은 첫 저장 때 서버가 타이머를 함께 만든다. 계정마다 하나만 생기도록 DB가 막는다.
+- 로그인했지만 타이머가 없는 계정은 첫 캐릭터를 추가할 때 서버가 타이머를 함께 만든다. 계정마다 하나만 생기도록 DB가 막는다.
 
 ### 로그인과 공유
 

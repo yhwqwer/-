@@ -3,6 +3,9 @@
     margin: 0;
     padding: 0;
 }
+[hidden] {
+    display: none !important;
+}
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     background-color: #121212;
@@ -67,6 +70,11 @@ h1 {
     color: #121212;
     border-color: #ffb74d;
 }
+.char-add {
+    background: #121212;
+    border-style: dashed;
+    border-color: #666;
+}
 .nick-edit-box {
     display: flex;
     justify-content: space-between;
@@ -87,6 +95,15 @@ h1 {
     border-radius: 6px;
     cursor: pointer;
     font-weight: 500;
+}
+.char-actions {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+}
+.btn-delete {
+    width: auto;
+    flex-shrink: 0;
 }
 #boss-list {
     display: grid;
@@ -200,6 +217,13 @@ button, .btn-file-like {
 button:active, .btn-file-like:active {
     opacity: 0.8;
 }
+button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.btn-primary:disabled {
+    opacity: 0.8;
+}
 .btn-primary {
     background: #ff9800;
     color: #121212;
@@ -214,13 +238,141 @@ button:active, .btn-file-like:active {
     border: 1px solid #444;
     margin-top: 2px;
 }
-.hidden-datetime {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
-    width: 0;
-    height: 0;
+.btn-danger {
+    background: #2a1515;
+    color: #ff8a8a;
+    border: 1px solid #6b2626;
 }
+.save-message {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #ffcf87;
+    background: #141414;
+    border: 1px solid #6b5326;
+    padding: 8px 12px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    word-break: keep-all;
+}
+
+/* 최신 내용을 불러오는 중, 서버 장애 같은 안내 */
+.status-notice {
+    max-width: 780px;
+    margin: 0 auto 10px auto;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #ddd;
+    background: #141414;
+    border: 1px solid #282828;
+    padding: 8px 12px;
+    border-radius: 6px;
+    word-break: keep-all;
+}
+.status-title {
+    color: #ffb74d;
+    font-weight: 700;
+}
+.status-button {
+    margin-top: 10px;
+}
+.status-updating {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    font-size: 12px;
+    color: #ddd;
+    background: #222;
+    border: 1px solid #555;
+    border-radius: 18px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    white-space: nowrap;
+}
+.status-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 90px 0;
+    font-size: 14px;
+    color: #bbb;
+}
+.loading-dots {
+    display: flex;
+    gap: 10px;
+}
+.loading-dots span {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: #ff9800;
+    animation: loading-dot 1.5s ease-in-out infinite;
+}
+.loading-dots span:nth-child(2) {
+    animation-delay: 0.2s;
+}
+.loading-dots span:nth-child(3) {
+    animation-delay: 0.4s;
+}
+@keyframes loading-dot {
+    0%, 60%, 100% { opacity: 0.25; }
+    30% { opacity: 1; }
+}
+
+.modal {
+    width: calc(100% - 40px);
+    max-width: 420px;
+    margin: auto;
+    padding: 20px;
+    background: #1a1a1a;
+    color: #f5f5f5;
+    border: 1px solid #555;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.modal::backdrop {
+    background: rgba(0, 0, 0, 0.7);
+}
+.modal-title {
+    font-size: 17px;
+    font-weight: bold;
+    line-height: 1.5;
+    color: #ffb74d;
+    margin-bottom: 12px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+.modal-text {
+    font-size: 14px;
+    line-height: 1.5;
+    color: #ddd;
+    margin-bottom: 12px;
+    word-break: keep-all;
+}
+.modal-details {
+    margin-bottom: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #ffb74d;
+    word-break: keep-all;
+}
+.modal-details:empty {
+    display: none;
+}
+.modal-input {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 12px;
+    font: inherit;
+    font-size: 16px;
+    color: #ffffff;
+    color-scheme: dark;
+    background: #141414;
+    border: 1px solid #444;
+    border-radius: 6px;
+}
+
 footer {
     text-align: center;
     margin-top: 30px;

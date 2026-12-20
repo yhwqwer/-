@@ -2,7 +2,7 @@
 
 import { MAX_CHARACTERS } from '../../../js/timer-rules.js';
 import { activeBosses, bossAccepts, type Boss } from '../boss/sql';
-import { read, sql, type Results, type Sql, type Statements } from '../common/database';
+import { read, sql, type Results, type Statements } from '../common/database';
 import { Rejection } from '../common/rejection';
 import type { ReadRequester, SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
@@ -60,40 +60,19 @@ export async function loadTimer(env: Env, requester: ReadRequester) {
 
 type SavedRecord = { characterId: number; clearedAt: number };
 
-const overwriteRecord = sql`
-  ON CONFLICT (character_id, boss_id) DO UPDATE SET cleared_at = excluded.cleared_at
-  RETURNING character_id AS characterId, cleared_at AS clearedAt`;
-
 export async function saveRecord(env: Env, requester: SaveRequester, characterId: number, bossId: string, clearedAt: number, now: number) {
   const [[saved]] = await changeTimer<[SavedRecord]>(env, requester, [
     sql`
       INSERT INTO boss_records (character_id, boss_id, cleared_at)
       SELECT id, ${bossId}, ${clearedAt} FROM characters
       WHERE id = ${characterId} AND timer_id = ${timerIdOf(requester.editKey)} AND ${bossAccepts(bossId, clearedAt, now)}
-      ${overwriteRecord}`,
+      ON CONFLICT (character_id, boss_id) DO UPDATE SET cleared_at = excluded.cleared_at
+      RETURNING character_id AS characterId, cleared_at AS clearedAt`,
   ]);
   if (saved) return saved;
 
   const { cooldownMinutes } = await findWhyNotSaved(env, requester, { characterId, bossId });
   throw isCooldownOver(clearedAt, cooldownMinutes, now) ? new Rejection('invalid_input', 'clearedAt') : unknownReason();
-}
-
-// 캐릭터와 첫 기록을 함께 저장한다. 두 문장에 같은 조건이 있어 캐릭터만 남지 않는다.
-export async function saveRecordWithNewCharacter(env: Env, requester: SaveRequester, character: NewCharacter, bossId: string, clearedAt: number, now: number) {
-  const [, [saved]] = await changeTimer<[object, SavedRecord]>(env, requester, [
-    sql`${insertCharacter(requester, character, bossAccepts(bossId, clearedAt, now))} DO NOTHING`,
-    sql`
-      INSERT INTO boss_records (character_id, boss_id, cleared_at)
-      SELECT id, ${bossId}, ${clearedAt} FROM characters
-      WHERE timer_id = ${timerIdOf(requester.editKey)} AND create_request_id = ${character.createRequestId}
-        AND ${bossAccepts(bossId, clearedAt, now)}
-      ${overwriteRecord}`,
-  ]);
-  if (saved) return saved;
-
-  const { cooldownMinutes, characterCount } = await findWhyNotSaved(env, requester, { bossId });
-  if (isCooldownOver(clearedAt, cooldownMinutes, now)) throw new Rejection('invalid_input', 'clearedAt');
-  throw characterCount >= MAX_CHARACTERS ? new Rejection('invalid_input', 'newCharacter') : unknownReason();
 }
 
 export async function resetRecord(env: Env, requester: SaveRequester, characterId: number, bossId: string) {
@@ -113,6 +92,28 @@ export async function resetRecord(env: Env, requester: SaveRequester, characterI
 
 type SavedCharacter = { characterId: number; nickname: string };
 
+// 같은 createRequestId로 이미 만든 캐릭터가 있으면 새로 만들지 않고 이름만 보낸 값으로 바꾼다 (3.2).
+export async function createCharacter(env: Env, requester: SaveRequester, { createRequestId, nickname }: NewCharacter) {
+  const [[saved]] = await changeTimer<[SavedCharacter]>(env, requester, [
+    sql`
+      INSERT INTO characters (timer_id, create_request_id, nickname, sort_order)
+      SELECT t.id, ${createRequestId}, ${nickname},
+        (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM characters WHERE timer_id = t.id)
+      FROM timers t
+      WHERE t.edit_key = ${requester.editKey}
+        AND (
+          (SELECT COUNT(*) FROM characters WHERE timer_id = t.id) < ${MAX_CHARACTERS}
+          OR EXISTS (SELECT 1 FROM characters WHERE timer_id = t.id AND create_request_id = ${createRequestId})
+        )
+      ON CONFLICT (create_request_id) DO UPDATE SET nickname = excluded.nickname WHERE timer_id = excluded.timer_id
+      RETURNING id AS characterId, nickname`,
+  ]);
+  if (saved) return saved;
+
+  const { characterCount } = await findWhyNotSaved(env, requester, {});
+  throw characterCount >= MAX_CHARACTERS ? new Rejection('invalid_input', 'characters') : unknownReason();
+}
+
 export async function renameCharacter(env: Env, requester: SaveRequester, characterId: number, nickname: string) {
   const [[saved]] = await changeTimer<[SavedCharacter]>(env, requester, [
     sql`
@@ -126,18 +127,6 @@ export async function renameCharacter(env: Env, requester: SaveRequester, charac
   throw unknownReason();
 }
 
-export async function renameNewCharacter(env: Env, requester: SaveRequester, character: NewCharacter) {
-  const [[saved]] = await changeTimer<[SavedCharacter]>(env, requester, [
-    sql`
-      ${insertCharacter(requester, character, sql`TRUE`)} DO UPDATE SET nickname = excluded.nickname WHERE timer_id = excluded.timer_id
-      RETURNING id AS characterId, nickname`,
-  ]);
-  if (saved) return saved;
-
-  const { characterCount } = await findWhyNotSaved(env, requester, {});
-  throw characterCount >= MAX_CHARACTERS ? new Rejection('invalid_input', 'newCharacter') : unknownReason();
-}
-
 export async function deleteCharacter(env: Env, requester: SaveRequester, characterId: number) {
   const [deleted] = await changeTimer<[object]>(env, requester, [
     sql`
@@ -148,20 +137,6 @@ export async function deleteCharacter(env: Env, requester: SaveRequester, charac
   // 이미 지운 캐릭터면 성공이다 (3.3). 타이머가 없을 때만 거절한다.
   if (deleted.length === 0) await findWhyNotSaved(env, requester, {});
 }
-
-// 같은 createRequestId의 캐릭터가 이미 있을 때 할 일(DO …)을 뒤에 붙여 쓴다.
-const insertCharacter = ({ editKey }: SaveRequester, { createRequestId, nickname }: NewCharacter, condition: Sql) => sql`
-  INSERT INTO characters (timer_id, create_request_id, nickname, sort_order)
-  SELECT t.id, ${createRequestId}, ${nickname},
-    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM characters WHERE timer_id = t.id)
-  FROM timers t
-  WHERE t.edit_key = ${editKey}
-    AND (
-      (SELECT COUNT(*) FROM characters WHERE timer_id = t.id) < ${MAX_CHARACTERS}
-      OR EXISTS (SELECT 1 FROM characters WHERE timer_id = t.id AND create_request_id = ${createRequestId})
-    )
-    AND ${condition}
-  ON CONFLICT (create_request_id)`;
 
 // ── 저장되지 않은 이유 ──
 

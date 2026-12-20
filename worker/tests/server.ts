@@ -46,7 +46,7 @@ export const newCharacter = (nickname = '닉네임1', createRequestId: string = 
 
 // 새 캐릭터를 저장하고 번호를 돌려준다.
 export async function createCharacter(editKey: string, nickname = '닉네임1'): Promise<number> {
-  return (await send('POST /timer/character/rename', { editKey, body: { newCharacter: newCharacter(nickname) } })).content.characterId;
+  return (await send('POST /timer/character/new', { editKey, body: newCharacter(nickname) })).content.characterId;
 }
 
 export async function loadCharacters(editKey: string) {

@@ -38,6 +38,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # 운영 서버의 주소는 저장소 변수(Settings → Secrets and variables → Actions → Variables)에 넣는다.
+      # 없으면 멈춘다. 서버 없이 배포하면 아무도 저장할 수 없다.
+      - if: github.ref == 'refs/heads/main'
+        run: |
+          if [ -z "$API_URL" ]; then echo "::error::저장소 변수 API_URL_PROD에 운영 서버의 주소를 넣어 주세요."; exit 1; fi
+          echo "API_URL=$API_URL" >> "$GITHUB_ENV"
+        env:
+          API_URL: ${{ vars.API_URL_PROD }}
       - run: npm run build
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5

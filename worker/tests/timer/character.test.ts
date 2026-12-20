@@ -3,7 +3,7 @@ import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH } from '../../../js/timer-rules.js'
 import { NOW, createCharacter, createTimer, loadCharacters, newCharacter, savedData, send } from '../server';
 
 describe('캐릭터', () => {
-  test('저장한 순서대로 나온다', async () => {
+  test('111: 저장한 순서대로 나온다', async () => {
     const editKey = await createTimer();
     for (const nickname of ['가', '나', '다']) await createCharacter(editKey, nickname);
     await send('POST /timer/character/delete', { editKey, body: { characterId: (await loadCharacters(editKey))[0]?.id } });
@@ -14,16 +14,26 @@ describe('캐릭터', () => {
   test('112: 동시에 많이 만들어도 최대 개수를 넘지 않는다', async () => {
     const editKey = await createTimer();
     const answers = await Promise.all(
-      Array.from({ length: MAX_CHARACTERS + 6 }, () => send('POST /timer/character/rename', { editKey, body: { newCharacter: newCharacter() } })),
+      Array.from({ length: MAX_CHARACTERS + 6 }, () => send('POST /timer/character/new', { editKey, body: newCharacter() })),
     );
     const rejected = answers.filter((answer) => answer.status !== 200);
 
     expect((await loadCharacters(editKey)).length, '캐릭터가 최대 개수를 넘었다: 무료 DB를 한 사람이 많이 쓰게 된다').toBe(MAX_CHARACTERS);
-    expect(rejected.map(({ code, field }) => [code, field])).toEqual(Array(6).fill(['invalid_input', 'newCharacter']));
+    expect(rejected.map(({ code, field }) => [code, field])).toEqual(Array(6).fill(['invalid_input', 'characters']));
 
     const [{ createRequestId } = newCharacter()] = await loadCharacters(editKey);
-    const again = await send('POST /timer/character/rename', { editKey, body: { newCharacter: { createRequestId, nickname: '다시' } } });
+    const again = await send('POST /timer/character/new', { editKey, body: { createRequestId, nickname: '다시' } });
     expect(again.content?.nickname, '이미 만든 캐릭터의 저장을 거절했다: 다시 보낸 저장은 새 캐릭터가 아니다').toBe('다시');
+  });
+
+  test('121, 135: 같은 캐릭터를 동시에 여러 번 만들어도 하나만 생긴다', async () => {
+    const editKey = await createTimer();
+    const body = newCharacter('달빛궁수');
+    const answers = await Promise.all([1, 2, 3].map(() => send('POST /timer/character/new', { editKey, body })));
+    const characters = await loadCharacters(editKey);
+
+    expect(characters, '캐릭터가 중복으로 생겼다: 응답을 못 받아 다시 보낸 저장은 같은 캐릭터여야 한다').toEqual([{ id: expect.any(Number), ...body, records: {} }]);
+    for (const answer of answers) expect(answer.content).toEqual({ characterId: characters[0]?.id, nickname: '달빛궁수' });
   });
 
   test('116, 118: 지운 캐릭터는 되살아나지 않고, 다시 지우면 성공한다', async () => {
@@ -61,8 +71,7 @@ describe('캐릭터', () => {
     // 남의 createRequestId를 알아내 새 캐릭터처럼 보내도 마찬가지다.
     const [{ createRequestId } = newCharacter()] = await loadCharacters(other);
     const stolen = { createRequestId, nickname: '바꿈' };
-    await send('POST /timer/character/rename', { editKey: mine, body: { newCharacter: stolen } });
-    await send('POST /timer/record', { editKey: mine, body: { newCharacter: stolen, bossId: 'zakum', clearedAt: NOW - 1000 } });
+    await send('POST /timer/character/new', { editKey: mine, body: stolen });
     await send('POST /timer/import', { editKey: mine, body: { characters: [{ ...newCharacter(), records: {} }, { ...stolen, records: { pianus: NOW } }] } });
     expect(await savedData(), '남의 캐릭터가 바뀌었다: 자기 타이머만 고칠 수 있어야 한다').toEqual(before);
   });
@@ -71,18 +80,19 @@ describe('캐릭터', () => {
     const editKey = await createTimer();
     const characterId = await createCharacter(editKey);
     const before = await savedData();
+    const create = (body: object) => send('POST /timer/character/new', { editKey, body });
     const rename = (body: object) => send('POST /timer/character/rename', { editKey, body });
 
     for (const nickname of ['가'.repeat(MAX_NICKNAME_LENGTH + 1), '', '   ', 1, null, undefined]) {
       expect(await rename({ characterId, nickname }), String(nickname)).toMatchObject({ code: 'invalid_input', field: 'nickname' });
+      expect(await create({ ...newCharacter(), nickname }), String(nickname)).toMatchObject({ code: 'invalid_input', field: 'nickname' });
     }
     for (const id of ['1', 0, -1, 1.5, null, undefined, [characterId]]) {
       expect(await rename({ characterId: id, nickname: '이름' }), String(id)).toMatchObject({ code: 'invalid_input', field: 'characterId' });
     }
     for (const createRequestId of ['char1', '', 1, undefined]) {
-      expect(await rename({ newCharacter: { createRequestId, nickname: '이름' } }), String(createRequestId)).toMatchObject({ code: 'invalid_input', field: 'createRequestId' });
+      expect(await create({ createRequestId, nickname: '이름' }), String(createRequestId)).toMatchObject({ code: 'invalid_input', field: 'createRequestId' });
     }
-    expect(await rename({ characterId, newCharacter: newCharacter() })).toMatchObject({ code: 'invalid_input', field: 'newCharacter' });
     expect(await savedData()).toEqual(before);
 
     const longest = '🍄'.repeat(MAX_NICKNAME_LENGTH);

@@ -8,9 +8,10 @@ const WITHOUT_KEY = ['POST /timer/new'];
 // 주소마다 올바른 내용. 새 API를 더하면 여기에도 더해야 테스트가 통과한다.
 const rightBody = (characterId: number): Record<string, object[]> => ({
   'POST /timer/import': [{ characters: [{ ...newCharacter(), records: {} }] }],
-  'POST /timer/record': [{ characterId, bossId: 'zakum' }, { newCharacter: newCharacter(), bossId: 'zakum' }],
+  'POST /timer/record': [{ characterId, bossId: 'zakum' }],
   'POST /timer/record/reset': [{ characterId, bossId: 'zakum' }],
-  'POST /timer/character/rename': [{ characterId, nickname: '바꿈' }, { newCharacter: newCharacter() }],
+  'POST /timer/character/new': [newCharacter()],
+  'POST /timer/character/rename': [{ characterId, nickname: '바꿈' }],
   'POST /timer/character/delete': [{ characterId }],
 });
 

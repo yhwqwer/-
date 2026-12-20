@@ -6,7 +6,6 @@ on:
     paths: &worker-files
       - worker/**
       - js/timer-rules.js
-      - js/boss-list.js
       - .github/workflows/worker.yml
   pull_request:
     paths: *worker-files

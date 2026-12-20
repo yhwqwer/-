@@ -3,6 +3,20 @@
 
 import { defineConfig } from 'vite';
 
+// 배포할 사이트가 요청을 보낼 서버의 주소. 정하지 않으면 index.html에 적힌 내 컴퓨터의 서버를 쓴다.
+const API_URL = process.env.API_URL;
+const API_URL_TAG = /(<meta name="api-url" content=")[^"]*(">)(?:<!--.*?-->)?/;
+
+const serverAddress = {
+  name: 'server-address',
+  transformIndexHtml(html) {
+    if (!API_URL) return html;
+    if (!API_URL.startsWith('https://') || new URL(API_URL).origin !== API_URL) throw new Error(`API_URL은 "https://주소" 형식이어야 합니다: ${API_URL}`);
+    if (!API_URL_TAG.test(html)) throw new Error('index.html에서 서버 주소를 넣을 곳을 찾을 수 없습니다.');
+    return html.replace(API_URL_TAG, (_, before, after) => before + API_URL + after);
+  },
+};
+
 const SCRIPT_TAG = /[ \t]*<script type="module"[^>]*><\/script>\n?/;
 const STYLE_TAG = /<link rel="stylesheet"[^>]*>/;
 
@@ -37,5 +51,5 @@ export default defineConfig({
     cssCodeSplit: false, // CSS를 JavaScript에 넣지 않고 따로 받아서 <style>로 넣는다.
     rollupOptions: { output: { format: 'iife' } },
   },
-  plugins: [oneFile],
+  plugins: [serverAddress, oneFile],
 });

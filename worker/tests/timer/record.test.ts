@@ -1,20 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { bosses } from '../../../js/boss-list.js';
 import { NOW, cooldownOf, createCharacter, createTimer, loadCharacters, newCharacter, runSql, savedData, send } from '../server';
 
 describe('보스 기록 저장', () => {
-  test('102, 107, 117: 새 캐릭터의 첫 격파를 서버 시각으로 저장한다', async () => {
+  test('102, 107: 격파를 서버 시각으로 저장한다', async () => {
     const editKey = await createTimer();
-    const character = newCharacter('달빛궁수');
-    const answer = await send('POST /timer/record', { editKey, body: { newCharacter: character, bossId: 'zakum' } });
+    const characterId = await createCharacter(editKey);
+    const answer = await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
 
-    expect(answer.content, '응답의 시각이 서버 시각이 아니다: 시계가 틀린 기기의 시각이 저장되면 남은 시간이 틀린다').toEqual({
-      characterId: expect.any(Number),
-      clearedAt: NOW,
-    });
-    expect(await loadCharacters(editKey), '캐릭터와 첫 기록이 함께 저장되지 않았다: 둘은 같이 저장되어야 한다').toEqual([
-      { id: answer.content.characterId, ...character, records: { zakum: NOW } },
-    ]);
+    expect(answer.content, '응답의 시각이 서버 시각이 아니다: 시계가 틀린 기기의 시각이 저장되면 남은 시간이 틀린다').toEqual({ characterId, clearedAt: NOW });
+    expect((await loadCharacters(editKey))[0]?.records).toEqual({ zakum: NOW });
   });
 
   test('108: 같은 보스는 나중에 저장한 값이 남는다', async () => {
@@ -66,58 +60,29 @@ describe('보스 기록 저장', () => {
     for (const clearedAt of [NOW, NOW - cooldown + 1]) expect((await save(clearedAt)).content).toEqual({ characterId, clearedAt });
   });
 
-  test('155: 이미 만든 캐릭터를 newCharacter로 보내도 쿨타임이 지난 시각은 거절한다', async () => {
+  test('121: 같은 기록을 여러 번 저장하거나 초기화해도 결과가 같다', async () => {
     const editKey = await createTimer();
-    const character = newCharacter();
-    await send('POST /timer/record', { editKey, body: { newCharacter: character, bossId: 'pianus' } });
-    const clearedAt = NOW - (await cooldownOf('zakum'));
-    expect((await send('POST /timer/record', { editKey, body: { newCharacter: character, bossId: 'zakum', clearedAt } })).field).toBe('clearedAt');
-    expect((await loadCharacters(editKey))[0]?.records).toEqual({ pianus: NOW });
-  });
-
-  test('129: 첫 기록이 거절되면 새 캐릭터도 남지 않는다', async () => {
-    const editKey = await createTimer();
-    const before = await savedData();
-    const expired = NOW - (await cooldownOf('zakum'));
-    const save = (body: object) => send('POST /timer/record', { editKey, body: { newCharacter: newCharacter(), ...body } });
-
-    expect(await save({ bossId: 'zakum', clearedAt: expired })).toMatchObject({ code: 'invalid_input', field: 'clearedAt' });
-    expect((await save({ bossId: 'nobody' })).code).toBe('boss_gone');
-    expect(await savedData(), '기록 없는 캐릭터가 남았다: 유저가 저장한 적 없는 캐릭터가 생긴다').toEqual(before);
-  });
-
-  test('121: 같은 저장을 동시에 여러 번 보내도 중복되지 않는다', async () => {
-    const editKey = await createTimer();
-    const body = { newCharacter: newCharacter(), bossId: 'zakum' };
+    const body = { characterId: await createCharacter(editKey), bossId: 'zakum' };
     const answers = await Promise.all([1, 2, 3].map(() => send('POST /timer/record', { editKey, body })));
-    const [character, ...others] = await loadCharacters(editKey);
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200]);
+    expect((await savedData()).records).toHaveLength(1);
 
-    expect(others, '캐릭터가 중복으로 생겼다: 응답을 못 받아 다시 보낸 저장은 같은 캐릭터여야 한다').toEqual([]);
-    expect(answers.map((answer) => answer.content.characterId)).toEqual([character?.id, character?.id, character?.id]);
-
-    const reset = { characterId: character?.id, bossId: 'zakum' };
-    expect((await send('POST /timer/record/reset', { editKey, body: reset })).status).toBe(204);
-    expect((await send('POST /timer/record/reset', { editKey, body: reset })).status).toBe(204);
-  });
-
-  test('135: 응답을 못 받은 캐릭터를 같은 ID로 다시 저장하면 그 캐릭터에 저장한다', async () => {
-    const editKey = await createTimer();
-    const character = newCharacter('처음 이름');
-    await send('POST /timer/record', { editKey, body: { newCharacter: character, bossId: 'zakum' } });
-    const [saved] = await loadCharacters(editKey);
-    expect(saved?.createRequestId).toBe(character.createRequestId);
-
-    await send('POST /timer/record', { editKey, body: { newCharacter: { ...character, nickname: '나중 이름' }, bossId: 'pianus' } });
-    expect(await loadCharacters(editKey)).toEqual([{ ...saved, records: { zakum: NOW, pianus: NOW } }]);
+    for (const _ of [1, 2]) expect((await send('POST /timer/record/reset', { editKey, body })).status).toBe(204);
+    expect((await savedData()).records).toEqual([]);
   });
 });
 
 describe('보스 목록', () => {
-  // 사이트를 서버에 연결해 js/boss-list.js를 지우면 이 테스트도 지운다.
-  test('DB의 보스 목록이 지금 사이트와 같다', async () => {
+  // 서버를 쓰기 전의 사이트가 유저의 브라우저에 쓰던 보스 id. 바꾸지 않는다.
+  const OLD_BOSS_IDS = [
+    'papulatus', 'pianus', 'crimsonwood', 'spookyworld', 'zakum', 'bergamot', 'dunas', 'nibelung', 'masu',
+    'bluemushmom', 'toadboss', 'pet1', 'pet2', 'pet3', 'premiumpet1', 'premiumpet2', 'premiumpet3',
+  ];
+
+  test('141: 지금까지 쓰던 보스의 id가 모두 DB에 있다', async () => {
     const { content } = await send('GET /timer');
-    expect(content.bosses, '사이트와 서버의 보스가 다르다: migrations/에 파일을 더해 맞춘다. id가 다르면 기존 기록을 옮기지 못한다').toEqual(
-      bosses.map(({ id, name, hours }) => ({ id, name, cooldownMinutes: hours * 60 })),
+    expect(content.bosses.map((boss: { id: string }) => boss.id), 'id가 다르다: 그 보스의 기존 기록을 서버로 옮기지 못한다').toEqual(
+      expect.arrayContaining(OLD_BOSS_IDS),
     );
   });
 

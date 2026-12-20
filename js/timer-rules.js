@@ -1,7 +1,5 @@
 // 시각 계산과 개수, 길이 제한. 화면이나 저장 공간을 쓰지 않는다. 서버(worker/)도 이 파일을 함께 쓴다.
 
-export const CHARACTER_COUNT = 18; // 지금 사이트의 캐릭터 수. 사이트를 서버에 연결하면 지운다.
-
 export const MAX_CHARACTERS = 24;
 export const MAX_NICKNAME_LENGTH = 20;
 
@@ -22,10 +20,17 @@ export function cutNickname(nickname) {
   return [...nickname.trim()].slice(0, MAX_NICKNAME_LENGTH).join('').trim();
 }
 
-// 격파 시각(clearTime)으로 입장 가능 시각(respawnTime)을 계산한다.
-/** @param {number} clearTime @param {number} cooldownHours */
-export function makeRecord(clearTime, cooldownHours) {
-  return { clearTime, respawnTime: clearTime + cooldownHours * HOUR };
+// 입장 가능 시각. 저장하지 않고 격파 시각과 지금 쿨타임으로 계산한다.
+/** @param {number} clearedAt @param {number} cooldownMinutes */
+export function respawnTimeOf(clearedAt, cooldownMinutes) {
+  return clearedAt + cooldownMinutes * MINUTE;
+}
+
+// 저장할 수 없는 격파 시각이면 이유를, 저장할 수 있으면 null을 준다 (T-16).
+/** @param {number} clearedAt @param {number} cooldownMinutes @param {number} now */
+export function findWrongTime(clearedAt, cooldownMinutes, now) {
+  if (clearedAt > now) return 'future';
+  return respawnTimeOf(clearedAt, cooldownMinutes) <= now ? 'cooldown_over' : null;
 }
 
 /** @param {number} ms */

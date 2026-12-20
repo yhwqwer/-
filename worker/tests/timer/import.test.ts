@@ -85,10 +85,10 @@ describe('기존 기록 옮기기', () => {
   test('112, 248: 다른 유저의 타이머가 가득 차도 만들고 옮길 수 있다', async () => {
     const [full, other] = [await createTimer(), await createTimer()];
     await importAll(full, characters('char', MAX_CHARACTERS));
-    const rename = (editKey: string) => send('POST /timer/character/rename', { editKey, body: { newCharacter: newCharacter() } });
+    const create = (editKey: string) => send('POST /timer/character/new', { editKey, body: newCharacter() });
 
-    expect((await rename(full)).field).toBe('newCharacter');
-    expect((await rename(other)).status, '모든 유저의 캐릭터를 합쳐서 셌다: 배포하면 아무도 저장할 수 없다').toBe(200);
+    expect((await create(full)).field).toBe('characters');
+    expect((await create(other)).status, '모든 유저의 캐릭터를 합쳐서 셌다: 배포하면 아무도 저장할 수 없다').toBe(200);
     expect((await importAll(other, characters('other', 1))).status).toBe(200);
   });
 

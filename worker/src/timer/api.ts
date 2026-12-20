@@ -5,8 +5,8 @@ import { IMPORT_SIZE, readBody } from '../common/request-body';
 import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
 import { createTimer } from './change-timer';
 import { importCharacters } from './import';
-import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readImportedCharacters, readNewCharacter, readNickname } from './input';
-import { deleteCharacter, loadTimer, renameCharacter, renameNewCharacter, resetRecord, saveRecord, saveRecordWithNewCharacter } from './sql';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readImportedCharacters, readNickname } from './input';
+import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
   return loadTimer(env, checkReadRequester(request));
@@ -29,14 +29,9 @@ export async function postImport(request: Request, env: Env) {
 export async function postRecord(request: Request, env: Env) {
   const body = await readBody(request);
   const now = Date.now();
+  const characterId = readCharacterId(body);
   const bossId = readBossId(body);
   const clearedAt = readClearedAt(body, now);
-  const newCharacter = readNewCharacter(body);
-  if (newCharacter) {
-    const requester = await checkSaveRequester(request, env);
-    return saveRecordWithNewCharacter(env, requester, newCharacter, bossId, clearedAt, now);
-  }
-  const characterId = readCharacterId(body);
   const requester = await checkSaveRequester(request, env);
   return saveRecord(env, requester, characterId, bossId, clearedAt, now);
 }
@@ -49,13 +44,15 @@ export async function postResetRecord(request: Request, env: Env) {
   await resetRecord(env, requester, characterId, bossId);
 }
 
+export async function postNewCharacter(request: Request, env: Env) {
+  const body = await readBody(request);
+  const character = { createRequestId: readCreateRequestId(body), nickname: readNickname(body) };
+  const requester = await checkSaveRequester(request, env);
+  return createCharacter(env, requester, character);
+}
+
 export async function postRenameCharacter(request: Request, env: Env) {
   const body = await readBody(request);
-  const newCharacter = readNewCharacter(body);
-  if (newCharacter) {
-    const requester = await checkSaveRequester(request, env);
-    return renameNewCharacter(env, requester, newCharacter);
-  }
   const characterId = readCharacterId(body);
   const nickname = readNickname(body);
   const requester = await checkSaveRequester(request, env);

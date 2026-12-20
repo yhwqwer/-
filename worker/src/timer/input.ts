@@ -37,13 +37,6 @@ export function readNickname({ nickname }: Body) {
   return trimmed;
 }
 
-// 새 캐릭터가 아니면 null
-export function readNewCharacter({ newCharacter, characterId }: Body): NewCharacter | null {
-  if (newCharacter === undefined) return null;
-  if (!isObject(newCharacter) || characterId !== undefined) throw invalid('newCharacter');
-  return { createRequestId: readCreateRequestId(newCharacter), nickname: readNickname(newCharacter) };
-}
-
 // 기존 기록 옮기기 (G-11). 긴 닉네임은 자르고, 미래 시각이나 깨진 기록은 건너뛰고 나머지를 옮긴다.
 // 쿨타임이 지난 기록은 받는다. 목록에 없는 보스의 기록은 저장하는 SQL이 건너뛴다.
 export function readImportedCharacters({ characters }: Body, now: number): ImportedCharacter[] {

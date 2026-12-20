@@ -1,53 +1,199 @@
 // 배포할 때와 똑같이 index.html 하나로 합친 페이지를 가짜 브라우저(jsdom)에서 연다.
+// 서버와 시계도 가짜다. 진짜 시간을 기다리지 않는다.
+import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { build } from 'vite';
+import { createFakeServer } from './fake-server.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-export async function buildPage() {
+export const MINUTE = 60 * 1000;
+export const HOUR = 60 * MINUTE;
+export const NOW = new Date('2026-12-20T12:00:00').getTime();
+
+let page;
+async function buildPage() {
   const { output } = await build({ root, logLevel: 'silent', build: { write: false } });
   return output.find((file) => file.fileName === 'index.html').source;
 }
 
+export const createClock = () => ({ now: NOW });
+export const startServer = (clock, options) => createFakeServer({ now: () => clock.now, ...options });
+
+// 사이트를 연다. 열고 나면 최신 내용을 불러오는 일까지 끝나 있다.
+// storage: 브라우저에 저장되어 있던 값. reopen()은 지금 값을 그대로 가지고 다시 연다.
 // beforeRun: 페이지의 코드가 실행되기 전에 window를 바꿀 때 쓴다.
-export async function openSite(html, { storage = {}, ask = () => null, beforeRun = () => {} } = {}) {
+export async function openSite(t, { storage = {}, clock = createClock(), server = startServer(clock), ask = () => null, beforeRun = () => {} } = {}) {
+  page ??= buildPage();
   const errors = [];
   const virtualConsole = new VirtualConsole();
-  virtualConsole.on('jsdomError', (e) => errors.push(e.detail?.stack ?? e.message));
+  let reloads = 0;
+  virtualConsole.on('jsdomError', (e) => {
+    // jsdom은 새로고침하지 못하고 이 오류를 낸다.
+    if (e.type === 'not implemented' && e.message.includes('navigation')) reloads += 1;
+    else errors.push(e.detail?.stack ?? e.message);
+  });
+  virtualConsole.on('error', (...values) => errors.push(values.map((value) => value?.stack ?? value).join(' ')));
 
-  const dom = new JSDOM(html, {
+  const timeouts = new Map();
+  const repeating = new Map();
+  let lastId = 0;
+
+  const dom = new JSDOM(await page, {
     url: 'https://example.test/',
     runScripts: 'dangerously',
+    pretendToBeVisual: true,
     virtualConsole,
     beforeParse(window) {
       for (const [k, v] of Object.entries(storage)) window.localStorage.setItem(k, v);
       window.prompt = ask;
+      window.fetch = server.fetch;
+      window.Date.now = () => clock.now;
+      window.setInterval = (run) => { repeating.set(++lastId, run); return lastId; };
+      window.clearInterval = (id) => repeating.delete(id);
+      window.setTimeout = (run, ms) => { timeouts.set(++lastId, { run, at: clock.now + ms }); return lastId; };
+      window.clearTimeout = (id) => timeouts.delete(id);
+      // jsdom에는 <dialog>를 열고 닫는 기능이 없다.
+      window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+      window.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new window.Event('close')); };
       beforeRun(window);
     },
   });
-  await new Promise((resolve) => dom.window.addEventListener('load', resolve));
-  return { window: dom.window, document: dom.window.document, errors };
+  const { window } = dom;
+  window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+  t.after(() => window.close());
+
+  // 오간 요청이 모두 처리될 때까지 기다린다. 일부러 늦춘 응답은 기다리지 않는다.
+  async function settle() {
+    for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+    assert.deepEqual(errors, [], '페이지 실행 중 오류 발생');
+  }
+  async function pass(ms) {
+    clock.now += ms;
+    for (const run of [...repeating.values()]) run();
+    for (const [id, { run, at }] of [...timeouts]) if (at <= clock.now && timeouts.delete(id)) run();
+    await settle();
+  }
+  const stored = () => Object.fromEntries(Object.entries({ ...window.localStorage }));
+
+  const site = {
+    window, document: window.document, server, clock, repeating, settle, pass, stored,
+    copy: () => JSON.parse(window.localStorage.getItem('bossTimer.copy')),
+    reloads: () => reloads,
+    // 다른 탭으로 간다. returnToTab()으로 돌아온다.
+    leaveTab() {
+      Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'hidden' });
+      window.document.dispatchEvent(new window.Event('visibilitychange'));
+    },
+    async connect() {
+      window.dispatchEvent(new window.Event('online'));
+      await settle();
+    },
+    async returnToTab() {
+      Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'visible' });
+      window.document.dispatchEvent(new window.Event('visibilitychange'));
+      await settle();
+    },
+    reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, beforeRun, ...options }),
+    ...makeUi(window.document, settle),
+  };
+  await settle();
+  return site;
 }
 
-// 화면 구조에 기대는 부분은 여기에만 둔다. 구조가 바뀌면 이 객체만 고친다.
-export const ui = {
-  characters: (document) => [...document.querySelectorAll('.char-tab')],
-  rename: (document) => document.querySelector('.btn-nick').click(),
-  recordNow: (document, bossId) => card(document, bossId).querySelector('.btn-primary').click(),
-  // "과거 시간 입력"을 누르고, 열린 날짜 선택 창에서 시각을 고른다.
-  recordAt(document, bossId, localTime) {
-    const picker = card(document, bossId).querySelector('input');
-    picker.showPicker = () => {
-      picker.value = localTime;
-      picker.dispatchEvent(new document.defaultView.Event('change'));
-    };
-    card(document, bossId).querySelector('.btn-manual').click();
-  },
-  reset: (document, bossId) => card(document, bossId).querySelector('.btn-reset').click(),
-  timeLeft: (document, bossId) => document.getElementById(`${bossId}-display`).textContent,
-  isReady: (document, bossId) => document.getElementById(`${bossId}-display`).classList.contains('ready'),
-  hasRecord: (document, bossId) => (document.getElementById(`${bossId}-clear`)?.textContent ?? '-') !== '-',
-};
+// 화면 구조에 기대는 부분은 여기에만 둔다. 구조가 바뀌면 이 함수만 고친다.
+function makeUi(document, settle) {
+  const card = (bossId) => [...document.querySelectorAll('.boss-card')].find((element) => element.dataset.boss === bossId);
+  const tabs = () => [...document.querySelectorAll('.char-tab:not(.char-add)')];
+  const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
+  const click = async (button) => {
+    button.click();
+    await settle();
+  };
+  const isVisible = (element) => Boolean(element) && !element.closest('[hidden]');
 
-const card = (document, bossId) => document.getElementById(`${bossId}-display`).closest('.boss-card');
+  return {
+    nicknames: () => tabs().map((tab) => tab.textContent),
+    selectedNickname: () => document.querySelector('.char-tab.active')?.textContent ?? null,
+    select: (index) => click(tabs()[index]),
+    askAdd: () => click(document.querySelector('.char-add')),
+    typeNickname(nickname) {
+      const input = modal().querySelector('input');
+      input.value = nickname;
+      input.dispatchEvent(new document.defaultView.Event('input'));
+    },
+    // 캐릭터를 추가한다. nickname이 없으면 채워져 있는 닉네임을 그대로 쓴다.
+    async addCharacter(nickname) {
+      await this.askAdd();
+      if (nickname !== undefined) this.typeNickname(nickname);
+      await this.accept();
+    },
+    async pressEnter(options) {
+      modal().querySelector('input').dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Enter', ...options }));
+      await settle();
+    },
+    canAccept: () => !modal().querySelector('button').disabled,
+    canAdd: () => isVisible(document.querySelector('.char-add')) && !document.querySelector('.char-add').disabled,
+    rename: () => click(document.getElementById('change-nickname')), // 새 닉네임은 ask로 정한다
+    askDelete: () => click(document.getElementById('delete-character')),
+
+    bosses: () => [...document.querySelectorAll('.boss-card')].map((element) => element.dataset.boss),
+    recordNow: (bossId) => click(card(bossId).querySelector('.btn-primary')),
+    askRecordAt: (bossId) => click(card(bossId).querySelector('.btn-manual')),
+    // 열린 창에서 시각을 고른다. time이 null이면 입력란을 비운다. chooseTime은 저장까지 누른다.
+    typeTime(time) {
+      const input = modal().querySelector('input');
+      input.value = time === null ? '' : toLocalText(time);
+      for (const type of ['input', 'change']) input.dispatchEvent(new document.defaultView.Event(type));
+      return settle();
+    },
+    async chooseTime(time) {
+      await this.typeTime(time);
+      await this.accept();
+    },
+    async recordAt(bossId, time) {
+      await this.askRecordAt(bossId);
+      if (modal()) await this.chooseTime(time); // 저장하는 중이면 창이 열리지 않는다
+    },
+    reset: (bossId) => click(card(bossId).querySelector('.btn-reset')),
+    recordOf: (bossId) => {
+      const [clear, respawn] = [...card(bossId).querySelectorAll('.time-value')].map((element) => element.textContent);
+      return clear === '-' ? null : { clear, respawn };
+    },
+    timeLeft: (bossId) => card(bossId).querySelector('.timer-display').textContent,
+    isReady: (bossId) => card(bossId).querySelector('.timer-display').classList.contains('ready'),
+    canRecord: (bossId) => isVisible(card(bossId)?.querySelector('.btn-primary')) && !card(bossId).querySelector('.btn-primary').disabled,
+    canEditCharacters: () => ['change-nickname', 'delete-character'].some((id) => isVisible(document.getElementById(id)) && !document.getElementById(id).disabled),
+
+    mode: () => document.getElementById('timer-status').dataset.mode,
+    pressStatusButton: () => click(document.querySelector('.status-button')), // 다시 시도, 새로 시작하기
+    // 보이는 안내의 종류. 없으면 빈 글자
+    messageOf(bossId) {
+      const message = card(bossId).querySelector('.save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
+    recordLabel: (bossId) => card(bossId).querySelector('.btn-primary').textContent,
+    modalKind: () => modal()?.dataset.kind ?? null,
+    modalText: () => modal().textContent,
+    statusText: () => document.getElementById('timer-status').textContent,
+    accept: () => click(modal().querySelector('button')),
+    cancel: () => click(modal().querySelector('.btn-reset')),
+    async pressEscape() {
+      modal().close();
+      await settle();
+    },
+  };
+}
+
+function toLocalText(time) {
+  const local = new Date(time);
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+  return local.toISOString().slice(0, 16);
+}
+
+// 화면에 나오는 시각의 모양
+export function shownTime(time) {
+  const [, month, day, clock] = toLocalText(time).match(/-(\d\d)-(\d\d)T(.*)/);
+  return `${month}/${day} ${clock}`;
+}

@@ -9,8 +9,8 @@ describe('응답', () => {
     const createRequestId = crypto.randomUUID();
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await runSql("CREATE TRIGGER broken BEFORE INSERT ON characters BEGIN SELECT RAISE(ABORT, '고장'); END");
-    const body = { newCharacter: { createRequestId, nickname: '비밀이름' } };
-    const answer = await send('POST /timer/character/rename', { editKey, body });
+    const body = { createRequestId, nickname: '비밀이름' };
+    const answer = await send('POST /timer/character/new', { editKey, body });
 
     expect(answer).toMatchObject({ status: 500, content: { error: {} } });
     expect(answer.code, 'code가 있으면 사이트가 거절로 보고 다시 보내지 않는다').toBeUndefined();
@@ -38,7 +38,7 @@ describe('응답', () => {
       expect(await send(route, { editKey, rawBody }), `${route} ${rawBody.slice(0, 20)}`).toMatchObject({ code: 'invalid_input', field: 'body' });
     }
     // 크기가 딱 맞으면 다음 검사로 넘어간다.
-    expect((await send('POST /timer/record', { editKey, rawBody: sized(NORMAL_SIZE) })).field).toBe('bossId');
+    expect((await send('POST /timer/record', { editKey, rawBody: sized(NORMAL_SIZE) })).field).toBe('characterId');
     expect(await savedData()).toEqual(before);
   });
 
@@ -53,6 +53,10 @@ describe('응답', () => {
     expect(allowed).toContain('X-Edit-Key');
     expect(allowed, '브라우저가 저장 요청을 보내지 않는다: 모든 유저가 저장할 수 없다').toContain('Content-Type');
     const answer = await send('POST /timer/new', { body, headers: { Origin: env.SITE_ORIGIN } });
-    for (const { headers } of [asked, answer]) expect(headers.get('Access-Control-Allow-Origin')).toBe(env.SITE_ORIGIN);
+    const rejected = await send('POST /timer/record', { headers: { Origin: env.SITE_ORIGIN } });
+    expect(rejected.code).toBeDefined();
+    for (const { headers } of [asked, answer, rejected]) {
+      expect(headers.get('Access-Control-Allow-Origin'), '사이트가 응답을 읽지 못한다: 거절된 이유를 유저에게 알릴 수 없다').toBe(env.SITE_ORIGIN);
+    }
   });
 });

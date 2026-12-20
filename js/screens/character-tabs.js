@@ -1,29 +1,39 @@
-// 캐릭터 탭과 "선택 슬롯" 글자.
+// 캐릭터 탭, "선택 슬롯" 글자, 캐릭터를 바꾸는 버튼.
 
-export function createCharacterTabs({ document, onSelect }) {
+import { makeButton, makeElement } from './safe-element.js';
+
+export function createCharacterTabs({ document, onSelect, onAdd, onRename, onDelete }) {
+  const controls = document.getElementById('controls');
   const container = document.getElementById('char-tabs');
+  const editBox = document.getElementById('nick-edit-box');
   const label = document.getElementById('current-char-label');
-  const tabs = new Map(); // 캐릭터 id → 탭
+  const actions = document.getElementById('char-actions');
+  const renameButton = document.getElementById('change-nickname');
+  const deleteButton = document.getElementById('delete-character');
+  const addButton = makeButton(document, 'char-tab char-add', '', onAdd);
+  renameButton.addEventListener('click', onRename);
+  deleteButton.addEventListener('click', onDelete);
 
-  function createTab(character) {
-    const tab = document.createElement('div');
-    tab.className = 'char-tab';
-    tab.id = `tab-${character.id}`;
-    tab.addEventListener('click', () => onSelect(character));
-    tabs.set(character.id, tab);
-    container.append(tab);
+  function makeTab({ id, nickname }, number, active) {
+    const tab = makeElement(document, 'div', `char-tab${active ? ' active' : ''}`, nickname);
+    tab.title = `${number}번 슬롯: ${nickname}`;
+    tab.addEventListener('click', () => onSelect(id));
     return tab;
   }
 
   return {
-    show({ characters, selected }) {
-      for (const character of characters) {
-        const tab = tabs.get(character.id) ?? createTab(character);
-        tab.classList.toggle('active', character === selected);
-        tab.textContent = character.nickname;
-        tab.title = `${character.number}번 슬롯: ${character.nickname}`;
-      }
-      label.textContent = `선택 슬롯: ${selected.number}번 (${selected.nickname})`;
+    show({ mode, hasContent, characters, selected, adding }) {
+      controls.hidden = !hasContent;
+      const readOnly = mode !== 'ready' && mode !== 'loading';
+      editBox.hidden = !selected;
+      actions.hidden = readOnly;
+      for (const button of [addButton, renameButton, deleteButton]) button.disabled = mode !== 'ready';
+      if (adding) addButton.disabled = true;
+      addButton.textContent = adding ? '⏳ 추가 중...' : '＋ 캐릭터 추가';
+
+      const tabs = characters.map((character, i) => makeTab(character, i + 1, character.id === selected.id));
+      container.replaceChildren(...tabs, ...(readOnly ? [] : [addButton]));
+      if (selected) label.textContent = `선택 슬롯: ${selected.number}번 (${selected.nickname})`;
     },
   };
 }

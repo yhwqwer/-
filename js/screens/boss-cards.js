@@ -1,52 +1,50 @@
 // 보스 카드. 남은 시간을 1초마다 바꾼다.
 
-import { splitDuration } from '../timer-rules.js';
+import { cardId } from '../screen-state.js';
+import { respawnTimeOf, splitDuration } from '../timer-rules.js';
+import { makeButton, makeElement } from './safe-element.js';
 
 export function createBossCards({ document, now, onRecordNow, onRecordAt, onReset }) {
   const container = document.getElementById('boss-list');
-  const cards = new Map(); // 보스 id → { 글자를 바꿀 요소들, 1초마다 실행하는 타이머 }
+  let cards = new Map(); // 보스 id → 카드
+  let shownBosses = '';
 
   function createCard(boss) {
-    const element = document.createElement('div');
-    element.className = 'boss-card';
-    element.innerHTML = `
-      <div class="boss-header">
-        <span class="boss-name" title="${boss.name}">${boss.name}</span>
-        <span class="boss-cycle">주기: ${boss.label}</span>
-      </div>
-      <div class="time-info">
-        격파 시각: <span id="${boss.id}-clear" class="time-value">-</span><br>
-        입장 가능: <span id="${boss.id}-respawn" class="time-value">-</span>
-      </div>
-      <div id="${boss.id}-display" class="timer-display">대기 중</div>
-      <div class="btn-group">
-        <button class="btn-primary">⚔️ 지금 격파 완료</button>
-        <button class="btn-manual">🕒 과거 시간 입력</button>
-        <input type="datetime-local" id="${boss.id}-picker" class="hidden-datetime">
-        <button class="btn-reset">초기화</button>
-      </div>
-    `;
+    const name = makeElement(document, 'span', 'boss-name', boss.name);
+    name.title = boss.name;
+    const clear = makeElement(document, 'span', 'time-value');
+    const respawn = makeElement(document, 'span', 'time-value');
+    const display = makeElement(document, 'div', 'timer-display');
+    const message = makeElement(document, 'div', 'save-message');
+    message.setAttribute('role', 'status');
 
-    const picker = element.querySelector('.hidden-datetime');
-    element.querySelector('.btn-primary').addEventListener('click', () => onRecordNow(boss));
-    element.querySelector('.btn-manual').addEventListener('click', () => openPicker(picker, now()));
-    element.querySelector('.btn-reset').addEventListener('click', () => onReset(boss));
-    picker.addEventListener('change', () => {
-      const clearTime = new Date(picker.value).getTime();
-      if (Number.isNaN(clearTime)) return; // 비웠거나 잘못된 시각
-      onRecordAt(boss, clearTime);
-      picker.value = '';
-    });
+    const recordNow = makeButton(document, 'btn-primary', '', () => onRecordNow(boss));
+    const recordAt = makeButton(document, 'btn-manual', '🕒 과거 시간 입력', () => onRecordAt(boss));
+    const reset = makeButton(document, 'btn-reset', '초기화', () => onReset(boss));
+    const buttons = makeElement(document, 'div', 'btn-group', recordNow, recordAt, reset);
 
-    const [clear, respawn] = element.querySelectorAll('.time-value');
-    cards.set(boss.id, { clear, respawn, display: element.querySelector('.timer-display'), interval: null });
-    return element;
+    const element = makeElement(document, 'div', 'boss-card',
+      makeElement(document, 'div', 'boss-header', name, makeElement(document, 'span', 'boss-cycle', `주기: ${formatCooldown(boss.cooldownMinutes)}`)),
+      makeElement(document, 'div', 'time-info', '격파 시각: ', clear, makeElement(document, 'br'), '입장 가능: ', respawn),
+      display,
+      message,
+      buttons,
+    );
+    element.dataset.boss = boss.id;
+    return { element, clear, respawn, display, message, buttons, recordNow, recordAt, reset, interval: null };
   }
 
-  function showRecord(bossId, { clearTime, respawnTime }) {
-    const card = cards.get(bossId);
+  function showRecord(card, boss, clearedAt) {
     clearInterval(card.interval);
-    card.clear.textContent = formatDate(new Date(clearTime));
+    if (clearedAt === undefined) {
+      card.clear.textContent = '-';
+      card.respawn.textContent = '-';
+      card.display.textContent = '대기 중';
+      card.display.className = 'timer-display';
+      return;
+    }
+    const respawnTime = respawnTimeOf(clearedAt, boss.cooldownMinutes);
+    card.clear.textContent = formatDate(new Date(clearedAt));
     card.respawn.textContent = formatDate(new Date(respawnTime));
 
     function showTimeLeft() {
@@ -60,38 +58,41 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
     showTimeLeft();
   }
 
+  // saving이면 저장이 끝날 때까지 누를 수 없고, 캐릭터가 없어도 누를 수 없다.
+  // 수정할 수 없는 타이머면 버튼을 숨긴다.
+  function showButtons(card, { saving, mode, hasCharacter }) {
+    card.buttons.hidden = mode !== 'ready' && mode !== 'loading';
+    card.recordNow.textContent = saving ? '⏳ 저장 중...' : '⚔️ 지금 격파 완료';
+    for (const button of [card.recordNow, card.recordAt, card.reset]) button.disabled = saving || mode !== 'ready' || !hasCharacter;
+  }
+
   return {
-    showAll(bosses, readRecord) {
-      for (const { interval } of cards.values()) clearInterval(interval);
-      cards.clear();
-      container.replaceChildren(...bosses.map(createCard));
-      for (const boss of bosses) {
-        const record = readRecord(boss);
-        if (record) showRecord(boss.id, record);
+    show({ bosses, selected, saving, messages, mode }) {
+      // 보스 목록이 그대로면 카드를 다시 만들지 않는다.
+      if (JSON.stringify(bosses) !== shownBosses) {
+        shownBosses = JSON.stringify(bosses);
+        for (const { interval } of cards.values()) clearInterval(interval);
+        cards = new Map(bosses.map((boss) => [boss.id, createCard(boss)]));
+        container.replaceChildren(...[...cards.values()].map(({ element }) => element));
       }
-    },
 
-    showRecord,
-
-    clearRecord(bossId) {
-      const card = cards.get(bossId);
-      clearInterval(card.interval);
-      card.clear.textContent = '-';
-      card.respawn.textContent = '-';
-      card.display.textContent = '대기 중';
-      card.display.className = 'timer-display';
+      for (const boss of bosses) {
+        const card = cards.get(boss.id);
+        const id = cardId(selected?.id, boss.id);
+        const notice = messages.get(id);
+        showRecord(card, boss, selected?.records[boss.id]);
+        showButtons(card, { saving: saving.has(id), mode, hasCharacter: selected !== null });
+        card.message.hidden = !notice;
+        card.message.textContent = notice?.line ?? '';
+        card.message.dataset.kind = notice?.kind ?? '';
+      }
     },
   };
 }
 
-// 지금 시각을 채운 날짜 선택 창을 연다.
-function openPicker(picker, time) {
-  const local = new Date(time);
-  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
-  picker.value = local.toISOString().slice(0, 16);
-
-  if (typeof picker.showPicker === 'function') picker.showPicker();
-  else picker.click();
+function formatCooldown(minutes) {
+  const { days, hours, minutes: rest } = splitDuration(minutes * 60 * 1000);
+  return [days && `${days}일`, hours && `${hours}시간`, rest && `${rest}분`].filter(Boolean).join(' ');
 }
 
 function formatTimeLeft(ms) {

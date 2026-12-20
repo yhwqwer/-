@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { buildPage, openSite, ui } from './open-site.js';
+import { BOSSES } from './fake-server.js';
+import { NOW, createClock, openSite, startServer } from './open-site.js';
 
 const root = new URL('../', import.meta.url);
 const sourceFiles = [
@@ -19,14 +20,10 @@ const problem = (title) => `${title}: ${WHY}`;
 
 // ── 1. 코드 검사 ────────────────────────────────────────────────
 
-// innerHTML 템플릿에 넣어도 되는 값. 코드에 직접 적힌 보스 목록뿐이다.
-// 보스 목록을 서버에서 받게 되면 이 목록을 비우고 보스 카드도 textContent로 채운다.
-const ALLOWED = new Set(['boss.id', 'boss.name', 'boss.label', 'boss.hours']);
-
 const FORBIDDEN = /\b(?:insertAdjacentHTML|createContextualFragment|setHTMLUnsafe|parseFromString|srcdoc)\b|\bdocument\.write(?:ln)?\b|\beval\s*\(|\bnew\s+Function\b/g;
 const ASSIGN = /\.(?:innerHTML|outerHTML)\s*(?:\+|\?\?|\|\||&&)?=(?!=)\s*/g;
 // 세미콜론(;)까지 확인한다. 줄이 바뀌어도 다음 줄에서 "+ name"처럼 값을 이어 붙일 수 있다.
-const FIXED = /^(?:'[^'\\\n]*'|"[^"\\\n]*"|`([^`\\]*)`)\s*;/;
+const FIXED = /^(?:'[^'\\\n]*'|"[^"\\\n]*"|`(?:(?!\$\{)[^`\\])*`)\s*;/;
 
 function findUnsafe(source, fileName = '') {
   const found = [];
@@ -34,14 +31,7 @@ function findUnsafe(source, fileName = '') {
 
   for (const m of source.matchAll(FORBIDDEN)) report(m.index, `글자를 코드로 실행할 수 있는 기능(${m[0]}) 사용`);
   for (const m of source.matchAll(ASSIGN)) {
-    const value = source.slice(m.index + m[0].length).match(FIXED);
-    if (!value) {
-      report(m.index, '바뀔 수 있는 값의 HTML 삽입');
-      continue;
-    }
-    for (const [, expr] of (value[1] ?? '').matchAll(/\$\{([^}]*)\}/g)) {
-      if (!ALLOWED.has(expr.trim())) report(m.index, `안전하다고 확인되지 않은 값(${expr})의 HTML 삽입`);
-    }
+    if (!FIXED.test(source.slice(m.index + m[0].length))) report(m.index, '바뀔 수 있는 값의 HTML 삽입');
   }
   return found;
 }
@@ -61,13 +51,14 @@ test('코드: 검사기가 위험한 코드를 찾아낸다', () => {
     "el.innerHTML = '<b>'\n  + name;",
     'el.innerHTML = `<b>`\n  .concat(name);',
     'el.innerHTML = `<b>${name}</b>`;',
+    'el.innerHTML = `<b>${boss.name}</b>`;',
     'el.outerHTML = name;',
     "el.insertAdjacentHTML('beforeend', name);",
     'document.write(name);',
   ];
   for (const code of unsafe) assert.notDeepEqual(findUnsafe(code), [], code);
 
-  const safe = ["el.innerHTML = '';", 'el.innerHTML = `<b>${boss.name}</b>`;', 'el.textContent = name;', "if (el.innerHTML === '') go();"];
+  const safe = ["el.innerHTML = '';", 'el.innerHTML = `<b>고정 문구</b>`;', 'el.textContent = name;', "if (el.innerHTML === '') go();"];
   for (const code of safe) assert.deepEqual(findUnsafe(code), [], code);
 });
 
@@ -83,14 +74,10 @@ const ATTACKS = [
   `');window.hacked=1;//${MARK}`,
 ];
 
-const savedNicknames = (names) => Object.fromEntries(names.map((name, i) => [`nick_char${i + 1}`, name]));
-
-const page = await buildPage();
-
 // 페이지를 실제로 실행하면서, HTML로 해석되는 모든 통로에 들어온 문자열을 기록한다.
-async function openAndWatch(options) {
+async function openAndWatch(t, options) {
   const written = [];
-  const site = await openSite(page, {
+  const site = await openSite(t, {
     ...options,
     beforeRun(window) {
       for (const name of ['innerHTML', 'outerHTML']) {
@@ -107,8 +94,7 @@ async function openAndWatch(options) {
   return { ...site, written };
 }
 
-function assertSafe({ window, document, written, errors }) {
-  assert.deepEqual(errors, [], '페이지 실행 중 오류 발생');
+function assertSafe({ window, document, written }) {
   assert.equal(window.hacked, undefined, problem('입력값에 숨긴 스크립트의 실행'));
   assert.equal(document.querySelectorAll('[data-xss]').length, 0, problem('입력값의 태그 변환'));
   assert.deepEqual(written.filter((s) => s.includes(MARK)), [], problem('입력값의 HTML 삽입'));
@@ -119,26 +105,46 @@ function assertSafe({ window, document, written, errors }) {
   }
 }
 
-// 페이지를 여는 것이 가장 오래 걸리므로, 한 번 열어서 모든 입력값을 확인한다.
-test('실행: 저장된 닉네임이 글자로만 보인다', async (t) => {
-  const site = await openAndWatch({ storage: savedNicknames(ATTACKS) });
-  t.after(() => site.window.close());
+const assertShown = (site, text) => assert.ok(site.document.body.textContent.includes(text), `화면에 글자로 보이지 않음: ${text}`);
 
-  for (const i of ATTACKS.keys()) {
-    ui.characters(site.document)[i].click();
-    assert.ok(site.document.body.textContent.includes(ATTACKS[i]), `화면에 글자로 보이지 않는 닉네임: ${ATTACKS[i]}`);
+test('001: 서버에서 불러온 닉네임이 글자로만 보인다', async (t) => {
+  const server = startServer(createClock());
+  const characters = ATTACKS.map((nickname, i) => ({ id: i + 1, createRequestId: crypto.randomUUID(), nickname, records: { zakum: NOW } }));
+  server.timers.set('수정 키', { characters });
+  const site = await openAndWatch(t, { server, storage: { 'bossTimer.editKey': '수정 키' } });
+
+  for (const [i, attack] of ATTACKS.entries()) {
+    await site.select(i);
+    assertShown(site, attack);
+    await site.askDelete(); // 지울지 묻는 창에도 닉네임이 나온다
+    assertSafe(site);
+    await site.cancel();
   }
   assertSafe(site);
 });
 
-test('실행: 새로 입력한 닉네임이 글자로만 보인다', async (t) => {
-  let answer;
-  const site = await openAndWatch({ ask: () => answer });
-  t.after(() => site.window.close());
-
-  for (answer of ATTACKS) {
-    ui.rename(site.document);
-    assert.ok(site.document.body.textContent.includes(answer), `화면에 글자로 보이지 않는 닉네임: ${answer}`);
+test('001: 새로 입력한 닉네임이 글자로만 보인다', async (t) => {
+  let nickname;
+  const site = await openAndWatch(t, { ask: () => nickname });
+  for (const attack of ['<img data-xss src=x>', '<b data-xss>XSS_MARK', '"><b data-xss>x']) {
+    await site.addCharacter(attack);
+    assertShown(site, attack);
+    assertSafe(site);
+    nickname = `<i data-xss>${attack.length}`;
+    await site.rename();
+    assertShown(site, nickname);
     assertSafe(site);
   }
+});
+
+test('002: 서버가 준 보스 이름과 ID가 글자로만 보인다', async (t) => {
+  const bosses = ATTACKS.map((attack) => ({ ...BOSSES[0], id: attack, name: attack }));
+  const site = await openAndWatch(t, { server: startServer(createClock(), { bosses }) });
+  await site.addCharacter();
+  for (const attack of ATTACKS) {
+    assertShown(site, attack);
+    await site.recordNow(attack);
+    assert.ok(site.recordOf(attack));
+  }
+  assertSafe(site);
 });

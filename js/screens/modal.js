@@ -1,0 +1,108 @@
+// 알리거나 묻는 창. 닫으면 화면에서 지운다.
+
+import { makeButton, makeElement } from './safe-element.js';
+
+export function createModal({ document }) {
+  const openNotices = new Map(); // 열려 있는 알림의 제목 → 자세한 내용을 적는 곳
+
+  // 누른 버튼의 value를 준다. 버튼을 누르지 않고 닫으면 null이다.
+  function open({ kind, title, text }, buttons, { canClose = true, content = null } = {}) {
+    return new Promise((resolve) => {
+      let answer = null;
+      const dialog = makeElement(document, 'dialog', 'modal',
+        makeElement(document, 'div', 'modal-title', title),
+        makeElement(document, 'div', 'modal-text', text),
+        ...(content ? [content] : []),
+        makeElement(document, 'div', 'btn-group', ...buttons.map(({ label, className, value, autofocus = false }) => {
+          const button = makeButton(document, className, label, () => {
+            answer = value;
+            dialog.close();
+          });
+          button.autofocus = autofocus;
+          return button;
+        })),
+      );
+      dialog.dataset.kind = kind;
+      dialog.addEventListener('close', () => {
+        // Esc를 연달아 누르면 브라우저가 cancel 없이 닫을 때가 있다.
+        if (answer === null && !canClose) return dialog.showModal();
+        dialog.remove();
+        resolve(answer);
+      });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  return {
+    // 같은 제목의 창이 열려 있으면 거기에 detail만 더한다. 연달아 누른 저장이 모두 실패했을 때 창이 쌓이지 않게 한다.
+    async tell({ detail, ...notice }) {
+      const opened = openNotices.get(notice.title);
+      const details = opened ?? makeElement(document, 'div', 'modal-details');
+      if (detail) details.append(makeElement(document, 'div', '', detail));
+      if (opened) return;
+      openNotices.set(notice.title, details);
+      await open(notice, [{ label: '확인', className: 'btn-primary', value: true }], { content: details });
+      openNotices.delete(notice.title);
+    },
+
+    // 되돌릴 수 없는 일을 하기 전에 묻는다. yes는 누를 버튼의 글자다.
+    async ask({ yes, ...question }) {
+      const answer = await open(question, [
+        { label: yes, className: 'btn-danger', value: true },
+        { label: '취소', className: 'btn-reset', value: false, autofocus: true }, // Enter를 잘못 눌러 지우지 않게 한다
+      ]);
+      return answer === true;
+    },
+
+    // 닉네임을 묻는다. 처음에는 nickname을 채워 둔다. 쓸 수 없는 닉네임이면 버튼을 누를 수 없다. 고르지 않으면 null이다.
+    async askNickname({ yes, ...question }, nickname, isRight) {
+      const input = makeElement(document, 'input', 'modal-input');
+      input.type = 'text';
+      input.value = nickname;
+      input.autocomplete = 'off';
+      const answered = open(question, [
+        { label: yes, className: 'btn-primary', value: true },
+        { label: '취소', className: 'btn-reset', value: false },
+      ], { content: input });
+      const accept = input.closest('dialog').querySelector('.btn-primary');
+      input.addEventListener('input', () => { accept.disabled = !isRight(input.value.trim()); });
+      input.addEventListener('keydown', (event) => {
+        // 한글을 조합하는 중에 누른 Enter는 글자를 완성하는 것이다. 229는 Safari가 이때 보내는 값이다.
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) accept.click();
+      });
+      input.select(); // 바로 새로 쓸 수 있게 한다
+      return await answered === true ? input.value.trim() : null;
+    },
+
+    // 시각을 묻는다. 처음에는 time을 채워 둔다. 고르지 않으면 null이다.
+    // 날짜 선택 창은 값을 하나 바꿀 때마다 change를 보내 언제 다 골랐는지 알 수 없다. 그래서 버튼을 눌러야 저장한다.
+    async askTime({ yes, ...question }, time) {
+      const input = makeElement(document, 'input', 'modal-input');
+      input.type = 'datetime-local';
+      input.value = toLocalText(time);
+      const answered = open(question, [
+        { label: yes, className: 'btn-primary', value: true },
+        { label: '취소', className: 'btn-reset', value: false },
+      ], { content: input });
+      try {
+        input.showPicker(); // 날짜 선택 창을 바로 연다
+      } catch {
+        // 열지 못하는 브라우저에서는 입력란을 눌러 고른다.
+      }
+      if (await answered !== true) return null;
+      const chosen = new Date(input.value).getTime();
+      return Number.isNaN(chosen) ? null : chosen; // 입력란을 비웠으면 고르지 않은 것이다
+    },
+
+    // 버튼을 눌러야만 닫힌다.
+    mustAccept: ({ yes, ...notice }) => open(notice, [{ label: yes, className: 'btn-primary', value: true }], { canClose: false }),
+  };
+}
+
+// 입력란에 넣는 형식. 예: 2026-12-20T09:30
+function toLocalText(time) {
+  const local = new Date(time);
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+  return local.toISOString().slice(0, 16);
+}
