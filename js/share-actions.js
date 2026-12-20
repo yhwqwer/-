@@ -8,30 +8,31 @@ export function createShareActions({
 }) {
   let isOpen = false; // 공유 모달이나 타이머 목록이 열려 있거나 여는 중이다
 
-  // 서버의 답을 준다. 실패하면 알리고, 열어 둔 창을 닫아야 하면 null, 다시 눌러도 되면 undefined를 준다.
+  // 서버의 답(content)을 준다. 실패하면 알리고 content 없이 준다.
+  // mustClose: 열어 둔 창의 내용이 이제 맞지 않아 닫아야 하는지. 아니면 그 창에서 다시 누를 수 있다.
   async function request(send, unsureNotice) {
     try {
-      return await send(api.current());
+      return { content: await send(api.current()), mustClose: false };
     } catch (error) {
       if (error.code === 'update_required') {
         showUpdateRequired();
-        return null;
-      }
-      if (error instanceof OwnerChanged) {
+      } else if (error instanceof OwnerChanged) {
         await refresh();
-        return null;
-      }
-      if (error instanceof Rejected) {
+      } else if (error instanceof Rejected) {
         modal.tell(accountFailedNotice(error));
-        if (error.code !== 'login_expired') return undefined;
+        if (error.code !== 'login_expired') return { mustClose: false };
         await refresh();
-        return null;
+      } else {
+        if (!(error instanceof Unconfirmed)) console.error(error);
+        modal.tell(unsureNotice);
       }
-      if (!(error instanceof Unconfirmed)) console.error(error);
-      modal.tell(unsureNotice);
-      return null;
+      return { mustClose: true };
     }
   }
+
+  // 내 공유를 바꾸는 요청. 저장과 같은 순서로 보낸다. 그러지 않으면 겹쳐서 불러온 예전 내용이 화면을 덮고,
+  // 다시 연 공유 모달에 앞의 요청이 곧 막을 초대 링크가 보인다.
+  const requestShare = (send) => request((server) => queue.add('share', () => send(server)), shareUnsureNotice);
 
   async function openOnce(open) {
     if (isOpen) return;
@@ -58,7 +59,7 @@ export function createShareActions({
   async function prepareShare() {
     await queue.waitUntilEmpty(); // 첫 캐릭터의 닉네임으로 타이머 이름을 정하므로, 바꾸던 닉네임을 먼저 저장한다
     const isEmpty = state.savedCount === 0;
-    const content = await request((server) => server.openShare(), shareUnsureNotice);
+    const { content } = await requestShare((server) => server.openShare());
     if (isEmpty) await refresh(); // 서버가 첫 캐릭터를 만들었다 (S-1)
     return content;
   }
@@ -66,15 +67,15 @@ export function createShareActions({
   async function share() {
     const { id } = storage.readLogin();
     const first = await waitFor('share', prepareShare());
-    if (!first) return;
+    if (!first || storage.readLogin()?.id !== id) return;
 
     async function change(send) {
       // 창을 열어 둔 사이에 다른 탭에서 계정을 바꿨으면, 바꾼 계정의 공유를 바꾸지 않는다.
       if (storage.readLogin()?.id !== id) {
         tellOwnerChanged();
-        return null;
+        return { mustClose: true };
       }
-      return request(send, shareUnsureNotice);
+      return requestShare(send);
     }
     await openShareModal(first, {
       copy: copyText,
@@ -83,8 +84,8 @@ export function createShareActions({
       async reset() {
         // 창을 연 뒤에 들어온 사람이 있을 수 있어 몇 명인지 다시 확인한다 (S-4).
         const latest = await change((server) => server.openShare());
-        if (!latest) return latest;
-        if (latest.viewerCount > 0 && !await modal.ask(resetShareQuestion(latest.viewerCount))) return latest;
+        const count = latest.content?.viewerCount;
+        if (count === undefined || (count > 0 && !await modal.ask(resetShareQuestion(count)))) return latest;
         return change((server) => server.resetShare());
       },
     });
@@ -95,8 +96,8 @@ export function createShareActions({
     for (;;) {
       const isGuest = !storage.readLogin();
       // 로그인하지 않았고 초대 링크로 들어온 적도 없으면 서버에 물을 것이 없다.
-      const content = storage.readViewer() === null
-        ? { timers: [] }
+      const { content } = storage.readViewer() === null
+        ? { content: { timers: [] } }
         : await waitFor('list', request((server) => server.loadSharedTimers(), listFailedNotice));
       if (!content) return false;
 
@@ -111,16 +112,17 @@ export function createShareActions({
       }
 
       const { address } = chosen.leave;
-      if (!await modal.ask(leaveQuestion(chosen.leave))) continue; // 취소하면 목록으로 돌아간다
+      const isSure = await modal.ask(leaveQuestion(chosen.leave));
       if (storage.readViewer() !== viewer) {
-        tellOwnerChanged();
+        if (isSure) tellOwnerChanged();
         return false;
       }
-      const left = await waitFor('list', request(async (server) => {
+      if (!isSure) continue; // 취소하면 목록으로 돌아간다
+      const { content: left, mustClose } = await waitFor('list', request(async (server) => {
         await server.leaveTimer(address);
         return true;
       }, listFailedNotice));
-      if (left === null) return false;
+      if (mustClose) return false;
       if (!left) continue;
       storage.deleteSharedCopy(address);
       // 보고 있던 타이머를 지웠으면 내 타이머로 간다.

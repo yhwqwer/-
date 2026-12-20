@@ -21,6 +21,16 @@ describe('타이머 만들기와 불러오기', () => {
     expect((await savedData()).timers).toHaveLength(1);
   });
 
+  test('169: IndexedDB를 쓰지 못한 오류 이름을 남기고, 이상한 값이어도 타이머는 만든다', async () => {
+    const errors = ['InvalidStateError', undefined, '<b>', 'x'.repeat(1000), { a: 1 }];
+    for (const indexedDbError of errors) {
+      const { content } = await send('POST /timer/new', { body: { createRequestId: crypto.randomUUID(), indexedDbError } });
+      expect(content.editKey, '통계 때문에 타이머를 쓰지 못한다').toBeTruthy();
+    }
+    const saved = ['InvalidStateError', null, null, null, null];
+    expect((await savedData()).timers).toMatchObject(saved.map((indexed_db_error) => ({ indexed_db_error })));
+  });
+
   test('처음 온 유저는 보스 목록만 받고, 아무것도 저장하지 않는다', async () => {
     const { content } = await send('GET /timer');
     expect(content).toEqual({ account: null, timer: null, bosses: expect.any(Array) });

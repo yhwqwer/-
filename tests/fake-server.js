@@ -25,7 +25,7 @@ export function hold(after = null) {
 
 // site: 초대 링크를 만들 때 쓰는 사이트의 첫 주소
 export function createFakeServer({ now, site, bosses = BOSSES }) {
-  const timers = new Map(); // 수정 키 → { createRequestId, characters }
+  const timers = new Map(); // 수정 키 → { createRequestId, indexedDbError, characters }
   const accounts = new Map(); // 디스코드가 준 코드 → { name, avatarUrl, version, characters }. 테스트에서는 코드 하나가 한 사람이다.
   const movedIds = new Set(); // 계정으로 옮긴 타이머의 createRequestId
   const requests = [];
@@ -80,11 +80,11 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
 
   const routes = {
     'GET /timer': (who) => content(who),
-    'POST /timer/new'(_, { createRequestId }) {
+    'POST /timer/new'(_, { createRequestId, indexedDbError = null }) {
       const made = [...timers].find(([, timer]) => timer.createRequestId === createRequestId);
       if (movedIds.has(createRequestId)) fail('no_permission');
       const editKey = made?.[0] ?? crypto.randomUUID();
-      if (!made) timers.set(editKey, { createRequestId, characters: [] });
+      if (!made) timers.set(editKey, { createRequestId, indexedDbError, characters: [] });
       return { editKey };
     },
     'POST /timer/import'(who, { characters }) {

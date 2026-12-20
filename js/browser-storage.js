@@ -1,7 +1,7 @@
 // 브라우저(localStorage)에 저장한 값을 읽고 쓴다.
 
 const EDIT_KEY = 'bossTimer.editKey'; // 이 타이머를 수정할 수 있는 키. 화면, 주소, 로그에 드러내지 않는다.
-const GUEST_KEY = 'bossTimer.guestKey'; // 로그인하지 않고 공유받은 타이머를 볼 때 쓰는 읽기 키. 이 브라우저가 만든다.
+const GUEST_KEY = 'bossTimer.guestKey'; // 로그인하지 않고 공유받은 타이머를 볼 때 쓰는 읽기 키. 초대 링크로 들어간 적이 있을 때만 있다.
 const LOGIN = 'bossTimer.login'; // { id, token }. id는 로그인할 때마다 새로 만들고, 토큰을 새로 받아도 그대로다.
 const LOGIN_STATE = 'bossTimer.loginState'; // 디스코드로 보내면서 만든 무작위 값
 const LOGIN_RETURN = 'bossTimer.loginReturn'; // 로그인한 뒤 돌아갈 곳. { page, share }
@@ -9,6 +9,8 @@ const MERGE_COUNT = 'bossTimer.mergeCount'; // 로그인했지만 아직 합칠�
 const MERGE_CHOICE = 'bossTimer.mergeChoice'; // 골라서 서버에 보냈지만 처리됐는지 확인하지 못한 답. 'merge' 또는 'drop'
 const COPY = 'bossTimer.copy'; // 서버가 마지막으로 확인해 준 내용
 const SHARED_COPY = 'bossTimer.shared.'; // 공유받은 타이머마다 하나. 뒤에 타이머 주소를 붙인다.
+const INDEXED_DB_ERROR = 'bossTimer.indexedDbError'; // IndexedDB를 쓰지 못한 브라우저의 오류 이름. 있으면 요청 ID를 아래에 적는다.
+const REQUEST_ID = 'bossTimer.requestId.'; // 뒤에 request-ids.js의 이름을 붙인다.
 
 // 서버를 쓰기 전의 기록. 키 이름과 형식을 바꾸면 기존 유저의 기록을 옮기지 못한다. 옮긴 뒤에도 지우지 않는다.
 const OLD_CHARACTER_COUNT = 18;
@@ -93,10 +95,7 @@ export function createBrowserStorage(storage, newId) {
     // 공유받은 타이머를 누구로서 보는지 구분하는 값. 로그인하지 않았고 초대 링크로 들어온 적도 없으면 null
     readViewer: () => readLogin()?.id ?? storage.getItem(GUEST_KEY),
     readGuestKey: () => storage.getItem(GUEST_KEY),
-    // 초대 링크로 들어가기 전에 적어 둔다. 응답을 받지 못해 다시 보내도 같은 사람으로 센다.
-    makeGuestKey() {
-      if (!storage.getItem(GUEST_KEY)) write(GUEST_KEY, newId());
-    },
+    saveGuestKey: (guestKey) => write(GUEST_KEY, guestKey),
 
     readLogin,
     // guestCount: 합칠지 물어야 하면 이 브라우저의 캐릭터 수, 아니면 null
@@ -168,5 +167,11 @@ export function createBrowserStorage(storage, newId) {
         .filter(({ nickname, records }) => nickname !== '' || Object.keys(records).length > 0);
     },
     finishImport: () => write(IMPORTED, '1'),
+
+    // request-ids.js가 쓴다. IndexedDB를 쓸 수 있으면 null
+    readIndexedDbError: () => storage.getItem(INDEXED_DB_ERROR),
+    saveIndexedDbError: (name) => write(INDEXED_DB_ERROR, name),
+    readRequestId: (name) => storage.getItem(REQUEST_ID + name),
+    saveRequestId: (name, id) => write(REQUEST_ID + name, id),
   };
 }

@@ -62,12 +62,12 @@ export const notEditableNotice = { kind: 'not_editable', title: '저장하지 �
 // 아직 저장하지 않은 첫 캐릭터에 기록하려고 시각을 고르는 사이에, 다른 탭이나 기기에서 캐릭터를 만들었을 때
 export const firstMadeNotice = { kind: 'first_made', title: '저장하지 않았어요', text: '다른 탭이나 기기에서 먼저 캐릭터를 만들었어요. 지금 보이는 캐릭터를 확인하고 다시 기록해 주세요.' };
 
-// 보고 있던 캐릭터가 최신 내용에 없을 때. shown: 이제 보여줄 캐릭터
+// 보고 있던 캐릭터가 최신 내용에 없을 때. shown: 이제 보여줄 캐릭터. 공유받은 타이머에는 없을 수 있다.
 export function selectedGoneNotice(gone, shown) {
   return {
     kind: 'selected_gone',
     title: REJECTED.character_gone.title,
-    text: `보고 있던 '${gone.nickname}' 캐릭터를 다른 곳에서 지웠어요. 이제 '${shown.nickname}' 캐릭터가 보여요.`,
+    text: `보고 있던 '${gone.nickname}' 캐릭터가 지워졌어요.${shown ? ` 이제 '${shown.nickname}' 캐릭터가 보여요.` : ''}`,
   };
 }
 
@@ -110,6 +110,9 @@ export const startNewQuestion = {
   text: '예전 타이머는 이 브라우저에서 다시 열 수 없게 돼요. 되돌릴 수 없어요.',
   yes: '새로 시작하기',
 };
+
+// 계정의 내용이 보이는 창의 kind. 로그인하거나 로그아웃하면 닫는다 (T-11).
+export const ACCOUNT_MODALS = ['profile', 'share', 'reset_share', 'timer_list', 'leave_timer'];
 
 // ── 로그인 ──
 
@@ -280,6 +283,8 @@ export function statusNotice({ mode, page, loggedIn, hasContent, loadedAt, saved
           : '이 브라우저에 보여줄 기록이 없어요. 잠시 뒤 다시 시도해 주세요.',
         buttons: [RETRY],
       };
+    case 'too_many_requests':
+      return { title: '잠시 뒤 다시 시도해 주세요', text: '짧은 시간에 요청이 너무 많아서 열지 못했어요.', buttons: [RETRY] };
     case 'storage_full':
       return { ...STORAGE_FULL, title: '브라우저의 저장 공간이 부족해서 타이머를 열지 못했어요', buttons: [RETRY] };
     case 'storage_blocked':

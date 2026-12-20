@@ -3,6 +3,31 @@
 
 export const createBrowserDatabase = () => ({ saved: new Map(), last: Promise.resolve() });
 
+// 오류를 내는 IndexedDB. 어느 단계에서 실패하는지 고른다. 브라우저마다 다르다.
+export const brokenDatabases = {
+  open_throws: () => { throw makeError('SecurityError'); },
+  open_fails() {
+    const opening = { error: makeError('InvalidStateError') };
+    queueMicrotask(() => opening.onerror());
+    return opening;
+  },
+  transaction_throws() {
+    const opening = { result: { close() {}, transaction() { throw makeError('NotFoundError'); } } };
+    queueMicrotask(() => opening.onsuccess());
+    return opening;
+  },
+  transaction_aborts() {
+    const opening = { result: { close() {}, transaction: () => {
+      const transaction = { error: null, objectStore: () => ({ get: () => ({}) }) };
+      queueMicrotask(() => transaction.onabort());
+      return transaction;
+    } } };
+    queueMicrotask(() => opening.onsuccess());
+    return opening;
+  },
+};
+const makeError = (name) => Object.assign(new Error('고장'), { name });
+
 export function openFakeDatabase(browser, isFull) {
   const opening = {};
   queueMicrotask(() => {
@@ -29,7 +54,7 @@ function startTransaction(browser, isFull) {
       },
       put(value, name) {
         steps.push((changed) => {
-          if (isFull()) transaction.error = Object.assign(new Error('가득 참'), { name: 'QuotaExceededError' });
+          if (isFull()) transaction.error = makeError('QuotaExceededError');
           else changed.set(name, value);
         });
       },

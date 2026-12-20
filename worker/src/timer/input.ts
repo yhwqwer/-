@@ -4,6 +4,7 @@ import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, cutNickname } from '
 import { Rejection } from '../common/rejection';
 import { isObject, isUuid, type Body } from '../common/request-body';
 
+export type NewTimer = { createRequestId: string; indexedDbError: string | null };
 export type NewCharacter = { createRequestId: string; nickname: string };
 export type ImportedCharacter = NewCharacter & { records: Record<string, number> };
 
@@ -11,6 +12,11 @@ export type ImportedCharacter = NewCharacter & { records: Record<string, number>
 export function readCreateRequestId({ createRequestId }: Body) {
   if (!isUuid(createRequestId)) throw invalid('createRequestId');
   return createRequestId;
+}
+
+// 브라우저에서 IndexedDB를 쓰지 못한 오류 이름. 통계에만 쓰므로 모양이 틀려도 거절하지 않고 버린다.
+export function readIndexedDbError({ indexedDbError }: Body) {
+  return typeof indexedDbError === 'string' && /^[A-Za-z]{1,40}$/.test(indexedDbError) ? indexedDbError : null;
 }
 
 export function readCharacterId({ characterId }: Body) {

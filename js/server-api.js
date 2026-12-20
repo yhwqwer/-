@@ -120,13 +120,15 @@ export function createServerApi({ address, fetch, storage }) {
         makeNewInvite: () => own(save(sender, '/share/new-invite')),
         resetShare: () => own(save(sender, '/share/reset')),
 
-        joinTimer: (inviteCode) => view(save(viewer, '/shared/join', { inviteCode })),
+        // guestKey: 로그인하지 않았을 때 쓸 읽기 키
+        joinTimer: (inviteCode, guestKey) => view(save({ ...viewer, guestKey }, '/shared/join', { inviteCode })),
         loadSharedTimer: (address) => view(request(viewer, 'GET', `/shared/${address}`)),
         loadSharedTimers: () => view(request(viewer, 'GET', '/shared')),
         leaveTimer: (address) => view(save(viewer, '/shared/remove', { address })),
 
         // 이 둘은 답을 받아야 쓸 타이머가 정해진다.
-        createTimer: (createRequestId) => save(sender, '/timer/new', { createRequestId }),
+        // indexedDbError: IndexedDB를 쓰지 못하는 유저가 얼마나 있는지 세려고 함께 보낸다. 쓸 수 있으면 null이고 보내지 않는다.
+        createTimer: (createRequestId, indexedDbError) => save(sender, '/timer/new', { createRequestId, indexedDbError: indexedDbError ?? undefined }),
         // 디스코드의 코드는 한 번만 쓸 수 있으므로 다시 보내지 않는다 (5.1).
         logIn: (code) => request(sender, 'POST', '/login', { code, editKey: sender.editKey, guestKey: viewer.guestKey }),
       };

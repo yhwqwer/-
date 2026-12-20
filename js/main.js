@@ -98,7 +98,12 @@ const actions = createUserActions({
   openPage: (next) => window.open(site + pagePath(next), '_self'),
   // 페이지를 다시 열지 않고 주소만 바꾼다.
   showAddress: (shown) => window.history.replaceState(null, '', site + pagePath(shown)),
-  requestIds: createRequestIds({ openDatabase: (...database) => window.indexedDB.open(...database), newId }),
+  requestIds: createRequestIds({
+    openDatabase: (...database) => window.indexedDB.open(...database),
+    storage,
+    lock: (run) => (navigator.locks ? navigator.locks.request('bossTimer.requestIds', run) : run()),
+    newId,
+  }),
   readPage: (path) => readPageAddress(site + path).page,
   // 돌아올 주소는 사이트의 첫 주소다. 디스코드와 서버(SITE_URL)에 등록한 주소와 같아야 한다.
   goToDiscord: (loginState) => window.open(

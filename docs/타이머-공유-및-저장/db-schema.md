@@ -1,7 +1,7 @@
 # DB 스키마
 
-> 상태: 초안 v18 (2026-12-20)
-> 기준: [요구사항 초안 v48](multi-device-requirements.md)
+> 상태: 초안 v19 (2026-12-20)
+> 기준: [요구사항 초안 v49](multi-device-requirements.md)
 > DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 한눈에 보기
@@ -55,6 +55,7 @@ CREATE TABLE timers (
   share_address     TEXT    UNIQUE,                     -- 타이머 주소. 처음 공유할 때 만든다
   invite_code       TEXT    UNIQUE,                     -- 초대 링크의 비밀 값
   share_name        TEXT,                               -- 공유받은 사람에게 보이는 이름 (S-15)
+  indexed_db_error  TEXT,                               -- 브라우저에서 IndexedDB를 쓰지 못한 오류 이름. 쓸 수 있으면 NULL
   created_at        INTEGER NOT NULL,
   CHECK ((account_id IS NULL) <> (edit_key IS NULL)),
   CHECK ((share_address IS NULL) = (invite_code IS NULL)),
@@ -109,6 +110,7 @@ CREATE INDEX read_permissions_by_timer ON read_permissions(timer_id);
 - **닉네임은 항상 저장한다:** 유저가 바꾸지 않고 추가한 "닉네임3"도 그대로 저장한다. 앞의 캐릭터를 지워도 이름이 바뀌지 않는다.
 - **처리한 요청을 저장하는 테이블은 두지 않는다:** 막을 수 있는 것은 자동으로 다시 보내는 약 10초 사이에 다른 기기가 같은 기록을 바꾼 경우뿐인데, 저장할 때마다 쓰는 행이 두 배가 된다.
 - **개수와 길이 제한은 DB에 적지 않는다:** 24개, 20자, 30자는 `js/timer-rules.js`에만 두고 서버가 검사한다. 값을 바꿀 때 테이블을 고치지 않아도 된다.
+- **`timers.indexed_db_error`:** 통계에만 쓴다. `IndexedDB`를 쓰지 못하는 유저가 얼마나 있는지 보고, 지금처럼 `localStorage`로 대신해도 되는지 정하려는 것이다.
 - **처음부터 테이블을 모두 만든다:** SQLite는 이미 있는 테이블에 `UNIQUE` 열을 추가할 수 없어, 나중에 바꾸려면 테이블을 새로 만들어 옮겨야 한다.
 
 ## 4. 동작별로 바뀌는 것
@@ -132,6 +134,21 @@ CREATE INDEX read_permissions_by_timer ON read_permissions(timer_id);
 | 탈퇴 | `accounts`의 행을 지운다. 타이머, 기록, 권한이 함께 지워진다. |
 
 **저장하는 방법:** 저장 하나는 D1의 `batch()` 하나로 보내 전부 되거나 전부 안 되게 한다. 권한(수정 키, 또는 계정과 토큰 버전), 보스, 시각을 확인하는 조건을 저장 문장에 함께 붙인다. 바뀐 행이 없으면 거절한 것이고, 이때만 이유를 다시 조회한다. 이미 지운 것을 다시 지우는 요청은 바뀐 행이 없어도 성공이다(3.3).
+
+### IndexedDB를 쓰지 못하는 유저 세기
+
+```sql
+SELECT indexed_db_error, COUNT(*) AS timers,
+  ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percent
+FROM timers
+WHERE create_request_id IS NOT NULL
+GROUP BY indexed_db_error;
+```
+
+`worker/`에서 `npx wrangler d1 execute <DB 이름> --remote --command "..."`로 실행하거나 Cloudflare 화면의 D1 콘솔에 붙여 넣는다. `indexed_db_error`가 `NULL`인 줄이 정상인 브라우저다. 로그인하지 않고 만든 타이머만 세므로 대략의 값이다. 아래는 빠진다.
+
+- 계정에 이미 타이머가 있어서 합치거나 지운 비로그인 타이머
+- 초대 링크로 보기만 하는 유저, 처음부터 로그인해서 쓴 유저
 
 ## 5. 확인한 것
 

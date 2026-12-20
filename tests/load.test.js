@@ -1,6 +1,7 @@
 // 내 타이머를 불러오고 보여주는지 확인한다. 번호는 docs/타이머-공유-및-저장/test-scenarios.md와 같다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { brokenDatabases } from './fake-indexed-db.js';
 import { BOSSES, answer, down, hold, lost, reject, silent } from './fake-server.js';
 import { FIRST, HOUR, MINUTE, NOW, fillStorage, openSite, shownTime } from './open-site.js';
 
@@ -374,6 +375,36 @@ test('167: 두 탭에서 기록을 함께 옮겨도, 서로 적은 값을 모르
     assert.deepEqual(onlyTimer(server).characters.map(({ nickname }) => nickname), ['달빛궁수', '별빛법사'], '캐릭터가 중복으로 생김');
     for (const site of [first, second, third]) assert.deepEqual(site.nicknames(), ['달빛궁수', '별빛법사'], WHY);
   }
+});
+
+test('169: IndexedDB를 쓰지 못하는 브라우저에서도 모두 쓸 수 있고, 서버에 그 오류 이름을 남긴다', async (t) => {
+  const names = { open_throws: 'SecurityError', open_fails: 'InvalidStateError', transaction_throws: 'NotFoundError', transaction_aborts: 'UnknownError', missing: 'TypeError' };
+  for (const [how, name] of Object.entries(names)) {
+    const beforeRun = (window) => { window.indexedDB = how === 'missing' ? undefined : { open: brokenDatabases[how] }; };
+    const imported = await openSite(t, { storage: OLD, beforeRun });
+    assert.deepEqual(imported.nicknames(), ['달빛궁수', '별빛법사'], how);
+    assert.equal(onlyTimer(imported.server).indexedDbError, name, '그런 유저가 있는지 셀 수 없음');
+
+    const first = await openSite(t, { beforeRun });
+    first.server.plan('POST /timer/new', lost, lost);
+    await first.recordNow('zakum');
+    // 그 사이에 IndexedDB가 다시 되더라도 적어 둔 ID를 계속 쓴다.
+    const again = await first.reopen({ beforeRun() {} });
+    await again.recordNow('zakum');
+    assert.equal(again.server.timers.size, 1, `${how}: 다시 보낼 때 ID가 바뀌어 타이머가 두 개 생김`);
+    assert.ok(again.recordOf('zakum'));
+
+    // 로그인하면서 계정으로 옮긴 타이머의 ID는 바꿔서 쓴다.
+    const account = await again.logIn('me');
+    await account.logOut();
+    await account.recordNow('pianus');
+    assert.deepEqual(Object.keys(onlyTimer(account.server).characters[0].records), ['pianus'], how);
+  }
+});
+
+test('169: IndexedDB를 쓸 수 있으면 서버에 오류 이름을 보내지 않는다', async (t) => {
+  const site = await openSite(t, { storage: OLD });
+  assert.deepEqual(Object.keys(site.server.sent('POST /timer/new')[0]), ['createRequestId']);
 });
 
 test('144: 옮긴 뒤에 다시 열면 원본을 다시 옮기지 않는다', async (t) => {

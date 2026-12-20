@@ -37,7 +37,7 @@ export function createShareBar({ document, onShare, onOpenList }) {
 
 export function createShareModals({ document, modal }) {
   return {
-    // 함수들은 바뀐 공유 내용을 준다. null이면 창을 닫고, undefined이면 그대로 둔다.
+    // 함수들은 바뀐 공유 내용(content)과 창을 닫아야 하는지(mustClose)를 준다. content가 없으면 실패한 것이다.
     async openShare(first, { copy, rename, makeNewInvite, reset }) {
       let share = first;
       const nameInput = makeElement(document, 'input', 'modal-input');
@@ -98,9 +98,9 @@ export function createShareModals({ document, modal }) {
         const controls = [nameInput, saveName, copyButton, inviteButton, resetButton];
         message.textContent = '⏳ 저장 중...';
         for (const control of controls) control.disabled = true;
-        const changed = await change();
+        const { content: changed, mustClose } = await change();
         for (const control of controls) control.disabled = false;
-        if (changed === null) {
+        if (mustClose) {
           content.closest('dialog')?.close();
           return;
         }

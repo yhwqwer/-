@@ -5,7 +5,7 @@ import { IMPORT_SIZE, readBody } from '../common/request-body';
 import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
 import { createTimer } from './change-timer';
 import { importCharacters } from './import';
-import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readImportedCharacters, readNickname } from './input';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readImportedCharacters, readIndexedDbError, readNickname } from './input';
 import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
@@ -13,9 +13,10 @@ export async function getTimer(request: Request, env: Env) {
 }
 
 export async function postNewTimer(request: Request, env: Env) {
-  const createRequestId = readCreateRequestId(await readBody(request));
+  const body = await readBody(request);
+  const timer = { createRequestId: readCreateRequestId(body), indexedDbError: readIndexedDbError(body) };
   const requester = await checkNewRequester(request, env);
-  const editKey = await createTimer(env, requester, createRequestId, Date.now());
+  const editKey = await createTimer(env, requester, timer, Date.now());
   if (editKey === null) throw new Rejection('no_permission');
   return { editKey };
 }

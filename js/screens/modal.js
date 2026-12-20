@@ -49,6 +49,11 @@ export function createModal({ document }) {
   return {
     choose: open,
 
+    // 이 종류(kind)의 창을 답을 고르지 않은 것으로 하고 닫는다.
+    close(kinds) {
+      for (const dialog of [...document.querySelectorAll('dialog')]) if (kinds.includes(dialog.dataset.kind)) dialog.close();
+    },
+
     // 같은 제목의 창이 열려 있으면 거기에 detail만 더한다. 연달아 누른 저장이 모두 실패했을 때 창이 쌓이지 않게 한다.
     async tell({ detail, ...notice }) {
       const opened = openNotices.get(notice.title);

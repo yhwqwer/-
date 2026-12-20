@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_TIMER_NAME_LENGTH } from '../js/timer-rules.js';
-import { down, hold, lost, reject } from './fake-server.js';
+import { down, hold, lost, reject, silent } from './fake-server.js';
 import { FIRST, HOUR, SITE, createClock, fillStorage, openSite, startServer } from './open-site.js';
 
 const LEAK = '볼 권한이 없는 사람에게 남의 기록을 보여주지 않기 위한 규칙';
@@ -105,6 +105,41 @@ test('165: 저장 공간이 부족해 초대 링크로 들어가지 못하면 �
   assert.equal(site.mode(), 'view_only');
 });
 
+test('336: 처음 온 사람이 두 탭에서 초대 링크를 함께 열어도 한 사람으로 센다', async (t) => {
+  const { clock, server, share } = startShared();
+  const address = `invite/?code=${share.inviteCode}`;
+  const held = hold();
+  server.plan('POST /shared/join', held);
+  const first = await openSite(t, { clock, server, address });
+  const second = await first.openOtherTab({ address }); // 다른 탭이 적은 값을 아직 모르는 탭
+  held.release();
+  await first.settle();
+  assert.deepEqual([first.mode(), second.mode()], ['view_only', 'view_only']);
+  assert.equal(share.viewers.size, 1, '주인에게 보이는 인원수가 실제보다 많음');
+});
+
+test('337: 초대 링크가 요청 수 제한에 걸리면 서버 장애가 아니라 잠시 뒤 다시 하라고 알린다', async (t) => {
+  const { clock, server, share } = startShared();
+  server.plan('POST /shared/join', reject('too_many_requests'));
+  const site = await openSite(t, { clock, server, address: `invite/?code=${share.inviteCode}` });
+  assert.equal(site.mode(), 'too_many_requests');
+  assert.notEqual(site.statusText(), '');
+  await site.pressStatusButton();
+  assert.equal(site.mode(), 'view_only');
+});
+
+test('340: 공유받은 타이머에서 보던 캐릭터가 지워지면 알린다', async (t) => {
+  const { site, server } = await join(t, { nicknames: ['달빛궁수', '힐러순이'] });
+  const owner = server.accounts.get('owner');
+  for (const left of [1, 0]) {
+    owner.characters = owner.characters.slice(1);
+    await site.returnToTab();
+    assert.equal(site.modalKind(), 'selected_gone', '말없이 다른 캐릭터의 시간이 보임');
+    await site.accept();
+    assert.equal(site.nicknames().length, left);
+  }
+});
+
 test('136: 공유받은 타이머는 사본이 있어도 응답이 올 때까지 로딩을 보여준다', async (t) => {
   const { site, server, share } = await join(t);
   const slow = hold();
@@ -174,6 +209,14 @@ test('312: 내가 공유한 타이머의 링크를 열면 내 타이머가 열�
     assert.deepEqual([site.address(), site.mode(), site.sharedName()], ['', 'ready', null]);
     assert.equal(site.canRecord('zakum'), true);
   }
+});
+
+test('338: 내가 공유한 타이머의 링크를 여는 중에 서버와 끊기면 내 사본을 보여준다', async (t) => {
+  const { clock, server, share } = startShared();
+  const site = await openSite(t, { clock, server, storage: loggedInAs('owner') });
+  server.plan('GET /timer', down);
+  const again = await site.reopen({ address: `invite/?code=${share.inviteCode}` });
+  assert.deepEqual([again.mode(), again.nicknames()], ['offline', ['달빛궁수']]);
 });
 
 test('317: 공유받은 타이머를 보는 동안 이 브라우저의 내 타이머와 사본은 그대로다', async (t) => {
@@ -354,6 +397,24 @@ test('318: 첫 캐릭터를 만든 응답을 받지 못해도 하나만 생긴�
   assert.equal(site.server.accounts.get('me').characters.length, 1);
 });
 
+test('333: 공유하는 사이에 탭을 다녀와도, 늦게 온 예전 내용이 첫 캐릭터를 하나 더 만들게 하지 않는다', async (t) => {
+  const site = await openSite(t, { storage: loggedInAs('me'), server: emptyAccount() });
+  const share = hold({ name: '기다렸다가 처리' });
+  const load = hold();
+  site.server.plan('POST /share', share);
+  site.server.plan('GET /timer', load);
+  await site.askShare();
+  await site.returnToTab();
+  share.release();
+  await site.settle();
+  load.release();
+  await site.settle();
+  await site.pressEscape();
+  await site.recordNow('zakum');
+  const { characters } = site.server.accounts.get('me');
+  assert.deepEqual(characters.map(({ nickname, records }) => [nickname, Object.keys(records)]), [[FIRST, ['zakum']]]);
+});
+
 test('복사할 수 없는 브라우저에서는 링크를 선택해 둔다', async (t) => {
   const { site } = await openShareModal(t, { beforeRun() {} });
   const before = site.modalText();
@@ -429,6 +490,40 @@ test('330: 초대 링크를 새로 만들었는지 확인하지 못하면, 막�
   assert.equal(site.modalKind(), null);
 });
 
+test('334: 초대 링크를 새로 만드는 중에 공유를 다시 열면, 앞의 요청이 끝난 뒤의 링크를 보여준다', async (t) => {
+  const { site, server, share } = await openShareModal(t);
+  server.plan('POST /share/new-invite', silent);
+  await site.makeNewInvite();
+  await site.pressEscape();
+  await site.askShare();
+  await site.pass(5000); // 시간이 초과돼 다시 보낸다
+  assert.equal(site.shown().link, `${SITE}invite/?code=${share.inviteCode}`, '이미 막힌 링크를 복사해 보내게 됨');
+});
+
+test('335: 다른 탭에서 로그아웃하거나 계정을 바꾸면 공유 모달, 목록, 프로필을 닫는다', async (t) => {
+  const leak = '로그아웃한 계정의 초대 링크, 공유받은 타이머, 디스코드 이름이 남에게 보이는 것을 막기 위한 규칙';
+  const opened = {
+    profile: async (site) => site.openProfile(),
+    share: async (site) => site.askShare(),
+    reset_share: async (site) => { await site.askShare(); await site.resetShare(); },
+    timer_list: async (site) => site.askList(),
+    leave_timer: async (site) => { await site.askList(); await site.leaveListed(0); },
+  };
+  for (const [kind, open] of Object.entries(opened)) {
+    const { clock, server, share } = startShared();
+    share.viewers.add('손님');
+    server.addShare('other').viewers.add('owner');
+    const site = await openSite(t, { clock, server, storage: loggedInAs('owner') });
+    await open(site);
+    assert.equal(site.modalKind(), kind);
+    if (kind === 'share') site.window.localStorage.setItem('bossTimer.login', loggedInAs('other')['bossTimer.login']);
+    else site.window.localStorage.removeItem('bossTimer.login');
+    await site.noticeStorage();
+    assert.equal(site.modalKind(), null, `${kind}: ${leak}`);
+    assert.deepEqual([server.sent('POST /share/reset').length, server.sent('POST /shared/remove').length], [0, 0]);
+  }
+});
+
 test('요청이 너무 많다고 거절하면 공유 모달을 그대로 두고 알린다', async (t) => {
   const { site, server } = await openShareModal(t);
   const before = site.shown().link;
@@ -468,6 +563,13 @@ test('타이머 목록은 공유받은 적이 있을 때만 보이고, 고른 �
   await opened.openMine();
   const back = await opened.follow();
   assert.deepEqual([back.address(), back.sharedName(), back.canOpenList()], ['', null, true]);
+});
+
+test('339: 쓸 수 없는 초대 링크만 열어 봤으면 타이머 목록 버튼이 나오지 않는다', async (t) => {
+  const site = await openSite(t, { address: 'invite/?code=aaaaaaaaaaaaaaaaaaaaaa' });
+  assert.equal(site.mode(), 'invite_invalid');
+  const mine = await site.reopen({ address: '' });
+  assert.equal(mine.canOpenList(), false);
 });
 
 test('325: 목록에서 지우면 내 목록에서만 사라진다', async (t) => {

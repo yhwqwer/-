@@ -6,6 +6,7 @@
 
 import { save, saveNew, saveViewer, sql, type Statements } from '../common/database';
 import type { AccountRequester, NewRequester, SaveRequester, ViewerChange } from '../common/requester';
+import type { NewTimer } from './input';
 
 // 요청한 사람의 계정이나 타이머 하나를 바꾼다.
 export function changeTimer<Rows extends object[]>(env: Env, requester: SaveRequester, statements: Statements<Rows>) {
@@ -33,11 +34,11 @@ export function changeTimerAtLogin<Rows extends object[]>(
 
 // 같은 createRequestId로 이미 만든 타이머가 있으면 그 타이머의 수정 키를 준다 (3.2).
 // 그 타이머가 계정으로 옮겨져 수정 키가 없으면 null을 준다.
-export async function createTimer(env: Env, requester: NewRequester, createRequestId: string, now: number) {
+export async function createTimer(env: Env, requester: NewRequester, { createRequestId, indexedDbError }: NewTimer, now: number) {
   const [, [timer]] = await saveNew<[object, { editKey: string | null }]>(env, requester, [
     sql`
-      INSERT INTO timers (edit_key, create_request_id, created_at)
-      VALUES (${crypto.randomUUID()}, ${createRequestId}, ${now})
+      INSERT INTO timers (edit_key, create_request_id, indexed_db_error, created_at)
+      VALUES (${crypto.randomUUID()}, ${createRequestId}, ${indexedDbError}, ${now})
       ON CONFLICT (create_request_id) DO NOTHING`,
     sql`SELECT edit_key AS editKey FROM timers WHERE create_request_id = ${createRequestId}`,
   ]);

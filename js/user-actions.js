@@ -2,7 +2,7 @@
 // 먼저 화면에 보여주고 저장하는 것은 닉네임 변경과 캐릭터 지우기뿐이다 (3.3).
 
 import {
-  accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
+  ACCOUNT_MODALS, accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
   firstMadeNotice, selectedGoneNotice, startNewQuestion, storageFullNotice, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
@@ -40,6 +40,7 @@ export function createUserActions({
   }
 
   function clearScreen() {
+    modal.close(ACCOUNT_MODALS);
     state.clear();
     state.messages.clear();
     state.postponedMerge = null;
@@ -76,6 +77,8 @@ export function createUserActions({
       // 내가 공유한 타이머면 내 타이머로 연다 (S-14).
       if (content?.mine) {
         goTo({ kind: 'mine' });
+        showOwnCopy();
+        draw();
         continue;
       }
       if (content && isMine()) showLoaded(content);
@@ -98,11 +101,12 @@ export function createUserActions({
     const { kind, code, address } = state.page;
     if (kind === 'invite') {
       if (!code) throw new Rejected({ code: 'invite_invalid' });
-      if (!storage.readLogin()) {
-        storage.makeGuestKey();
-        shownOwner = readWho();
-      }
-      return api.current().joinTimer(code);
+      if (storage.readLogin()) return api.current().joinTimer(code);
+      const guestKey = storage.readGuestKey() ?? await requestIds.readGuestKey();
+      const content = await api.current().joinTimer(code, guestKey);
+      storage.saveGuestKey(guestKey); // 들어간 뒤에 적는다. 이 값이 있으면 공유받은 적이 있는 것으로 본다 (S-12).
+      shownOwner = readWho();
+      return content;
     }
     if (kind === 'shared') {
       // 로그인하지 않았고 초대 링크로 들어온 적도 없으면 볼 권한이 있을 수 없다.
@@ -117,7 +121,7 @@ export function createUserActions({
   async function importOldRecords() {
     const oldCharacters = storage.readOldCharacters();
     try {
-      const ids = await readIds(requestIds.readCharacterIds(oldCharacters.map(({ number }) => number)));
+      const ids = await requestIds.readCharacterIds(oldCharacters.map(({ number }) => number));
       const server = await prepareTimer(api.current());
       const content = await server.importCharacters(
         oldCharacters.map(({ number, nickname, records }) => ({
@@ -133,11 +137,21 @@ export function createUserActions({
     }
   }
 
-  function showLoaded({ account, bosses, timer }) {
+  // 최신 내용을 기다리는 동안 사본을 보여준다 (T-17).
+  function showOwnCopy() {
+    const copy = storage.readCopy();
+    if (copy) state.load(copy);
+  }
+
+  // 최신 내용을 보여준다. 말없이 다른 캐릭터로 바뀌면 엉뚱한 캐릭터에 기록하거나 시간을 잘못 볼 수 있어서 알린다 (T-8).
+  function showLatest(content) {
     const before = state.selected;
-    state.load({ loadedAt: now(), account, bosses, characters: timer?.characters ?? [] });
-    // 말없이 다른 캐릭터로 바뀌면 엉뚱한 캐릭터에 기록할 수 있다.
+    state.load({ loadedAt: now(), ...content });
     if (before && !before.unsaved && state.selected?.id !== before.id) modal.tell(selectedGoneNotice(before, state.selected));
+  }
+
+  function showLoaded({ account, bosses, timer }) {
+    showLatest({ account, bosses, characters: timer?.characters ?? [] });
     if (storage.readMergeCount() === null) state.postponedMerge = null; // 다른 탭에서 골랐을 수 있다
     state.mode = 'ready';
     storage.saveCopy(state.copy);
@@ -145,7 +159,7 @@ export function createUserActions({
 
   function showShared({ address, name, bosses, timer }) {
     if (state.page.kind === 'invite') goTo({ kind: 'shared', address });
-    state.load({ loadedAt: now(), name, bosses, characters: timer.characters });
+    showLatest({ name, bosses, characters: timer.characters });
     state.mode = 'view_only';
     storage.saveSharedCopy(address, state.copy);
   }
@@ -165,7 +179,8 @@ export function createUserActions({
       state.mode = error.code;
       deniedEditKey = editKey;
     } else {
-      state.mode = error instanceof StorageFull ? 'storage_full' : error instanceof ImportFailed ? 'import_failed' : 'offline';
+      if (error instanceof ImportFailed) state.mode = 'import_failed';
+      else state.mode = ['storage_full', 'too_many_requests'].includes(error.code) ? error.code : 'offline';
       // 공유받은 타이머는 권한이 없어졌을 수 있어서, 서버와 연결하지 못했을 때만 사본을 보여준다 (T-17).
       const copy = state.page.address && !state.hasContent ? storage.readSharedCopy(state.page.address) : null;
       if (copy) state.load(copy);
@@ -194,21 +209,14 @@ export function createUserActions({
 
   // 새 타이머의 수정 키를 준다. 여러 탭이 함께 만들어도 같은 ID를 보내므로 같은 수정 키를 받는다.
   async function createTimer(server) {
-    const id = await readIds(requestIds.readTimerId());
+    const create = async (id) => (await server.createTimer(id, storage.readIndexedDbError())).editKey;
+    const id = await requestIds.readTimerId();
     try {
-      return (await server.createTimer(id)).editKey;
+      return await create(id);
     } catch (error) {
       if (error.code !== 'no_permission') throw error;
       // 전에 이 ID로 만든 타이머는 계정으로 옮겨졌다.
-      return (await server.createTimer(await readIds(requestIds.replaceTimerId(id)))).editKey;
-    }
-  }
-
-  async function readIds(reading) {
-    try {
-      return await reading;
-    } catch (cause) {
-      throw cause.name === 'QuotaExceededError' ? new StorageFull('요청 ID를 적지 못함', { cause }) : cause;
+      return create(await requestIds.replaceTimerId(id));
     }
   }
 
@@ -499,10 +507,7 @@ export function createUserActions({
         loading = finishLogin(loginReturn).finally(() => { loading = null; });
         ({ failure, share } = await loading);
       }
-      if (state.mode === 'loading' && isMine()) {
-        const copy = storage.readCopy();
-        if (copy) state.load(copy);
-      }
+      if (state.mode === 'loading' && isMine()) showOwnCopy();
       draw();
       if (failure === 'update_required') return showUpdateRequired();
       if (failure) logIn({ failure, forShare: share });
@@ -527,7 +532,7 @@ export function createUserActions({
 
     // 서버와 다시 연결됐거나 "다시 시도"를 누를 때 (T-10)
     async reconnect() {
-      if (!['offline', 'import_failed', 'storage_full'].includes(state.mode)) return;
+      if (!['offline', 'import_failed', 'storage_full', 'too_many_requests'].includes(state.mode)) return;
       state.mode = 'loading';
       draw();
       await refreshAndAsk();
