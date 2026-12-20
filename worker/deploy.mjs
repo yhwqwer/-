@@ -24,8 +24,9 @@ if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(API_URL ?? '')) sto
 if (!others.CLOUDFLARE_API_TOKEN) stop('저장소 시크릿 CLOUDFLARE_API_TOKEN을 넣어 주세요.');
 if (!others.CLOUDFLARE_ACCOUNT_ID) stop('저장소 시크릿 CLOUDFLARE_ACCOUNT_ID를 넣어 주세요.');
 if (!DISCORD_CLIENT_SECRET) stop(`저장소 시크릿 DISCORD_CLIENT_SECRET_${suffix}를 넣어 주세요.`);
-if (Buffer.from(JWT_KEY ?? '', 'base64').length < MIN_KEY_BYTES) stop(`저장소 시크릿 JWT_KEY_${suffix}가 없거나 짧아요. openssl rand -base64 32로 만든 값을 넣어 주세요.`);
+if (!isRightKey(JWT_KEY ?? '')) stop(`저장소 시크릿 JWT_KEY_${suffix}가 없거나, 짧거나, 서버가 읽을 수 없는 형식이에요. openssl rand -base64 32로 만든 값을 넣어 주세요.`);
 if (!/^\d+$/.test(DISCORD_CLIENT_ID ?? '')) stop(`저장소 변수 DISCORD_CLIENT_ID_${suffix}에 디스코드 앱의 번호를 넣어 주세요.`);
+await checkDiscord();
 
 const info = wrangler(['d1', 'time-travel', 'info', 'DB', '--env', stage, '--json'], { read: true });
 const bookmark = info.match(/"bookmark":\s*"([^"]+)"/)?.[1];
@@ -42,6 +43,38 @@ wrangler(['deploy', '--env', stage, '--secrets-file', secrets, '--var', `SITE_UR
 
 await checkServer();
 report(`서버 (${stage}): ${API_URL}`);
+
+// Buffer는 base64가 아닌 글자를 건너뛰지만 서버는 거절한다. 읽은 값을 다시 적어 보고 같은지 확인한다.
+function isRightKey(text) {
+  const withoutPadding = (base64) => base64.replace(/=+$/, '');
+  const key = text.replace(/\s/g, '');
+  const bytes = Buffer.from(key, 'base64');
+  return bytes.length >= MIN_KEY_BYTES && withoutPadding(bytes.toString('base64')) === withoutPadding(key);
+}
+
+// 지어낸 로그인 코드를 보내 본다. 앱의 번호와 시크릿이 맞으면 코드가 틀렸다(invalid_grant)고, 맞지 않으면 앱이 틀렸다(invalid_client)고 답한다.
+async function checkDiscord() {
+  let problem;
+  try {
+    const response = await fetch('https://discord.com/api/v10/oauth2/token', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${btoa(`${DISCORD_CLIENT_ID}:${DISCORD_CLIENT_SECRET}`)}`,
+        'User-Agent': `DiscordBot (${SITE_URL}, 1)`,
+      },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: 'deploy-check', redirect_uri: SITE_URL }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const { error } = await response.json().catch(() => ({}));
+    if (error === 'invalid_grant') return;
+    if (error === 'invalid_client') stop(`디스코드 앱의 번호와 시크릿이 맞지 않아요. 저장소 변수 DISCORD_CLIENT_ID_${suffix}와 시크릿 DISCORD_CLIENT_SECRET_${suffix}를 확인해 주세요.`);
+    problem = `HTTP ${response.status} ${error ?? ''}`.trim();
+  } catch (error) {
+    problem = error.cause?.code ?? error.name;
+  }
+  // 디스코드에 장애가 있을 때도 배포할 수 있게 멈추지 않는다.
+  console.log(`::warning::디스코드 앱의 번호와 시크릿이 맞는지 확인하지 못했어요 (${problem}). 배포한 뒤 로그인해 보세요.`);
+}
 
 // 사이트에서 보낸 것처럼 요청해, 서버가 DB를 읽고 이 사이트의 요청을 받는지 확인한다.
 async function checkServer() {
