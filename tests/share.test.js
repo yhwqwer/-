@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_TIMER_NAME_LENGTH } from '../js/timer-rules.js';
 import { down, hold, lost, reject } from './fake-server.js';
-import { FIRST, HOUR, SITE, createClock, openSite, startServer } from './open-site.js';
+import { FIRST, HOUR, SITE, createClock, fillStorage, openSite, startServer } from './open-site.js';
 
 const LEAK = '볼 권한이 없는 사람에게 남의 기록을 보여주지 않기 위한 규칙';
 const VIEW_ONLY = '공유받은 사람은 볼 수만 있어야 한다는 규칙';
@@ -94,6 +94,15 @@ test('초대 링크로 들어가는 중에 서버와 끊기면, 다시 연결됐
   await site.connect();
   assert.equal(site.mode(), 'view_only');
   assert.equal(share.viewers.size, 1);
+});
+
+test('165: 저장 공간이 부족해 초대 링크로 들어가지 못하면 알리고, 공간이 생기면 들어간다', async (t) => {
+  const { clock, server, share } = startShared();
+  const site = await openSite(t, { clock, server, address: `invite/?code=${share.inviteCode}`, beforeRun: fillStorage });
+  assert.equal(site.mode(), 'storage_full');
+  site.setStorageFull(false);
+  await site.pressStatusButton();
+  assert.equal(site.mode(), 'view_only');
 });
 
 test('136: 공유받은 타이머는 사본이 있어도 응답이 올 때까지 로딩을 보여준다', async (t) => {

@@ -359,6 +359,7 @@ button:disabled {
     color: #ddd;
     margin-bottom: 12px;
     word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 .modal-details {
     margin-bottom: 12px;
@@ -366,6 +367,7 @@ button:disabled {
     line-height: 1.5;
     color: #ffb74d;
     word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 .modal-details:empty {
     display: none;

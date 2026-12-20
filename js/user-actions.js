@@ -3,8 +3,9 @@
 
 import {
   accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
-  firstMadeNotice, selectedGoneNotice, startNewQuestion, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
+  firstMadeNotice, selectedGoneNotice, startNewQuestion, storageFullNotice, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
 } from './notices.js';
+import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
 import { cardId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
@@ -13,7 +14,7 @@ import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNi
 
 export function createUserActions({
   state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, now, newId,
-  askNickname, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage,
+  askNickname, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage, requestIds,
 }) {
   let loading = null;
   let shownOwner = null; // 화면에 보여주는 타이머의 주인. 공유받은 타이머면 보는 사람 (readWho)
@@ -62,7 +63,6 @@ export function createUserActions({
   async function loadLatest() {
     for (;;) {
       await queue.waitUntilEmpty();
-      if (state.page.kind === 'invite' && state.page.code && !storage.readLogin()) storage.makeGuestKey();
       // 로그인하거나 로그아웃했으면 (다른 탭에서 했을 수도 있다) 보여주던 타이머를 치운다.
       if (readWho() !== shownOwner) {
         shownOwner = readWho();
@@ -98,6 +98,10 @@ export function createUserActions({
     const { kind, code, address } = state.page;
     if (kind === 'invite') {
       if (!code) throw new Rejected({ code: 'invite_invalid' });
+      if (!storage.readLogin()) {
+        storage.makeGuestKey();
+        shownOwner = readWho();
+      }
       return api.current().joinTimer(code);
     }
     if (kind === 'shared') {
@@ -109,10 +113,11 @@ export function createUserActions({
   }
 
   // 서버를 쓰기 전의 기록을 서버로 옮긴다 (G-11). 옮기면 내 타이머의 최신 내용을 받는다.
+  // 두 탭이 함께 옮겨도 같은 ID를 보내므로 서버는 한 번만 저장한다.
   async function importOldRecords() {
     const oldCharacters = storage.readOldCharacters();
     try {
-      const ids = storage.readImportIds(oldCharacters.map(({ number }) => number));
+      const ids = await readIds(requestIds.readCharacterIds(oldCharacters.map(({ number }) => number)));
       const server = await prepareTimer(api.current());
       const content = await server.importCharacters(
         oldCharacters.map(({ number, nickname, records }) => ({
@@ -124,7 +129,7 @@ export function createUserActions({
       storage.finishImport();
       return content;
     } catch (cause) {
-      throw ['no_permission', 'login_expired', 'update_required'].includes(cause.code) ? cause : new ImportFailed('기존 기록을 옮기지 못함', { cause });
+      throw ['no_permission', 'login_expired', 'update_required', 'storage_full'].includes(cause.code) ? cause : new ImportFailed('기존 기록을 옮기지 못함', { cause });
     }
   }
 
@@ -160,7 +165,7 @@ export function createUserActions({
       state.mode = error.code;
       deniedEditKey = editKey;
     } else {
-      state.mode = error instanceof ImportFailed ? 'import_failed' : 'offline';
+      state.mode = error instanceof StorageFull ? 'storage_full' : error instanceof ImportFailed ? 'import_failed' : 'offline';
       // 공유받은 타이머는 권한이 없어졌을 수 있어서, 서버와 연결하지 못했을 때만 사본을 보여준다 (T-17).
       const copy = state.page.address && !state.hasContent ? storage.readSharedCopy(state.page.address) : null;
       if (copy) state.load(copy);
@@ -181,11 +186,30 @@ export function createUserActions({
   async function prepareTimer(server) {
     if (server.owner !== null) return server;
     if (storage.readOwner() === null) {
-      const { editKey } = await server.createTimer(storage.readNewTimerId());
-      storage.saveEditKey(editKey);
+      storage.saveEditKey(await createTimer(server));
       shownOwner = readWho();
     }
     return api.current();
+  }
+
+  // 새 타이머의 수정 키를 준다. 여러 탭이 함께 만들어도 같은 ID를 보내므로 같은 수정 키를 받는다.
+  async function createTimer(server) {
+    const id = await readIds(requestIds.readTimerId());
+    try {
+      return (await server.createTimer(id)).editKey;
+    } catch (error) {
+      if (error.code !== 'no_permission') throw error;
+      // 전에 이 ID로 만든 타이머는 계정으로 옮겨졌다.
+      return (await server.createTimer(await readIds(requestIds.replaceTimerId(id)))).editKey;
+    }
+  }
+
+  async function readIds(reading) {
+    try {
+      return await reading;
+    } catch (cause) {
+      throw cause.name === 'QuotaExceededError' ? new StorageFull('요청 ID를 적지 못함', { cause }) : cause;
+    }
   }
 
   // 서버에 캐릭터를 만든다. 만든 캐릭터의 ID와, 이어서 요청을 보낼 server를 준다.
@@ -209,6 +233,8 @@ export function createUserActions({
     } catch (error) {
       if (error instanceof OwnerChanged) return refresh();
       if (error instanceof Rejected) return handleRejected(error, what);
+      // 서버에 보내기 전이나, 첫 타이머만 만들고 멈췄다. 저장된 기록은 없다.
+      if (error instanceof StorageFull) return modal.tell(rejectedNotice(error, what));
       if (!(error instanceof Unconfirmed)) console.error(error);
       // 타이머를 처음 만드는 저장이었다면 불러올 기록이 없다.
       if (storage.readOwner() === null) showUnconfirmed(unconfirmedNotice(false, what));
@@ -306,7 +332,7 @@ export function createUserActions({
       return null;
     } catch (error) {
       state.mode = 'loading';
-      if (error instanceof Rejected) return error.code;
+      if (error instanceof Rejected || error instanceof StorageFull) return error.code;
       if (!(error instanceof Unconfirmed)) console.error(error);
       return 'unconfirmed';
     }
@@ -319,31 +345,41 @@ export function createUserActions({
     draw();
     try {
       // 예전 기록을 아직 옮기지 못했으면 먼저 옮긴다 (5.3).
-      if (storage.readOldCharacters().length > 0 && !await importBeforeLogin()) {
-        if (state.mode !== 'update_required') modal.tell(importFirstNotice);
-        return;
-      }
+      if (storage.readOldCharacters().length > 0 && !await importBeforeLogin()) return;
       await queue.waitUntilEmpty(); // 첫 타이머를 만드는 중에 떠나면 수정 키를 받지 못해 그 기록을 옮길 수 없다
     } finally {
       state.accountBusy = false; // 디스코드에서 뒤로 가기로 돌아와도 다시 누를 수 있게 한다
       draw();
     }
     const loginState = newId();
-    // 쓸 수 없는 초대 링크로 돌아가면 또 같은 안내만 나오므로 내 타이머로 돌아간다.
-    storage.saveLoginState(loginState, { page: state.mode === 'invite_invalid' ? '' : pagePath(state.page), share: forShare });
+    try {
+      // 쓸 수 없는 초대 링크로 돌아가면 또 같은 안내만 나오므로 내 타이머로 돌아간다.
+      storage.saveLoginState(loginState, { page: state.mode === 'invite_invalid' ? '' : pagePath(state.page), share: forShare });
+    } catch (error) {
+      if (!(error instanceof StorageFull)) throw error;
+      modal.tell(storageFullNotice);
+      return;
+    }
     goToDiscord(loginState);
   }
 
-  // 옮겼으면 true를 준다. 공유받은 타이머를 보는 중이면 화면은 그대로 둔다.
+  // 옮겼으면 true를 주고, 옮기지 못했으면 알린다. 공유받은 타이머를 보는 중이면 화면은 그대로 둔다.
   async function importBeforeLogin() {
-    if (isMine()) return refresh();
-    try {
-      await importOldRecords();
-      return true;
-    } catch (error) {
-      if (error.code === 'update_required') showUpdateRequired();
-      return false;
+    let reason;
+    if (isMine()) {
+      if (await refresh()) return true;
+      reason = state.mode;
+    } else {
+      try {
+        await importOldRecords();
+        return true;
+      } catch (error) {
+        reason = error.code;
+      }
     }
+    if (reason === 'update_required') showUpdateRequired();
+    else modal.tell(reason === 'storage_full' ? storageFullNotice : importFirstNotice);
+    return false;
   }
 
   function logOut() {
@@ -491,7 +527,7 @@ export function createUserActions({
 
     // 서버와 다시 연결됐거나 "다시 시도"를 누를 때 (T-10)
     async reconnect() {
-      if (state.mode !== 'offline' && state.mode !== 'import_failed') return;
+      if (!['offline', 'import_failed', 'storage_full'].includes(state.mode)) return;
       state.mode = 'loading';
       draw();
       await refreshAndAsk();

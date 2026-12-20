@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BOSSES, answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { FIRST, HOUR, MINUTE, NOW, openSite, shownTime } from './open-site.js';
+import { FIRST, HOUR, MINUTE, NOW, fillStorage, openSite, shownTime } from './open-site.js';
 
 // 기록이 하나 있는 유저의 브라우저
 async function openWithRecord(t) {
@@ -359,6 +359,23 @@ test('143: 옮기는 중에 응답이 끊기면, 다시 열었을 때 같은 ID�
   }
 });
 
+test('167: 두 탭에서 기록을 함께 옮겨도, 서로 적은 값을 모르는 채로 타이머와 캐릭터가 하나씩만 생긴다', async (t) => {
+  for (const route of ['POST /timer/new', 'POST /timer/import']) {
+    const { clock, server } = await openSite(t);
+    const held = hold();
+    server.plan(route, held);
+    const first = await openSite(t, { clock, server, storage: OLD });
+    const second = await first.openOtherTab(); // 첫 탭이 답을 기다리는 사이에 끝까지 옮긴다
+    held.release();
+    await first.settle();
+    const third = await first.openOtherTab(); // 모두 끝난 뒤에도 모르는 탭
+
+    assert.equal(server.timers.size, 1, '타이머가 두 개 생김: 한 타이머의 수정 키를 잃는다');
+    assert.deepEqual(onlyTimer(server).characters.map(({ nickname }) => nickname), ['달빛궁수', '별빛법사'], '캐릭터가 중복으로 생김');
+    for (const site of [first, second, third]) assert.deepEqual(site.nicknames(), ['달빛궁수', '별빛법사'], WHY);
+  }
+});
+
 test('144: 옮긴 뒤에 다시 열면 원본을 다시 옮기지 않는다', async (t) => {
   const first = await openSite(t, { storage: OLD });
   await first.reset('zakum');
@@ -366,6 +383,24 @@ test('144: 옮긴 뒤에 다시 열면 원본을 다시 옮기지 않는다', as
   assert.equal(site.server.sent('POST /timer/import').length, 1);
   assert.equal(site.recordOf('zakum'), null, '초기화한 기록이 되살아남');
   keepsOriginal(site, OLD);
+});
+
+test('166: 브라우저가 저장을 막으면 빈 화면 대신 이유를 알리고 서버에 요청하지 않는다', async (t) => {
+  const blocked = {
+    '읽으면 오류': () => { throw new Error('SecurityError'); },
+    '값이 없음': () => null,
+  };
+  for (const [how, get] of Object.entries(blocked)) {
+    for (const address of ['', 'invite/?code=abc']) {
+      const site = await openSite(t, {
+        address,
+        beforeRun: (window) => Object.defineProperty(window, 'localStorage', { configurable: true, get }),
+      });
+      assert.equal(site.mode(), 'storage_blocked', how);
+      assert.equal(site.canAdd(), false);
+      assert.deepEqual(site.server.requests, [], how);
+    }
+  }
 });
 
 test('159: 옮기다가 거절되면 원본을 두고 다음에 열 때 다시 옮긴다', async (t) => {
@@ -390,21 +425,15 @@ test('기존 기록을 옮길 때 권한이 없거나 새로고침이 필요하�
   }
 });
 
-test('159: 저장 공간이 가득 차 옮기지 못하면 서버 장애가 아니라 옮기지 못했다고 알리고, 다시 시도하면 옮긴다', async (t) => {
-  let full = true;
-  const site = await openSite(t, {
-    storage: OLD,
-    beforeRun(window) {
-      const { setItem } = window.Storage.prototype;
-      window.Storage.prototype.setItem = function (...values) {
-        if (full) throw new window.DOMException('가득 참', 'QuotaExceededError');
-        return setItem.apply(this, values);
-      };
-    },
-  });
-  assert.equal(site.mode(), 'import_failed');
+test('165: 저장 공간이 부족해 기록을 옮기지 못하면 서버 장애가 아니라 그 이유를 알리고, 다시 시도하면 옮긴다', async (t) => {
+  const site = await openSite(t, { storage: OLD, beforeRun: fillStorage });
+  assert.equal(site.mode(), 'storage_full');
   assert.deepEqual(site.server.saves(), []);
-  full = false;
+  await site.askLogIn();
+  await site.accept();
+  assert.deepEqual([site.modalKind(), site.sentTo()], ['storage_full', null], `기록을 옮기지 않고 로그인하러 감: ${WHY}`);
+  await site.accept();
+  site.setStorageFull(false);
   await site.pressStatusButton();
   assert.deepEqual(site.nicknames(), ['달빛궁수', '별빛법사']);
 });

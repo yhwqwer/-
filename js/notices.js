@@ -2,6 +2,12 @@
 
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete } from './timer-rules.js';
 
+// 브라우저에 필요한 값을 적지 못했을 때. 이 사이트의 데이터를 지우면 비로그인 타이머를 되찾을 수 없어서 함께 알린다.
+const STORAGE_FULL = {
+  title: '브라우저의 저장 공간이 부족해요',
+  text: '기기의 저장 공간을 비운 뒤 다시 해 주세요. 이 사이트의 데이터를 지우면 로그인하지 않고 쓰던 기록을 되찾을 수 없으니 주의해 주세요.',
+};
+
 // 저장하지 못한 이유 (요구사항 3.1). 서버가 준 code와 같은 이름이다.
 const REJECTED = {
   character_gone: { title: '이미 지워진 캐릭터예요', text: '다른 기기에서 지운 캐릭터라 저장하지 않았어요. 최신 내용을 불러올게요.' },
@@ -9,6 +15,7 @@ const REJECTED = {
   no_permission: { title: '수정할 수 없는 타이머예요', text: '이 브라우저에 수정 권한이 없어 저장하지 않았어요. 최신 내용을 불러올게요.' },
   too_many_requests: { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌러서 저장하지 않았어요.' },
   login_expired: { title: '로그인이 풀렸어요', text: '저장하지 않았어요. 다시 로그인해 주세요.' },
+  storage_full: STORAGE_FULL,
 };
 // 안내에 넣는 버튼. action은 main.js에서 할 일과 연결한다.
 const RETRY = { action: 'retry', label: '다시 시도' };
@@ -19,6 +26,8 @@ const MERGE = { action: 'merge', label: '합치기' };
 const CHOOSE_MERGE = { action: 'choose_merge', label: '다시 고르기' };
 const OPEN_LIST = { action: 'open_list', label: '📋 타이머 목록' };
 const UNKNOWN_REASON = { title: '저장하지 못했어요', text: '최신 내용을 불러올게요.' };
+
+export const storageFullNotice = { kind: 'storage_full', ...STORAGE_FULL };
 
 export const wrongInput = {
   future: { title: '미래 시각은 넣을 수 없어요', text: '보스를 잡은 시각을 다시 골라 주세요.' },
@@ -118,6 +127,7 @@ const LOGIN_FAILED = {
   cancelled: { title: '로그인을 취소했어요', text: '로그인하지 않아도 계속 쓸 수 있어요.' },
   unconfirmed: { title: '로그인됐는지 확인하지 못했어요', text: '다시 로그인해 주세요.' },
   too_many_requests: TRY_LATER,
+  storage_full: STORAGE_FULL,
   discord_unavailable: { title: '지금은 디스코드 로그인을 쓸 수 없어요', text: '몇 분 뒤에 다시 시도해 주세요.' },
 };
 // reason: 'cancelled', 'unconfirmed' 또는 서버가 준 거절 이유
@@ -151,7 +161,7 @@ export function mergeQuestion({ guest, account, toDelete }) {
 }
 
 // 합치기나 탈퇴처럼 계정을 바꾸는 요청이 실패했을 때
-const ACCOUNT_FAILED = { login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' }, too_many_requests: TRY_LATER };
+const ACCOUNT_FAILED = { login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' }, too_many_requests: TRY_LATER, storage_full: STORAGE_FULL };
 export const accountFailedNotice = ({ code }) => ({
   kind: code ?? 'unconfirmed',
   ...(ACCOUNT_FAILED[code] ?? { title: '처리됐는지 확인하지 못했어요', text: '잠시 뒤 다시 해 주세요.' }),
@@ -269,6 +279,13 @@ export function statusNotice({ mode, page, loggedIn, hasContent, loadedAt, saved
           ? `${formatDay(loadedAt, now)}에 불러온 기록이에요. 지금은 볼 수만 있어요.`
           : '이 브라우저에 보여줄 기록이 없어요. 잠시 뒤 다시 시도해 주세요.',
         buttons: [RETRY],
+      };
+    case 'storage_full':
+      return { ...STORAGE_FULL, title: '브라우저의 저장 공간이 부족해서 타이머를 열지 못했어요', buttons: [RETRY] };
+    case 'storage_blocked':
+      return {
+        title: '브라우저가 이 사이트의 저장을 막고 있어요',
+        text: '타이머를 쓰려면 브라우저 설정에서 이 사이트의 쿠키(사이트 데이터)를 허용한 뒤 새로고침해 주세요. 타이머를 보여주고 로그인을 유지하는 데만 쓰고, 광고에는 쓰지 않아요.',
       };
     case 'import_failed':
       return { title: '지금까지의 기록을 옮기지 못했어요', text: '기록은 이 브라우저에 그대로 있어요. 잠시 뒤 다시 시도해 주세요.', buttons: [RETRY] };

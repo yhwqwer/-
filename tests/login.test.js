@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_CHARACTERS } from '../js/timer-rules.js';
 import { answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { FIRST, NOW, SITE, openSite } from './open-site.js';
+import { FIRST, NOW, SITE, fillStorage, openSite } from './open-site.js';
 
 const LOST = '로그인하지 않고 쓰던 기록을 잃는 것을 막기 위한 규칙';
 const EDIT_KEY = 'bossTimer.editKey';
@@ -304,6 +304,28 @@ test('로그인하는 동안 다른 탭에서 만든 타이머는 로그아웃�
   assert.deepEqual(site.nicknames(), ['계정1']);
   await site.logOut();
   assert.deepEqual(site.nicknames(), ['다른탭'], LOST);
+});
+
+test('168: 로그인했던 브라우저에서 로그아웃하고 두 탭에서 첫 기록을 함께 남겨도 새 타이머는 하나만 생긴다', async (t) => {
+  const guest = await openSite(t);
+  await guest.start('달빛궁수');
+  const site = await guest.logIn('me');
+  await site.logOut();
+  const { server } = site;
+  const before = server.sent('POST /timer/new').length;
+  const held = hold(reject('no_permission'));
+  server.plan('POST /timer/new', held);
+  const other = await site.openOtherTab({ storage: site.stored() });
+  await site.recordNow('zakum');
+  await other.recordNow('pianus'); // 첫 탭이 답을 기다리는 사이에 새 ID로 만든다
+  held.release();
+  await site.settle();
+
+  assert.equal(server.timers.size, 1, '타이머가 두 개 생김: 한 타이머의 수정 키를 잃는다');
+  const records = [...server.timers.values()][0].characters.map((character) => character.records);
+  assert.deepEqual(Object.assign({}, ...records), { zakum: NOW, pianus: NOW });
+  assert.equal(server.sent('POST /timer/new').length - before, 4, '거절된 뒤에 한 번만 다시 보내야 함');
+  assert.deepEqual(server.accounts.get('me').characters.map(({ nickname }) => nickname), ['달빛궁수'], '계정의 기록이 바뀜');
 });
 
 test('합칠지 고르지 않고 로그아웃하면 이 브라우저의 기록이 그대로 나오고, 다시 로그인하면 또 묻는다', async (t) => {
@@ -697,4 +719,31 @@ test('233: 프로필 사진이 없거나 불러오지 못하면 기본 그림이
   await site.failPicture();
   assert.equal(site.picture(), null);
   assert.equal(site.isLoggedIn(), true);
+});
+
+test('165: 저장 공간이 부족해 로그인하러 갈 수 없으면 알린다', async (t) => {
+  const site = await openSite(t);
+  site.setStorageFull(true);
+  await site.askLogIn();
+  await site.accept();
+  assert.equal(site.modalKind(), 'storage_full');
+  assert.equal(site.sentTo(), null);
+
+  await site.accept();
+  site.setStorageFull(false);
+  await site.askLogIn();
+  await site.accept();
+  assert.notEqual(site.sentTo(), null);
+});
+
+test('165: 디스코드에서 돌아왔을 때 저장 공간이 부족하면 로그인 모달에서 이유를 알린다', async (t) => {
+  const first = await openSite(t);
+  await first.start('달빛궁수');
+  await first.askLogIn();
+  await first.accept();
+  const site = await first.returnFromDiscord({ code: 'me' }, { beforeRun: fillStorage });
+  assert.equal(site.loginFailure(), 'storage_full');
+  // 공간이 생긴 뒤 다시 로그인하면 기록이 그대로 나온다.
+  const again = await site.reopen({ beforeRun() {} });
+  assert.deepEqual((await again.logIn('me')).nicknames(), ['달빛궁수'], LOST);
 });

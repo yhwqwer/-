@@ -40,7 +40,7 @@ export function createScreenState() {
     // loading: 최신 내용을 기다리는 중   ready: 수정할 수 있음
     // logging_in: 로그인하는 중   view_only: 공유받은 타이머를 보는 중
     // not_shared: 공유받은 타이머를 볼 권한이 없음   invite_invalid: 쓸 수 없는 초대 링크
-    // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   update_required: 새로고침 필요
+    // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   storage_full: 브라우저의 저장 공간이 부족함   storage_blocked: 브라우저가 저장을 막음   update_required: 새로고침 필요
     mode: 'loading',
     adding: false, // 캐릭터를 추가하고 서버의 확인을 기다리는 중
     saving: new Set(), // 저장을 기다리는 보스 카드 (cardId)

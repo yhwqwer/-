@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createTimer, savedData, send } from '../server';
+import { createTimer, logIn, savedData, send } from '../server';
 
 describe('타이머 만들기와 불러오기', () => {
   test('103, 126: 같은 요청을 동시에, 나중에 다시 보내도 타이머는 하나이고 같은 수정 키를 준다', async () => {
@@ -10,6 +10,15 @@ describe('타이머 만들기와 불러오기', () => {
     expect(new Set(keys).size, '수정 키가 여러 개다: 첫 번째 타이머의 기록을 잃는다').toBe(1);
     expect((await savedData()).timers).toHaveLength(1);
     expect(await createTimer()).not.toBe(keys[0]);
+  });
+
+  test('168: 계정으로 옮겨진 타이머의 요청 ID로는 수정 키를 주지 않고 거절한다', async () => {
+    const createRequestId = crypto.randomUUID();
+    await logIn('123', await createTimer(createRequestId));
+    const { code, content } = await send('POST /timer/new', { body: { createRequestId } });
+    expect(code, '사이트가 새 ID로 바꿔야 하는지 알 수 없다').toBe('no_permission');
+    expect(JSON.stringify(content)).not.toContain('editKey');
+    expect((await savedData()).timers).toHaveLength(1);
   });
 
   test('처음 온 유저는 보스 목록만 받고, 아무것도 저장하지 않는다', async () => {

@@ -101,6 +101,32 @@ test('164: 첫 캐릭터의 시각을 고르는 사이에 다른 탭에서 캐�
   assert.deepEqual(savedCharacters(site.server), [{ nickname: FIRST, records: { pianus: NOW } }]);
 });
 
+test('165: 저장 공간이 부족해 첫 기록을 저장하지 못하면 이유를 알리고, 공간이 생기면 저장한다', async (t) => {
+  const site = await openSite(t);
+  site.setStorageFull(true);
+  await site.recordNow('zakum');
+  assert.equal(site.modalKind(), 'storage_full');
+  assert.equal(site.recordOf('zakum'), null);
+  await site.accept();
+  site.setStorageFull(false);
+  await site.recordNow('zakum');
+  assert.deepEqual(savedCharacters(site.server), [{ nickname: FIRST, records: { zakum: NOW } }]);
+});
+
+test('167: 두 탭에서 첫 기록을 함께 남겨도 타이머는 하나만 생기고 두 기록이 모두 남는다', async (t) => {
+  const first = await openSite(t);
+  const second = await first.openOtherTab();
+  const held = hold();
+  first.server.plan('POST /timer/new', held);
+  await first.recordNow('zakum');
+  await second.recordNow('pianus');
+  held.release();
+  await first.settle();
+  assert.equal(first.server.timers.size, 1, '타이머가 두 개 생김: 한 타이머의 수정 키를 잃는다');
+  const records = savedCharacters(first.server).map((character) => character.records);
+  assert.deepEqual(Object.assign({}, ...records), { zakum: NOW, pianus: NOW });
+});
+
 // ── 캐릭터 추가하기 ──
 
 test('102: 처음 저장할 때 타이머를 만들고, 수정 키는 브라우저에만 둔다', async (t) => {

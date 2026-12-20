@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v15 (2026-12-20)
-> 기준: [요구사항 초안 v47](multi-device-requirements.md), [DB 스키마 초안 v18](db-schema.md)
+> 상태: 초안 v16 (2026-12-20)
+> 기준: [요구사항 초안 v48](multi-device-requirements.md), [DB 스키마 초안 v18](db-schema.md)
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 공통 약속
@@ -135,7 +135,7 @@
 
 | API | 보내는 것 | 받는 것 |
 |---|---|---|
-| `POST /timer/new` | `createRequestId` | `editKey` |
+| `POST /timer/new` | `createRequestId` | `editKey`. 그 ID의 타이머가 계정으로 옮겨졌으면 `no_permission`으로 거절한다 |
 | `POST /timer/import` | `characters` (`GET /timer`와 같은 모양이고 `id`는 없다) | `GET /timer`와 같은 내용 |
 | `POST /timer/record` | `characterId`, `bossId`, `clearedAt`(선택) | `characterId`, 저장된 `clearedAt` |
 | `POST /timer/record/reset` | `characterId`, `bossId` | 없음 |

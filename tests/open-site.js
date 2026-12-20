@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { build } from 'vite';
+import { createBrowserDatabase, openFakeDatabase } from './fake-indexed-db.js';
 import { createFakeServer } from './fake-server.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -21,14 +22,25 @@ async function buildPages() {
   return new Map(output.map(({ fileName, source }) => [fileName.replace(/index\.html$/, ''), source]));
 }
 
+// 브라우저의 저장 공간을 가득 채운다. 읽고 지우는 것은 된다.
+export function fillStorage(window) {
+  const { setItem } = window.Storage.prototype;
+  window.Storage.prototype.setItem = () => { throw new window.DOMException('가득 참', 'QuotaExceededError'); };
+  window.emptyStorage = () => {
+    window.Storage.prototype.setItem = setItem;
+    delete window.emptyStorage;
+  };
+}
+
 export const createClock = () => ({ now: NOW });
 export const startServer = (clock, options) => createFakeServer({ now: () => clock.now, site: SITE, ...options });
 
 // 사이트를 연다. 열고 나면 최신 내용을 불러오는 일까지 끝나 있다.
 // storage: 브라우저에 저장되어 있던 값. reopen()은 지금 값을 그대로 가지고 다시 연다.
 // address: 사이트 주소 뒤에 붙는 부분. 초대 링크나 디스코드에서 돌아온 주소를 열 때 쓴다.
+// database: 브라우저의 IndexedDB. 같은 것을 넣으면 같은 브라우저의 탭이 된다.
 // beforeRun: 페이지의 코드가 실행되기 전에 window를 바꿀 때 쓴다.
-export async function openSite(t, { storage = {}, clock = createClock(), server = startServer(clock), ask = () => null, address = '', beforeRun = () => {} } = {}) {
+export async function openSite(t, { storage = {}, clock = createClock(), server = startServer(clock), ask = () => null, address = '', database = createBrowserDatabase(), beforeRun = () => {} } = {}) {
   pages ??= buildPages();
   const page = (await pages).get(address.replace(/\?.*/, ''));
   const errors = [];
@@ -53,6 +65,7 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     virtualConsole,
     beforeParse(window) {
       for (const [k, v] of Object.entries(storage)) window.localStorage.setItem(k, v);
+      window.indexedDB = { open: () => openFakeDatabase(database, () => 'emptyStorage' in window) };
       window.prompt = ask;
       window.open = (url) => { sentTo = new URL(url); };
       window.fetch = server.fetch;
@@ -99,6 +112,8 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     },
     // 디스코드에서 돌아온다. values: 디스코드가 주소에 붙이는 값
     returnFromDiscord: (values, options) => site.reopen({ address: `?${new URLSearchParams({ state: sentTo.searchParams.get('state'), ...values })}`, ...options }),
+    // 브라우저의 저장 공간을 가득 채우거나 비운다.
+    setStorageFull: (isFull) => (isFull ? fillStorage(window) : window.emptyStorage()),
     // 다른 탭으로 간다. returnToTab()으로 돌아온다.
     leaveTab() {
       Object.defineProperty(window.document, 'visibilityState', { configurable: true, value: 'hidden' });
@@ -124,7 +139,9 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
       await site.rename();
       window.prompt = ask;
     },
-    reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, beforeRun, ...options }),
+    reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, database, beforeRun, ...options }),
+    // 저장 공간에 다른 탭이 적은 값을 아직 모르는 탭을 하나 더 연다.
+    openOtherTab: (options) => openSite(t, { storage, clock, server, ask, database, ...options }),
     ...makeUi(window.document, settle),
   };
   await settle();

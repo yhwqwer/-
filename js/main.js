@@ -1,8 +1,9 @@
 // 시작점. 시계, 저장 공간, 서버 요청을 각 파일에 넣어 주고 타이머를 연다.
 
-import { createBrowserStorage } from './browser-storage.js';
+import { createBrowserStorage, findStorage } from './browser-storage.js';
 import { makeLoginAddress, takeLoginReturn } from './discord-login.js';
 import { pagePath, readPageAddress } from './page-address.js';
+import { createRequestIds } from './request-ids.js';
 import { createSaveQueue } from './save-queue.js';
 import { createScreenState } from './screen-state.js';
 import { createBossCards } from './screens/boss-cards.js';
@@ -17,7 +18,8 @@ import { createUserActions } from './user-actions.js';
 
 const now = () => Date.now();
 const newId = () => crypto.randomUUID();
-const storage = createBrowserStorage(window.localStorage, newId);
+const browserStorage = findStorage(window);
+const storage = createBrowserStorage(browserStorage, newId);
 const state = createScreenState();
 const modal = createModal({ document });
 const loginModals = createLoginModals({ document, modal });
@@ -96,6 +98,7 @@ const actions = createUserActions({
   openPage: (next) => window.open(site + pagePath(next), '_self'),
   // 페이지를 다시 열지 않고 주소만 바꾼다.
   showAddress: (shown) => window.history.replaceState(null, '', site + pagePath(shown)),
+  requestIds: createRequestIds({ openDatabase: (...database) => window.indexedDB.open(...database), newId }),
   readPage: (path) => readPageAddress(site + path).page,
   // 돌아올 주소는 사이트의 첫 주소다. 디스코드와 서버(SITE_URL)에 등록한 주소와 같아야 한다.
   goToDiscord: (loginState) => window.open(
@@ -104,11 +107,21 @@ const actions = createUserActions({
   ),
 });
 
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') actions.returnToTab();
-});
-// 다른 탭이나 창에서 저장 공간을 바꿨을 때
-window.addEventListener('storage', () => actions.followOwner());
-window.addEventListener('online', () => actions.reconnect());
-// 초대 링크에도 code가 있다. 디스코드는 언제나 사이트의 첫 주소로 돌아온다.
-actions.open(page, page.kind === 'mine' ? takeLoginReturn(window) : null);
+function start() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') actions.returnToTab();
+  });
+  // 다른 탭이나 창에서 저장 공간을 바꿨을 때
+  window.addEventListener('storage', () => actions.followOwner());
+  window.addEventListener('online', () => actions.reconnect());
+  // 초대 링크에도 code가 있다. 디스코드는 언제나 사이트의 첫 주소로 돌아온다.
+  actions.open(page, page.kind === 'mine' ? takeLoginReturn(window) : null);
+}
+
+if (browserStorage) {
+  start();
+} else {
+  // 수정 키를 둘 곳이 없어 아무것도 할 수 없다. 이유만 보여준다.
+  state.mode = 'storage_blocked';
+  timerStatus.show(state);
+}

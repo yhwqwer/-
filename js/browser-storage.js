@@ -2,7 +2,6 @@
 
 const EDIT_KEY = 'bossTimer.editKey'; // 이 타이머를 수정할 수 있는 키. 화면, 주소, 로그에 드러내지 않는다.
 const GUEST_KEY = 'bossTimer.guestKey'; // 로그인하지 않고 공유받은 타이머를 볼 때 쓰는 읽기 키. 이 브라우저가 만든다.
-const NEW_TIMER_ID = 'bossTimer.newTimerId'; // 만들기를 요청했지만 아직 수정 키를 받지 못한 타이머
 const LOGIN = 'bossTimer.login'; // { id, token }. id는 로그인할 때마다 새로 만들고, 토큰을 새로 받아도 그대로다.
 const LOGIN_STATE = 'bossTimer.loginState'; // 디스코드로 보내면서 만든 무작위 값
 const LOGIN_RETURN = 'bossTimer.loginReturn'; // 로그인한 뒤 돌아갈 곳. { page, share }
@@ -15,10 +14,31 @@ const SHARED_COPY = 'bossTimer.shared.'; // 공유받은 타이머마다 하나.
 const OLD_CHARACTER_COUNT = 18;
 const oldNicknameKey = (number) => `nick_char${number}`;
 const oldRecordPrefix = (number) => `boss_char${number}_`;
-const IMPORT_IDS = 'bossTimer.importIds'; // 옮길 캐릭터마다 만든 요청 ID. { "1": UUID }
 const IMPORTED = 'bossTimer.imported';
 
+// 브라우저의 저장 공간이 부족해서 값을 적지 못했다.
+export class StorageFull extends Error {
+  code = 'storage_full';
+}
+
+// 유저가 쿠키와 사이트 데이터를 차단했으면 null을 준다. 읽기만 해도 오류를 내는 브라우저가 있다.
+export function findStorage(window) {
+  try {
+    return window.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function createBrowserStorage(storage, newId) {
+  function write(key, value) {
+    try {
+      storage.setItem(key, value);
+    } catch (cause) {
+      throw new StorageFull('브라우저에 저장하지 못함', { cause });
+    }
+  }
+
   function readJson(key) {
     try {
       return JSON.parse(storage.getItem(key));
@@ -33,7 +53,7 @@ export function createBrowserStorage(storage, newId) {
   }
   function saveContent(key, copy) {
     try {
-      storage.setItem(key, JSON.stringify(copy));
+      write(key, JSON.stringify(copy));
     } catch (error) {
       console.error(error); // 저장 공간이 부족해도 서버에는 저장됐으므로 계속 쓸 수 있게 한다.
     }
@@ -63,7 +83,7 @@ export function createBrowserStorage(storage, newId) {
   // editKey: 서버에 보낸 수정 키. 기다리는 사이에 다른 탭에서 타이머를 만들었으면 그 키는 남긴다. 지우면 그 기록을 잃는다.
   function forgetGuestTimer(editKey) {
     if (storage.getItem(EDIT_KEY) === editKey) storage.removeItem(EDIT_KEY);
-    for (const key of [NEW_TIMER_ID, MERGE_COUNT, MERGE_CHOICE]) storage.removeItem(key);
+    for (const key of [MERGE_COUNT, MERGE_CHOICE]) storage.removeItem(key);
   }
 
   return {
@@ -75,7 +95,7 @@ export function createBrowserStorage(storage, newId) {
     readGuestKey: () => storage.getItem(GUEST_KEY),
     // 초대 링크로 들어가기 전에 적어 둔다. 응답을 받지 못해 다시 보내도 같은 사람으로 센다.
     makeGuestKey() {
-      if (!storage.getItem(GUEST_KEY)) storage.setItem(GUEST_KEY, newId());
+      if (!storage.getItem(GUEST_KEY)) write(GUEST_KEY, newId());
     },
 
     readLogin,
@@ -84,8 +104,8 @@ export function createBrowserStorage(storage, newId) {
     saveLogin(token, guestCount, { editKey, guestKey }) {
       storage.removeItem(COPY); // 저장 공간을 비운다. 곧 계정의 사본을 저장한다.
       storage.removeItem(MERGE_CHOICE);
-      if (guestCount !== null) storage.setItem(MERGE_COUNT, String(guestCount));
-      storage.setItem(LOGIN, JSON.stringify({ id: newId(), token }));
+      if (guestCount !== null) write(MERGE_COUNT, String(guestCount));
+      write(LOGIN, JSON.stringify({ id: newId(), token }));
       if (guestCount === null) forgetGuestTimer(editKey);
       if (storage.getItem(GUEST_KEY) === guestKey) storage.removeItem(GUEST_KEY);
     },
@@ -93,7 +113,7 @@ export function createBrowserStorage(storage, newId) {
     renewToken(id, token) {
       if (readLogin()?.id !== id) return;
       try {
-        storage.setItem(LOGIN, JSON.stringify({ id, token }));
+        write(LOGIN, JSON.stringify({ id, token }));
       } catch (error) {
         console.error(error); // 예전 토큰도 아직 쓸 수 있다.
       }
@@ -106,8 +126,8 @@ export function createBrowserStorage(storage, newId) {
 
     // returnTo: { page: 돌아갈 주소 (page-address.js의 pagePath), share: 공유 모달을 열지 }
     saveLoginState(state, returnTo) {
-      storage.setItem(LOGIN_RETURN, JSON.stringify(returnTo));
-      storage.setItem(LOGIN_STATE, state);
+      write(LOGIN_RETURN, JSON.stringify(returnTo));
+      write(LOGIN_STATE, state);
     },
     // 이 브라우저가 마지막으로 시작한 로그인이면 돌아갈 곳을 주고 지운다. 아니면 다른 탭에서 시작한 로그인일 수 있어 남기고 null을 준다.
     finishLoginState(state) {
@@ -124,22 +144,13 @@ export function createBrowserStorage(storage, newId) {
     },
     finishMerge: forgetGuestTimer,
     // 보내기 전에 적어 둔다. 답을 받지 못하고 페이지를 닫으면, 이미 합친 캐릭터를 다시 세어 잘못 안내할 수 있다.
-    saveMergeChoice: (merge) => storage.setItem(MERGE_CHOICE, merge ? 'merge' : 'drop'),
+    saveMergeChoice: (merge) => write(MERGE_CHOICE, merge ? 'merge' : 'drop'),
     readMergeChoice: () => storage.getItem(MERGE_CHOICE),
     forgetMergeChoice: () => storage.removeItem(MERGE_CHOICE),
 
     readEditKey: () => storage.getItem(EDIT_KEY),
-    saveEditKey(editKey) {
-      storage.setItem(EDIT_KEY, editKey);
-      storage.removeItem(NEW_TIMER_ID);
-    },
+    saveEditKey: (editKey) => write(EDIT_KEY, editKey),
     deleteEditKey: () => storage.removeItem(EDIT_KEY),
-
-    // 보내기 전에 적어 두고 타이머가 만들어질 때까지 같은 값을 쓴다. 새로 만들면 타이머가 두 개 생긴다 (3.2).
-    readNewTimerId() {
-      if (!storage.getItem(NEW_TIMER_ID)) storage.setItem(NEW_TIMER_ID, newId());
-      return storage.getItem(NEW_TIMER_ID);
-    },
 
     readCopy: () => readContent(COPY),
     saveCopy: (copy) => saveContent(COPY, copy),
@@ -156,16 +167,6 @@ export function createBrowserStorage(storage, newId) {
         .map((number) => ({ number, nickname: storage.getItem(oldNicknameKey(number))?.trim() ?? '', records: readOldRecords(number) }))
         .filter(({ nickname, records }) => nickname !== '' || Object.keys(records).length > 0);
     },
-    // 캐릭터마다 요청 ID를 만들어 적어 두고, 다 옮길 때까지 같은 값을 쓴다 (3.2).
-    readImportIds(numbers) {
-      const ids = readJson(IMPORT_IDS) ?? {};
-      for (const number of numbers) ids[number] ??= newId();
-      storage.setItem(IMPORT_IDS, JSON.stringify(ids));
-      return ids;
-    },
-    finishImport() {
-      storage.setItem(IMPORTED, '1');
-      storage.removeItem(IMPORT_IDS);
-    },
+    finishImport: () => write(IMPORTED, '1'),
   };
 }

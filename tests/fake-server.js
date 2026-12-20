@@ -27,6 +27,7 @@ export function hold(after = null) {
 export function createFakeServer({ now, site, bosses = BOSSES }) {
   const timers = new Map(); // 수정 키 → { createRequestId, characters }
   const accounts = new Map(); // 디스코드가 준 코드 → { name, avatarUrl, version, characters }. 테스트에서는 코드 하나가 한 사람이다.
+  const movedIds = new Set(); // 계정으로 옮긴 타이머의 createRequestId
   const requests = [];
   const plans = new Map(); // 주소 → 다음 요청들에 쓸 답
   let always = null;
@@ -53,6 +54,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
 
   // 이 브라우저의 캐릭터를 계정 뒤에 더하고, 수정 키를 쓸 수 없게 한다.
   function moveToAccount(account, editKey) {
+    if (timers.has(editKey)) movedIds.add(timers.get(editKey).createRequestId);
     account.characters.push(...timers.get(editKey)?.characters ?? []);
     timers.delete(editKey);
   }
@@ -80,6 +82,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
     'GET /timer': (who) => content(who),
     'POST /timer/new'(_, { createRequestId }) {
       const made = [...timers].find(([, timer]) => timer.createRequestId === createRequestId);
+      if (movedIds.has(createRequestId)) fail('no_permission');
       const editKey = made?.[0] ?? crypto.randomUUID();
       if (!made) timers.set(editKey, { createRequestId, characters: [] });
       return { editKey };
