@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v11 (2026-12-20)
-> 기준: [요구사항 초안 v41](multi-device-requirements.md), [DB 스키마 초안 v15](db-schema.md)
+> 상태: 초안 v12 (2026-12-20)
+> 기준: [요구사항 초안 v42](multi-device-requirements.md), [DB 스키마 초안 v16](db-schema.md)
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 공통 약속
@@ -39,6 +39,7 @@
 | 403 | `invite_invalid` | 쓸 수 없는 초대 링크다. |
 | 409 | `character_gone` | 다른 기기에서 캐릭터를 지웠다. |
 | 409 | `boss_gone` | 보스가 목록에서 빠졌다. |
+| 409 | `too_many_characters` | 합치면 캐릭터가 24개를 넘는다. `deleteCount`에 지워야 하는 개수를 넣는다. `POST /account/merge`에서만 쓴다. |
 | 410 | `update_required` | 지금은 없앤 버전의 API를 불렀다. |
 | 429 | `too_many_requests` | 짧은 시간에 너무 많이 요청했다. |
 
@@ -133,14 +134,15 @@
 | API | 보내는 것 | 받는 것 |
 |---|---|---|
 | `POST /timer/new` | `createRequestId` | `editKey` |
-| `POST /timer/import` | `characters` (`GET /timer`와 같은 모양이고 `id`는 없다. `createRequestId`는 `char1` 같은 기존 값) | `GET /timer`와 같은 내용 |
+| `POST /timer/import` | `characters` (`GET /timer`와 같은 모양이고 `id`는 없다) | `GET /timer`와 같은 내용 |
 | `POST /timer/record` | `characterId` 또는 `newCharacter`, `bossId`, `clearedAt`(선택) | `characterId`, 저장된 `clearedAt` |
 | `POST /timer/record/reset` | `characterId`, `bossId` | 없음 |
 | `POST /timer/character/rename` | `characterId`와 `nickname`, 또는 `newCharacter` | `characterId`, 저장된 `nickname` |
 | `POST /timer/character/delete` | `characterId` | 없음 |
 
 - `clearedAt`이 없으면 "격파 완료"로 보고 서버 시각을 쓴다(T-7).
-- 새 캐릭터의 첫 저장이면 `characterId` 대신 `newCharacter: { "createRequestId": "0b9e…", "nickname": "닉네임3" }`을 보낸다. 같은 `createRequestId`의 캐릭터가 이미 있으면 그 캐릭터에 저장한다(3.2). 사이트는 응답의 `characterId`를 기억해 다음 요청부터 쓴다.
+- 새 캐릭터의 첫 저장이면 `characterId` 대신 `newCharacter: { "createRequestId": "0b9e…", "nickname": "닉네임3" }`을 보낸다. 내 타이머에 같은 `createRequestId`의 캐릭터가 이미 있으면 그 캐릭터에 저장한다(3.2). `createRequestId`가 UUID v4가 아니면 거절한다. 사이트는 응답의 `characterId`를 기억해 다음 요청부터 쓴다.
+- `POST /timer/import`는 미래 시각, 깨진 기록, 목록에 없는 보스의 기록을 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).
 - `characterId`로 보냈는데 내 타이머에 그 캐릭터가 없으면 `character_gone`이다(T-12). 다른 유저의 캐릭터여도 똑같이 답한다. 이미 지운 캐릭터를 다시 지우는 요청은 성공이다(3.3).
 - 로그인했지만 타이머가 없는 계정은 첫 저장 때 서버가 타이머를 함께 만든다. 계정마다 하나만 생기도록 DB가 막는다.
 
@@ -173,14 +175,20 @@ sequenceDiagram
   alt 양쪽에 모두 기록이 있음 (askMerge)
     사이트->>사이트: 합칠지 묻기
     사이트->>서버: POST /account/merge (수정 키, 고른 것)
-    서버->>사이트: 계정의 타이머
+    서버->>사이트: 계정의 타이머 (24개를 넘으면 거절하고 지워야 하는 개수)
   end
   사이트->>사이트: 수정 키와 읽기 키를 지우고 내 타이머 표시
 ```
 
 - **서버가 정하는 것:** 이 브라우저와 계정 중 한쪽에만 저장된 캐릭터가 있으면 그 캐릭터를 계정의 타이머로 쓴다. 양쪽에 모두 있으면 아무것도 바꾸지 않고 `askMerge: { "characterCount": 10 }`을 준다(U-2). 물어볼 것이 없으면 `null`이다. 수정 키에 맞는 타이머가 없으면 그 키는 무시하고 로그인한다.
 - **`askMerge`를 받으면** 사이트는 유저가 고를 때까지 수정 키와 캐릭터 수를 `localStorage`에 남겨 두고, 페이지를 다시 열어도 묻는다(5.3). `POST /account/merge`는 다시 보내도 결과가 같다. 수정 키에 맞는 타이머가 이미 없으면 계정의 타이머를 그대로 돌려준다.
-- **`merge`는 유저의 선택일 뿐이고, 몇 개를 합칠지는 서버가 정한다.** 계정과 수정 키를 모두 확인하고, 계정의 캐릭터를 직접 세어 24개까지만 채운다(5.3). 넘는 캐릭터는 비로그인 타이머와 함께 지운다.
+- **`merge`는 유저의 선택일 뿐이고, 합칠 수 있는지는 서버가 정한다.** 계정과 수정 키를 모두 확인하고, 양쪽의 캐릭터를 직접 센다. 합쳐서 24개를 넘으면 아무것도 바꾸지 않고 거절한다(5.3).
+
+  ```json
+  { "error": { "code": "too_many_characters", "deleteCount": 6 } }
+  ```
+
+  `deleteCount`는 "계정의 캐릭터 수 + 이 브라우저의 캐릭터 수 - 24"다. 사이트는 이 숫자를 유저에게 그대로 보여주고, 수정 키는 지우지 않는다. 캐릭터를 지운 뒤 다시 보내면 합쳐진다. 누르기 전에 보여주는 개수는 사이트가 계정의 타이머와 `askMerge.characterCount`로 같은 식으로 계산한다.
 - **옮기기를 따로 두지 않는 이유:** 함께 처리하면 "로그인은 됐는데 아직 못 옮긴" 상태가 없다. 응답이 끊겨도 기록은 브라우저의 타이머나 계정 중 한 곳에 온전히 있다.
 - 응답이 왔을 때는 이미 다 옮긴 뒤라 "옮기는 중" 표시는 주지 않는다. 사이트는 응답을 기다리는 동안 로딩 화면을 보여준다(U-6).
 - `POST /login`의 응답을 받지 못하면 자동으로 다시 보내지 않고 로그인 모달을 다시 열어 알린다(U-7). 디스코드의 코드는 한 번만 쓸 수 있기 때문이다. 사이트는 응답을 받기 전에는 수정 키와 읽기 키를 지우지 않는다.
