@@ -6,14 +6,18 @@ const STATUS = {
   no_permission: 403,
   character_gone: 409,
   boss_gone: 409,
+  too_many_characters: 409,
   too_many_requests: 429,
+  discord_unavailable: 503,
 } as const;
+
+// field: 입력값이 잘못됐을 때 어느 값인지. deleteCount: 합치려면 캐릭터를 몇 개 지워야 하는지 (5.3)
+type Details = { field?: string; deleteCount?: number };
 
 export class Rejection extends Error {
   readonly status: number;
 
-  // field: 입력값이 잘못됐을 때 어느 값인지
-  constructor(readonly code: keyof typeof STATUS, readonly field?: string) {
+  constructor(readonly code: keyof typeof STATUS, readonly details: Details = {}) {
     super(code);
     this.status = STATUS[code];
   }

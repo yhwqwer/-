@@ -2,14 +2,24 @@
 
 import { Rejection } from './rejection';
 
-export async function checkSaveLimit(request: Request, env: Env, timerKey: string) {
+export async function checkGuestLimit(request: Request, env: Env, editKey: string) {
   await count(env.GUEST_IP_LIMIT, clientNetwork(request));
-  await count(env.TIMER_LIMIT, timerKey);
+  await count(env.TIMER_LIMIT, editKey);
+}
+
+export async function checkAccountLimit(request: Request, env: Env, accountId: string) {
+  await count(env.ACCOUNT_IP_LIMIT, clientNetwork(request));
+  await count(env.TIMER_LIMIT, accountId);
 }
 
 export async function checkNewTimerLimit(request: Request, env: Env) {
   await count(env.GUEST_IP_LIMIT, clientNetwork(request));
   await count(env.NEW_TIMER_LIMIT, clientNetwork(request));
+}
+
+// 로그인이 끝나기 전에는 누구인지 모르므로 비로그인 기준으로 센다.
+export async function checkLoginLimit(request: Request, env: Env) {
+  await count(env.GUEST_IP_LIMIT, clientNetwork(request));
 }
 
 async function count(limiter: RateLimit, key: string) {

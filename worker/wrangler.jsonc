@@ -7,8 +7,10 @@
 
   "env": {
     "dev": {
-      // 요청을 허락할 사이트의 주소. 개발 사이트를 만들면 그 주소로 바꾼다.
-      "vars": { "SITE_ORIGIN": "http://localhost:5173" },
+      // SITE_URL: 사이트의 첫 주소. 여기서 온 요청만 받고, 디스코드에서 로그인한 뒤 여기로 돌아온다. 개발 사이트를 만들면 그 주소로 바꾼다.
+      // DISCORD_CLIENT_ID: 디스코드 앱을 만든 뒤 실제 값으로 바꾼다. 공개되어도 되는 값이다.
+      "vars": { "SITE_URL": "http://localhost:5173/", "DISCORD_CLIENT_ID": "0" },
+      "secrets": { "required": ["DISCORD_CLIENT_SECRET", "JWT_KEY"] }, // 값은 저장소에 두지 않는다
       // D1을 만든 뒤 database_id를 실제 값으로 바꾼다.
       "d1_databases": [
         { "binding": "DB", "database_name": "maple-boss-timer-dev", "database_id": "00000000-0000-0000-0000-000000000001" }
@@ -17,7 +19,8 @@
       "ratelimits": [
         { "name": "TIMER_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
         { "name": "NEW_TIMER_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
-        { "name": "GUEST_IP_LIMIT", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+        { "name": "GUEST_IP_LIMIT", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } },
+        { "name": "ACCOUNT_IP_LIMIT", "namespace_id": "1004", "simple": { "limit": 600, "period": 60 } }
       ],
       "observability": {
         "enabled": true,
@@ -27,14 +30,16 @@
     },
 
     "prod": {
-      "vars": { "SITE_ORIGIN": "https://yhwqwer.github.io" },
+      "vars": { "SITE_URL": "https://yhwqwer.github.io/-/", "DISCORD_CLIENT_ID": "0" },
+      "secrets": { "required": ["DISCORD_CLIENT_SECRET", "JWT_KEY"] },
       "d1_databases": [
         { "binding": "DB", "database_name": "maple-boss-timer-prod", "database_id": "00000000-0000-0000-0000-000000000002" }
       ],
       "ratelimits": [
         { "name": "TIMER_LIMIT", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } },
         { "name": "NEW_TIMER_LIMIT", "namespace_id": "2002", "simple": { "limit": 5, "period": 60 } },
-        { "name": "GUEST_IP_LIMIT", "namespace_id": "2003", "simple": { "limit": 120, "period": 60 } }
+        { "name": "GUEST_IP_LIMIT", "namespace_id": "2003", "simple": { "limit": 120, "period": 60 } },
+        { "name": "ACCOUNT_IP_LIMIT", "namespace_id": "2004", "simple": { "limit": 600, "period": 60 } }
       ],
       "observability": {
         "enabled": true,

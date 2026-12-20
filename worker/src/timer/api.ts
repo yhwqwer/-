@@ -9,7 +9,7 @@ import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readIm
 import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
-  return loadTimer(env, checkReadRequester(request));
+  return loadTimer(env, await checkReadRequester(request, env));
 }
 
 export async function postNewTimer(request: Request, env: Env) {
@@ -23,7 +23,7 @@ export async function postNewTimer(request: Request, env: Env) {
 export async function postImport(request: Request, env: Env) {
   const characters = readImportedCharacters(await readBody(request, IMPORT_SIZE), Date.now());
   const requester = await checkSaveRequester(request, env);
-  return importCharacters(env, requester, characters);
+  return importCharacters(env, requester, characters, Date.now());
 }
 
 export async function postRecord(request: Request, env: Env) {
@@ -48,7 +48,7 @@ export async function postNewCharacter(request: Request, env: Env) {
   const body = await readBody(request);
   const character = { createRequestId: readCreateRequestId(body), nickname: readNickname(body) };
   const requester = await checkSaveRequester(request, env);
-  return createCharacter(env, requester, character);
+  return createCharacter(env, requester, character, Date.now());
 }
 
 export async function postRenameCharacter(request: Request, env: Env) {

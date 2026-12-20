@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createCharacter, createTimer, fakeLimit, loadCharacters, savedData, send } from '../server';
+import { createCharacter, createTimer, fakeDiscord, fakeLimit, loadCharacters, logIn, savedData, send } from '../server';
 
 // DB에 접근하면 실패하는 가짜 DB
 const noDatabase = new Proxy({} as D1Database, {
@@ -15,16 +15,31 @@ describe('요청 수 제한', () => {
     const save = { editKey, body: { characterId: 1, bossId: 'zakum' } };
     const create = { body: { createRequestId: crypto.randomUUID() } };
 
+    const { token } = await logIn('1');
+    const discordRequests = fakeDiscord({});
+
     const cases = [
       ['POST /timer/record', { ...save, env: { DB: noDatabase, TIMER_LIMIT: over() } }],
       ['POST /timer/record', { ...save, env: { DB: noDatabase, GUEST_IP_LIMIT: over() } }],
       ['POST /timer/new', { ...create, env: { DB: noDatabase, NEW_TIMER_LIMIT: over() } }],
       ['POST /timer/new', { ...create, env: { DB: noDatabase, GUEST_IP_LIMIT: over() } }],
+      ['POST /timer/record', { ...save, token, env: { DB: noDatabase, TIMER_LIMIT: over() } }],
+      ['POST /timer/record', { ...save, token, env: { DB: noDatabase, ACCOUNT_IP_LIMIT: over() } }],
+      ['POST /account/delete', { token, env: { DB: noDatabase, ACCOUNT_IP_LIMIT: over() } }],
+      ['POST /login', { body: { code: 'x' }, env: { DB: noDatabase, GUEST_IP_LIMIT: over() } }],
     ] as const;
     for (const [route, options] of cases) {
       expect(await send(route, options), `${route}: 거절할 요청이 무료 DB 한도를 쓰면 안 된다`).toMatchObject({ status: 429, code: 'too_many_requests' });
     }
     expect((await savedData()).timers).toHaveLength(1);
+    expect(discordRequests, '제한에 걸린 요청으로 디스코드에 물었다').toEqual([]);
+  });
+
+  test('157: 로그인한 유저는 비로그인 기준에 걸리지 않고, 틀린 토큰은 비로그인 기준으로 센다', async () => {
+    const { token } = await logIn('1');
+    const create = { body: { createRequestId: crypto.randomUUID(), nickname: '가' }, env: { GUEST_IP_LIMIT: over() } };
+    expect((await send('POST /timer/character/new', { ...create, token })).status, 'PC방처럼 IP를 함께 쓰면 로그인한 유저도 막힌다').toBe(200);
+    expect((await send('POST /timer/character/new', { ...create, token: 'x.y.z' })).code, '틀린 토큰을 보내면 비로그인 제한을 피할 수 있다').toBe('too_many_requests');
   });
 
   test('156: 한 타이머가 제한에 걸려도 다른 타이머와 불러오기는 된다', async () => {
@@ -34,6 +49,11 @@ describe('요청 수 제한', () => {
 
     expect((await send('POST /timer/character/delete', { editKey: busy, body: { characterId: 1 }, env })).code).toBe('too_many_requests');
     expect((await send('POST /timer/record', { editKey: other, body: { characterId, bossId: 'zakum' }, env })).status).toBe(200);
+    const [busyAccount, otherAccount] = [await logIn('1'), await logIn('2')];
+    const keys = fakeLimit();
+    for (const { token } of [busyAccount, otherAccount]) await send('POST /timer/character/delete', { token, body: { characterId: 1 }, env: { TIMER_LIMIT: keys } });
+    expect(new Set(keys.keys).size, '모든 로그인 유저가 제한 하나를 함께 쓴다').toBe(2);
+
     expect((await send('GET /timer', { editKey: busy, env: { TIMER_LIMIT: over(), NEW_TIMER_LIMIT: over(), GUEST_IP_LIMIT: over() } })).status).toBe(200);
     expect(await loadCharacters(other)).toHaveLength(1);
   });

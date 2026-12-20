@@ -8,6 +8,7 @@ const REJECTED = {
   boss_gone: { title: '목록에서 빠진 보스예요', text: '지금은 기록할 수 없는 보스라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   no_permission: { title: '수정할 수 없는 타이머예요', text: '이 브라우저에 수정 권한이 없어 저장하지 않았어요. 최신 내용을 불러올게요.' },
   too_many_requests: { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌러서 저장하지 않았어요.' },
+  discord_unavailable: { title: '지금은 디스코드 로그인을 쓸 수 없어요', text: '몇 분 뒤에 다시 시도해 주세요.' },
 };
 // 다시 불러오기를 누르는 버튼
 const RETRY = { action: 'retry', label: '다시 시도' };

@@ -3,7 +3,7 @@
 import { applyD1Migrations, reset, type D1Migration } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { NOW } from './server';
+import { fakeDiscord, NOW } from './server';
 
 declare global {
   namespace Cloudflare {
@@ -17,6 +17,7 @@ beforeEach(async () => {
   await reset();
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  fakeDiscord({}); // 실제 디스코드에 요청하지 않는다
 });
 
 afterEach(() => {

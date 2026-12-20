@@ -7,20 +7,22 @@ import { Rejection } from '../common/rejection';
 import type { SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
 import type { ImportedCharacter } from './input';
-import { timerIdOf, timerStatements, toTimerContent, type TimerRows } from './sql';
+import { createAccountTimer, notOwner, ownerOf } from './owner';
+import { isOwner, timerStatements, toTimerContent, type TimerRows } from './sql';
 
-export async function importCharacters(env: Env, requester: SaveRequester, characters: ImportedCharacter[]) {
+export async function importCharacters(env: Env, requester: SaveRequester, characters: ImportedCharacter[], now: number) {
   const json = JSON.stringify(characters);
-  const timerId = timerIdOf(requester.editKey);
+  const owner = ownerOf(requester);
 
-  const [, , [sent], ...timer] = await changeTimer<[object, object, { savedCount: number }, ...TimerRows]>(env, requester, [
+  const [, , , [sent], ...timer] = await changeTimer<[object, object, object, { savedCount: number }, ...TimerRows]>(env, requester, [
+    createAccountTimer(owner, now),
     // 넣은 뒤 최대 개수를 넘으면 하나도 넣지 않는다.
     sql`
       INSERT INTO characters (timer_id, create_request_id, nickname, sort_order)
       SELECT t.id, sent.value ->> 'createRequestId', sent.value ->> 'nickname',
         (SELECT COALESCE(MAX(sort_order), 0) FROM characters WHERE timer_id = t.id) + sent.key + 1
       FROM timers t, json_each(${json}) sent
-      WHERE t.edit_key = ${requester.editKey}
+      WHERE t.id = ${owner.timer}
         AND (SELECT COUNT(*) FROM characters WHERE timer_id = t.id) + ${characters.length} <= ${MAX_CHARACTERS}
         AND NOT EXISTS (
           SELECT 1 FROM json_each(${json}) other
@@ -31,17 +33,18 @@ export async function importCharacters(env: Env, requester: SaveRequester, chara
       INSERT INTO boss_records (character_id, boss_id, cleared_at)
       SELECT c.id, b.id, record.value
       FROM json_each(${json}) sent
-      JOIN characters c ON c.timer_id = ${timerId} AND c.create_request_id = sent.value ->> 'createRequestId'
+      JOIN characters c ON c.timer_id = ${owner.timer} AND c.create_request_id = sent.value ->> 'createRequestId'
       JOIN json_each(sent.value, '$.records') record
       JOIN bosses b ON b.id = record.key AND b.is_active = 1
       WHERE changes() > 0`,
     sql`
       SELECT COUNT(*) AS savedCount FROM json_each(${json}) sent
-      JOIN characters c ON c.timer_id = ${timerId} AND c.create_request_id = sent.value ->> 'createRequestId'`,
-    ...timerStatements(requester.editKey),
+      JOIN characters c ON c.timer_id = ${owner.timer} AND c.create_request_id = sent.value ->> 'createRequestId'`,
+    ...timerStatements(owner),
   ]);
 
   const content = toTimerContent(timer);
-  if (characters.length > 0 && !sent?.savedCount) throw new Rejection('invalid_input', 'characters');
+  if (!isOwner(requester, content)) throw notOwner(requester);
+  if (characters.length > 0 && !sent?.savedCount) throw new Rejection('invalid_input', { field: 'characters' });
   return content;
 }

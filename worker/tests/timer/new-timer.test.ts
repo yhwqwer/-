@@ -22,6 +22,6 @@ describe('타이머 만들기와 불러오기', () => {
   test('틀린 키로 불러오면 빈 타이머를 주지 않고 거절한다', async () => {
     const editKey = await createTimer();
     expect((await send('GET /timer', { editKey: crypto.randomUUID() })).code, '빈 타이머를 주면 유저는 기록이 모두 사라진 줄 안다').toBe('no_permission');
-    expect((await send('GET /timer', { editKey, headers: { Authorization: 'Bearer x' } })).code).toBe('login_expired');
+    expect((await send('GET /timer', { editKey, token: 'x' })).code).toBe('login_expired');
   });
 });

@@ -14,9 +14,9 @@ export async function readBody(request: Request, maxSize = NORMAL_SIZE): Promise
   try {
     body = JSON.parse(text);
   } catch {
-    throw new Rejection('invalid_input', 'body');
+    throw new Rejection('invalid_input', { field: 'body' });
   }
-  if (!isObject(body)) throw new Rejection('invalid_input', 'body');
+  if (!isObject(body)) throw new Rejection('invalid_input', { field: 'body' });
   return body;
 }
 
@@ -37,7 +37,7 @@ async function readText(request: Request, maxSize: number) {
   let size = 0;
   for await (const chunk of request.body ?? []) {
     size += chunk.byteLength;
-    if (size > maxSize) throw new Rejection('invalid_input', 'body');
+    if (size > maxSize) throw new Rejection('invalid_input', { field: 'body' });
     text += decoder.decode(chunk, { stream: true });
   }
   return text + decoder.decode();

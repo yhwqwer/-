@@ -7,37 +7,38 @@ import { Rejection } from '../common/rejection';
 import type { ReadRequester, SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
 import type { NewCharacter } from './input';
-
-export const timerIdOf = (editKey: string) => sql`(SELECT id FROM timers WHERE edit_key = ${editKey})`;
+import { createAccountTimer, notOwner, ownerOf, type Owner } from './owner';
 
 // ── 불러오기 ──
 
+type AccountRow = { name: string; avatarUrl: string | null };
 type CharacterRow = { id: number; createRequestId: string; nickname: string };
 type RecordRow = { characterId: number; bossId: string; clearedAt: number };
-export type TimerRows = [Boss, { id: number }, CharacterRow, RecordRow];
+export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow];
 
-export const timerStatements = (editKey: string): Statements<TimerRows> => [
+export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows> => [
   activeBosses,
-  sql`SELECT id FROM timers WHERE edit_key = ${editKey}`,
+  sql`SELECT discord_name AS name, avatar_url AS avatarUrl FROM accounts WHERE id = ${account}`,
+  sql`SELECT id FROM timers WHERE id = ${timer}`,
   sql`
     SELECT id, create_request_id AS createRequestId, nickname
     FROM characters
-    WHERE timer_id = ${timerIdOf(editKey)}
+    WHERE timer_id = ${timer}
     ORDER BY sort_order, id`,
   sql`
     SELECT r.character_id AS characterId, r.boss_id AS bossId, r.cleared_at AS clearedAt
     FROM characters c
     JOIN boss_records r ON r.character_id = c.id
     JOIN bosses b ON b.id = r.boss_id AND b.is_active = 1
-    WHERE c.timer_id = ${timerIdOf(editKey)}`,
+    WHERE c.timer_id = ${timer}`,
 ];
 
-export function toTimerContent([bosses, timers, characters, records]: Results<TimerRows>) {
-  if (timers.length === 0) throw new Rejection('no_permission');
+// 로그인하지 않았으면 account가, 아직 타이머가 없으면 timer가 null이다.
+export function toTimerContent([bosses, [account], timers, characters, records]: Results<TimerRows>) {
   return {
-    account: null,
+    account: account ?? null,
     bosses,
-    timer: {
+    timer: timers.length === 0 ? null : {
       characters: characters.map((character) => ({
         ...character,
         records: Object.fromEntries(
@@ -48,12 +49,16 @@ export function toTimerContent([bosses, timers, characters, records]: Results<Ti
   };
 }
 
+// 로그인이 풀렸거나 수정 키에 맞는 타이머가 없으면 주인이 아니다. 타이머가 아직 없는 계정은 주인이다.
+export const isOwner = (requester: ReadRequester | SaveRequester, { account, timer }: ReturnType<typeof toTimerContent>) =>
+  (requester.kind === 'account' ? account : timer) !== null;
+
 export async function loadTimer(env: Env, requester: ReadRequester) {
-  if (requester.editKey === null) {
-    const [bosses] = await read<[Boss]>(env, requester, [activeBosses]);
-    return { account: null, bosses, timer: null };
-  }
-  return toTimerContent(await read<TimerRows>(env, requester, timerStatements(requester.editKey)));
+  const content = toTimerContent(await read<TimerRows>(env, requester, timerStatements(ownerOf(requester))));
+  const isNewcomer = requester.kind === 'guest' && requester.editKey === null;
+  // 빈 타이머로 답하면 유저는 기록이 모두 사라진 줄 안다.
+  if (!isNewcomer && !isOwner(requester, content)) throw notOwner(requester);
+  return content;
 }
 
 // ── 보스 기록 ──
@@ -65,14 +70,14 @@ export async function saveRecord(env: Env, requester: SaveRequester, characterId
     sql`
       INSERT INTO boss_records (character_id, boss_id, cleared_at)
       SELECT id, ${bossId}, ${clearedAt} FROM characters
-      WHERE id = ${characterId} AND timer_id = ${timerIdOf(requester.editKey)} AND ${bossAccepts(bossId, clearedAt, now)}
+      WHERE id = ${characterId} AND timer_id = ${ownerOf(requester).timer} AND ${bossAccepts(bossId, clearedAt, now)}
       ON CONFLICT (character_id, boss_id) DO UPDATE SET cleared_at = excluded.cleared_at
       RETURNING character_id AS characterId, cleared_at AS clearedAt`,
   ]);
   if (saved) return saved;
 
   const { cooldownMinutes } = await findWhyNotSaved(env, requester, { characterId, bossId });
-  throw isCooldownOver(clearedAt, cooldownMinutes, now) ? new Rejection('invalid_input', 'clearedAt') : unknownReason();
+  throw isCooldownOver(clearedAt, cooldownMinutes, now) ? new Rejection('invalid_input', { field: 'clearedAt' }) : unknownReason();
 }
 
 export async function resetRecord(env: Env, requester: SaveRequester, characterId: number, bossId: string) {
@@ -80,7 +85,7 @@ export async function resetRecord(env: Env, requester: SaveRequester, characterI
     sql`
       DELETE FROM boss_records
       WHERE boss_id = ${bossId}
-        AND character_id = (SELECT id FROM characters WHERE id = ${characterId} AND timer_id = ${timerIdOf(requester.editKey)})
+        AND character_id = (SELECT id FROM characters WHERE id = ${characterId} AND timer_id = ${ownerOf(requester).timer})
         AND EXISTS (SELECT 1 FROM bosses WHERE id = ${bossId} AND is_active = 1)
       RETURNING character_id`,
   ]);
@@ -93,14 +98,16 @@ export async function resetRecord(env: Env, requester: SaveRequester, characterI
 type SavedCharacter = { characterId: number; nickname: string };
 
 // 같은 createRequestId로 이미 만든 캐릭터가 있으면 새로 만들지 않고 이름만 보낸 값으로 바꾼다 (3.2).
-export async function createCharacter(env: Env, requester: SaveRequester, { createRequestId, nickname }: NewCharacter) {
-  const [[saved]] = await changeTimer<[SavedCharacter]>(env, requester, [
+export async function createCharacter(env: Env, requester: SaveRequester, { createRequestId, nickname }: NewCharacter, now: number) {
+  const owner = ownerOf(requester);
+  const [, [saved]] = await changeTimer<[object, SavedCharacter]>(env, requester, [
+    createAccountTimer(owner, now),
     sql`
       INSERT INTO characters (timer_id, create_request_id, nickname, sort_order)
       SELECT t.id, ${createRequestId}, ${nickname},
         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM characters WHERE timer_id = t.id)
       FROM timers t
-      WHERE t.edit_key = ${requester.editKey}
+      WHERE t.id = ${owner.timer}
         AND (
           (SELECT COUNT(*) FROM characters WHERE timer_id = t.id) < ${MAX_CHARACTERS}
           OR EXISTS (SELECT 1 FROM characters WHERE timer_id = t.id AND create_request_id = ${createRequestId})
@@ -111,14 +118,14 @@ export async function createCharacter(env: Env, requester: SaveRequester, { crea
   if (saved) return saved;
 
   const { characterCount } = await findWhyNotSaved(env, requester, {});
-  throw characterCount >= MAX_CHARACTERS ? new Rejection('invalid_input', 'characters') : unknownReason();
+  throw characterCount >= MAX_CHARACTERS ? new Rejection('invalid_input', { field: 'characters' }) : unknownReason();
 }
 
 export async function renameCharacter(env: Env, requester: SaveRequester, characterId: number, nickname: string) {
   const [[saved]] = await changeTimer<[SavedCharacter]>(env, requester, [
     sql`
       UPDATE characters SET nickname = ${nickname}
-      WHERE id = ${characterId} AND timer_id = ${timerIdOf(requester.editKey)}
+      WHERE id = ${characterId} AND timer_id = ${ownerOf(requester).timer}
       RETURNING id AS characterId, nickname`,
   ]);
   if (saved) return saved;
@@ -131,7 +138,7 @@ export async function deleteCharacter(env: Env, requester: SaveRequester, charac
   const [deleted] = await changeTimer<[object]>(env, requester, [
     sql`
       DELETE FROM characters
-      WHERE id = ${characterId} AND timer_id = ${timerIdOf(requester.editKey)}
+      WHERE id = ${characterId} AND timer_id = ${ownerOf(requester).timer}
       RETURNING id`,
   ]);
   // 이미 지운 캐릭터면 성공이다 (3.3). 타이머가 없을 때만 거절한다.
@@ -140,19 +147,19 @@ export async function deleteCharacter(env: Env, requester: SaveRequester, charac
 
 // ── 저장되지 않은 이유 ──
 
-// 바뀐 행이 없을 때만 부른다. 타이머, 캐릭터, 보스가 없으면 여기서 거절한다.
+// 바뀐 행이 없을 때만 부른다. 주인이 아니거나 캐릭터, 보스가 없으면 여기서 거절한다.
 async function findWhyNotSaved(env: Env, requester: SaveRequester, { characterId, bossId }: { characterId?: number; bossId?: string }) {
-  type Row = { hasTimer: number; hasCharacter: number; cooldownMinutes: number | null; characterCount: number };
-  const timerId = timerIdOf(requester.editKey);
+  type Row = { isOwner: number; hasCharacter: number; cooldownMinutes: number | null; characterCount: number };
+  const { account, timer } = ownerOf(requester);
   const [[row]] = await read<[Row]>(env, requester, [
     sql`
       SELECT
-        ${timerId} IS NOT NULL AS hasTimer,
-        EXISTS (SELECT 1 FROM characters WHERE id = ${characterId ?? null} AND timer_id = ${timerId}) AS hasCharacter,
+        ${requester.kind === 'account' ? account : timer} IS NOT NULL AS isOwner,
+        EXISTS (SELECT 1 FROM characters WHERE id = ${characterId ?? null} AND timer_id = ${timer}) AS hasCharacter,
         (SELECT cooldown_minutes FROM bosses WHERE id = ${bossId ?? null} AND is_active = 1) AS cooldownMinutes,
-        (SELECT COUNT(*) FROM characters WHERE timer_id = ${timerId}) AS characterCount`,
+        (SELECT COUNT(*) FROM characters WHERE timer_id = ${timer}) AS characterCount`,
   ]);
-  if (!row?.hasTimer) throw new Rejection('no_permission');
+  if (!row?.isOwner) throw notOwner(requester);
   if (characterId !== undefined && !row.hasCharacter) throw new Rejection('character_gone');
   if (bossId !== undefined && row.cooldownMinutes === null) throw new Rejection('boss_gone');
   return { cooldownMinutes: row.cooldownMinutes ?? 0, characterCount: row.characterCount };

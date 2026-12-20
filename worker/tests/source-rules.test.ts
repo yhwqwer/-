@@ -6,7 +6,7 @@ const files = import.meta.glob<string>('../src/**/*.ts', { query: '?raw', import
 
 const RULES: { pattern: RegExp; allowedIn: string[]; inComments?: boolean; message: string }[] = [
   {
-    pattern: /\bas\s+(\w+\s+as\s+)?(Save|Read|New)Requester\b|(?<!\w)<(Save|Read|New)Requester>/,
+    pattern: /\bas\s+(\w+\s+as\s+)?(Account|Save|Read|New)Requester\b|(?<!\w)<(Account|Save|Read|New)Requester>/,
     allowedIn: ['common/requester.ts'],
     message: '확인 함수를 거치지 않고 "확인된 사람"을 만들었다: 권한이 없는 사람이 타이머를 바꿀 수 있다',
   },

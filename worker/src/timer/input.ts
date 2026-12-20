@@ -56,4 +56,4 @@ export function readImportedCharacters({ characters }: Body, now: number): Impor
 
 const isPositiveInteger = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
-const invalid = (field: string) => new Rejection('invalid_input', field);
+const invalid = (field: string) => new Rejection('invalid_input', { field });

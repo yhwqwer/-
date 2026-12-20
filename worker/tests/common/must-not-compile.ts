@@ -9,9 +9,11 @@ export function mustNotCompile(env: Env, saver: SaveRequester, reader: ReadReque
 
   // 누가 보냈는지 확인하지 않았다.
   // @ts-expect-error
-  save(env, { editKey: 'x' }, [ok]);
+  save(env, { kind: 'guest', editKey: 'x' }, [ok]);
   // @ts-expect-error
-  read(env, { editKey: null }, [ok]);
+  save(env, { kind: 'account', accountId: 'x', tokenVersion: 1 }, [ok]);
+  // @ts-expect-error
+  read(env, { kind: 'guest', editKey: null }, [ok]);
   // @ts-expect-error
   saveNew(env, {}, [ok]);
 
