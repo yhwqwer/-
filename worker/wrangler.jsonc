@@ -7,13 +7,13 @@
 
   "env": {
     "dev": {
-      // SITE_URL: 사이트의 첫 주소. 여기서 온 요청만 받고, 디스코드에서 로그인한 뒤 여기로 돌아온다. 개발 사이트를 만들면 그 주소로 바꾼다.
-      // DISCORD_CLIENT_ID: 디스코드 앱을 만든 뒤 실제 값으로 바꾼다. 공개되어도 되는 값이다.
+      // SITE_URL: 사이트의 첫 주소. 여기서 온 요청만 받고, 디스코드에서 로그인한 뒤 여기로 돌아온다.
+      // 여기 적은 값은 내 컴퓨터에서 쓴다. 배포할 때는 deploy.yml이 실제 값으로 바꾼다.
       "vars": { "SITE_URL": "http://localhost:5173/", "DISCORD_CLIENT_ID": "0" },
       "secrets": { "required": ["DISCORD_CLIENT_SECRET", "JWT_KEY"] }, // 값은 저장소에 두지 않는다
-      // D1을 만든 뒤 database_id를 실제 값으로 바꾼다.
+      // database_id는 공개되어도 되는 값이다. 운영용은 D1을 만든 뒤 실제 값으로 바꾼다.
       "d1_databases": [
-        { "binding": "DB", "database_name": "maple-boss-timer-dev", "database_id": "00000000-0000-0000-0000-000000000001" }
+        { "binding": "DB", "database_name": "maple-boss-timer-dev", "database_id": "2be4bae6-6696-4a9c-9288-c47dc1d9e993" }
       ],
       // 요청 수 제한. 기준은 요구사항 7장에 있다. period는 초다.
       "ratelimits": [

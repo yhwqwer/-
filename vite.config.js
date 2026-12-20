@@ -6,14 +6,19 @@ import { defineConfig } from 'vite';
 // 배포할 때 바꾸는 값. 환경 변수로 정하지 않으면 index.html에 적힌 내 컴퓨터용 값을 쓴다.
 //   API_URL            사이트가 요청을 보낼 서버의 주소
 //   DISCORD_CLIENT_ID  디스코드 앱의 번호
-const { API_URL, DISCORD_CLIENT_ID } = process.env;
+//   DEV_SITE           1이면 개발 사이트. 개발용이라고 적고, 검색에 나오지 않게 한다.
+const { API_URL, DISCORD_CLIENT_ID, DEV_SITE } = process.env;
 
 const settings = {
   name: 'settings',
   transformIndexHtml(html) {
     if (API_URL && (!API_URL.startsWith('https://') || new URL(API_URL).origin !== API_URL)) throw new Error(`API_URL은 "https://주소" 형식이어야 합니다: ${API_URL}`);
     if (DISCORD_CLIENT_ID && !/^\d+$/.test(DISCORD_CLIENT_ID)) throw new Error(`DISCORD_CLIENT_ID는 숫자여야 합니다: ${DISCORD_CLIENT_ID}`);
-    return setMeta(setMeta(html, 'api-url', API_URL), 'discord-client-id', DISCORD_CLIENT_ID);
+    const page = setMeta(setMeta(html, 'api-url', API_URL), 'discord-client-id', DISCORD_CLIENT_ID);
+    if (!DEV_SITE) return page;
+    return page
+      .replace('<title>', '<meta name="robots" content="noindex">\n    <title>[개발용] ')
+      .replace('<body>', '<body>\n\n    <div class="dev-site">개발용 사이트예요. 기록이 예고 없이 지워질 수 있어요.</div>');
   },
 };
 

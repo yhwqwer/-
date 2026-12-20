@@ -1,0 +1,8 @@
+// 개발 사이트 설정. 빌드한 index.html을 Cloudflare에 올린다. 운영 사이트는 GitHub Pages를 쓴다.
+// 주소: https://maple-boss-timer-dev.<계정의 workers.dev 이름>.workers.dev/
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "maple-boss-timer-dev",
+  "compatibility_date": "2026-12-15",
+  "assets": { "directory": "../dist" }
+}
