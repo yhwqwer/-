@@ -58,16 +58,17 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
     showTimeLeft();
   }
 
-  // saving이면 저장이 끝날 때까지 누를 수 없고, 캐릭터가 없어도 누를 수 없다.
+  // saving이면 그 카드를, savingFirst면 모든 카드를 저장이 끝날 때까지 누를 수 없다.
   // 수정할 수 없는 타이머면 버튼을 숨긴다.
-  function showButtons(card, { saving, mode, hasCharacter }) {
+  function showButtons(card, { saving, savingFirst, mode, unsaved }) {
     card.buttons.hidden = mode !== 'ready' && mode !== 'loading';
     card.recordNow.textContent = saving ? '⏳ 저장 중...' : '⚔️ 지금 격파 완료';
-    for (const button of [card.recordNow, card.recordAt, card.reset]) button.disabled = saving || mode !== 'ready' || !hasCharacter;
+    for (const button of [card.recordNow, card.recordAt, card.reset]) button.disabled = saving || savingFirst || mode !== 'ready';
+    if (unsaved) card.reset.disabled = true; // 서버에 없어서 지울 기록이 없다
   }
 
   return {
-    show({ bosses, selected, saving, messages, mode }) {
+    show({ bosses, selected, saving, savingFirst, messages, mode }) {
       // 보스 목록이 그대로면 카드를 다시 만들지 않는다.
       if (JSON.stringify(bosses) !== shownBosses) {
         shownBosses = JSON.stringify(bosses);
@@ -78,10 +79,10 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
 
       for (const boss of bosses) {
         const card = cards.get(boss.id);
-        const id = cardId(selected?.id, boss.id);
+        const id = cardId(selected.id, boss.id);
         const notice = messages.get(id);
-        showRecord(card, boss, selected?.records[boss.id]);
-        showButtons(card, { saving: saving.has(id), mode, hasCharacter: selected !== null });
+        showRecord(card, boss, selected.records[boss.id]);
+        showButtons(card, { saving: saving.has(id), savingFirst, mode, unsaved: selected.unsaved });
         card.message.hidden = !notice;
         card.message.textContent = notice?.line ?? '';
         card.message.dataset.kind = notice?.kind ?? '';

@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BOSSES, answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { HOUR, MINUTE, NOW, openSite, shownTime } from './open-site.js';
+import { FIRST, HOUR, MINUTE, NOW, openSite, shownTime } from './open-site.js';
 
 // 기록이 하나 있는 유저의 브라우저
 async function openWithRecord(t) {
   const site = await openSite(t);
-  await site.addCharacter('달빛궁수');
+  await site.start('달빛궁수');
   await site.recordNow('zakum');
   return site;
 }
@@ -16,10 +16,11 @@ const onlyTimer = (server) => [...server.timers.values()][0];
 test('101: 페이지를 열기만 하면 저장하지 않는다', async (t) => {
   const site = await openSite(t);
   assert.equal(site.mode(), 'ready');
-  assert.deepEqual(site.nicknames(), []);
+  assert.deepEqual(site.nicknames(), [FIRST], '처음 온 유저가 무엇을 눌러야 할지 알 수 없음');
   assert.equal(site.canAdd(), true);
-  assert.equal(site.canRecord('zakum'), false, '캐릭터가 없는데 기록할 수 있음');
+  assert.equal(site.canRecord('zakum'), true);
   await site.returnToTab();
+  assert.deepEqual((await site.reopen()).nicknames(), [FIRST]);
   assert.deepEqual(site.server.saves(), [], '빈 타이머를 저장함: 쓰지 않는 유저의 데이터가 DB에 쌓이는 것을 막기 위한 규칙');
 });
 
@@ -173,8 +174,8 @@ test('133: 서버에 없는 타이머면 새로 시작할 수 있고, 확인하�
   await site.pressStatusButton();
   await site.accept();
   assert.equal(site.mode(), 'ready');
-  assert.deepEqual(site.nicknames(), []);
-  await site.addCharacter('새로시작');
+  assert.deepEqual(site.nicknames(), [FIRST]);
+  await site.start('새로시작');
   assert.deepEqual(onlyTimer(site.server).characters.map(({ nickname }) => nickname), ['새로시작']);
 });
 
@@ -185,7 +186,7 @@ test('133: 다른 탭에서 이미 새로 시작했으면 그 타이머를 연�
   const otherTab = await first.reopen();
   await otherTab.pressStatusButton();
   await otherTab.accept();
-  await otherTab.addCharacter('새로시작');
+  await otherTab.start('새로시작');
   // 진짜 브라우저에서는 두 탭이 같은 저장 공간을 쓴다.
   for (const [key, value] of Object.entries(otherTab.stored())) site.window.localStorage.setItem(key, value);
 

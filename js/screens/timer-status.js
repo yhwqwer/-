@@ -1,4 +1,4 @@
-// 타이머 위에 보여주는 안내: 불러오는 중, 로그인하는 중, 서버 장애, 열 수 없는 타이머, 캐릭터가 없는 타이머, 미뤄 둔 합치기.
+// 타이머 위에 보여주는 안내: 불러오는 중, 로그인하는 중, 서버 장애, 열 수 없는 타이머, 미뤄 둔 합치기.
 
 import { statusNotice } from '../notices.js';
 import { makeMovingScreen } from './login.js';

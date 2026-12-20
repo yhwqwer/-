@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_CHARACTERS } from '../js/timer-rules.js';
 import { answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { NOW, SITE, openSite } from './open-site.js';
+import { FIRST, NOW, SITE, openSite } from './open-site.js';
 
 const LOST = '로그인하지 않고 쓰던 기록을 잃는 것을 막기 위한 규칙';
 const EDIT_KEY = 'bossTimer.editKey';
@@ -18,7 +18,7 @@ const guestTimer = (server) => [...server.timers.values()][0];
 async function logInWith(t, { guest, account }) {
   const first = await openSite(t);
   if (guest > 0) {
-    await first.addCharacter('브라우저1');
+    await first.start('브라우저1');
     guestTimer(first.server).characters.push(...makeCharacters(guest - 1, '더', 100));
   }
   first.server.accounts.set('me', accountWith(account));
@@ -32,7 +32,7 @@ function copyStorage(from, to) {
 
 test('201: 처음 로그인하면 이 브라우저의 타이머가 묻지 않고 계정으로 옮겨진다', async (t) => {
   const first = await openSite(t);
-  await first.addCharacter('달빛궁수');
+  await first.start('달빛궁수');
   await first.recordNow('zakum');
   const site = await first.logIn('me');
 
@@ -51,7 +51,7 @@ test('201: 처음 로그인하면 이 브라우저의 타이머가 묻지 않고
 
 test('211, 214: identify만 요청하고, 돌아온 state가 다르면 로그인하지 않는다', async (t) => {
   const first = await openSite(t);
-  await first.addCharacter('달빛궁수');
+  await first.start('달빛궁수');
   await first.askLogIn();
   await first.accept();
   const sent = first.sentTo();
@@ -73,7 +73,7 @@ test('211, 214: identify만 요청하고, 돌아온 state가 다르면 로그인
 
 test('213: 디스코드에서 취소하면 로그인 모달을 다시 열어 알리고, 닫으면 계속 쓸 수 있다', async (t) => {
   const first = await openSite(t);
-  await first.addCharacter('달빛궁수');
+  await first.start('달빛궁수');
   await first.askLogIn();
   await first.accept();
   const site = await first.returnFromDiscord({ error: 'access_denied' });
@@ -89,7 +89,7 @@ test('213: 디스코드에서 취소하면 로그인 모달을 다시 열어 알
 
 test('207: 로그인하는 동안 로딩 화면을 보여주고, 탭으로 돌아와도 따로 불러오지 않는다', async (t) => {
   const first = await openSite(t);
-  await first.addCharacter('달빛궁수');
+  await first.start('달빛궁수');
   const late = hold();
   first.server.plan('POST /login', late);
   const loads = first.server.sent('GET /timer').length;
@@ -111,7 +111,7 @@ test('208, 219: 로그인하지 못하면 다시 보내지 않고 로그인 모�
     [reject('discord_unavailable'), 'discord_unavailable'], [reject('too_many_requests'), 'too_many_requests'], [reject('invalid_input', { field: 'code' }), 'invalid_input'],
   ]) {
     const first = await openSite(t);
-    await first.addCharacter('달빛궁수');
+    await first.start('달빛궁수');
     first.server.plan('POST /login', how);
     const site = await first.logIn('me');
     await site.pass(5000);
@@ -127,7 +127,7 @@ test('208, 219: 로그인하지 못하면 다시 보내지 않고 로그인 모�
 
 test('204: 옮겼지만 응답을 받지 못했으면, 다시 로그인했을 때 계정의 타이머가 나온다', async (t) => {
   const first = await openSite(t);
-  await first.addCharacter('달빛궁수');
+  await first.start('달빛궁수');
   first.server.plan('POST /login', lost);
   const failed = await first.logIn('me');
   assert.equal(failed.mode(), 'no_permission');
@@ -141,6 +141,15 @@ test('241: 한쪽에만 캐릭터가 있으면 묻지 않는다', async (t) => {
   const site = await logInWith(t, { guest: 0, account: 2 });
   assert.equal(site.modalKind(), null);
   assert.deepEqual(site.nicknames(), ['계정1', '계정2']);
+});
+
+test('163: 캐릭터가 없는 계정으로 로그인해도 첫 캐릭터가 보이고, 기록하면 계정에 저장한다', async (t) => {
+  const site = await logInWith(t, { guest: 0, account: 0 });
+  assert.deepEqual(site.nicknames(), [FIRST]);
+  await site.recordNow('zakum');
+  const [saved, ...others] = site.server.accounts.get('me').characters;
+  assert.deepEqual([saved.nickname, saved.records, others], [FIRST, { zakum: NOW }, []]);
+  assert.equal(site.server.timers.size, 0, '로그인했는데 로그인하지 않은 유저의 타이머를 만듦');
 });
 
 test('202, 242: 양쪽에 캐릭터가 있으면 고를 때까지 묻고, 고르기 전에는 기록을 바꾸지 않는다', async (t) => {
@@ -189,7 +198,7 @@ test('210: 합치지 않으면 이 브라우저의 기록을 지우고, 로그�
   assert.deepEqual(site.nicknames(), ['계정1']);
   assert.equal(site.server.timers.size, 0);
   await site.logOut();
-  assert.deepEqual(site.nicknames(), []);
+  assert.deepEqual(site.nicknames(), [FIRST]);
   assert.equal(site.mode(), 'ready');
 });
 
@@ -286,7 +295,7 @@ test('로그인하는 동안 다른 탭에서 만든 타이머는 로그아웃�
   first.server.plan('POST /login', late);
   const site = await first.logIn('me');
   const otherTab = await site.reopen();
-  await otherTab.addCharacter('다른탭');
+  await otherTab.start('다른탭');
   copyStorage(otherTab, site);
   await site.noticeStorage();
   assert.equal(site.isMoving(), true);
@@ -363,7 +372,7 @@ test('첫 타이머를 만드는 중에 로그인하면, 수정 키를 받은 �
   const site = await openSite(t);
   const late = hold();
   site.server.plan('POST /timer/new', late);
-  await site.addCharacter('달빛궁수');
+  await site.start('달빛궁수');
   await site.askLogIn();
   await site.accept();
   assert.equal(site.sentTo(), null, `수정 키를 받기 전에 떠남: ${LOST}`);
@@ -440,7 +449,7 @@ test('221: 로그아웃하면 토큰과 사본을 지운다. 다른 기기는 �
   const phone = await site.reopen();
   await site.logOut();
   assert.equal(site.canLogIn(), true);
-  assert.deepEqual(site.nicknames(), [], LEFT);
+  assert.deepEqual(site.nicknames(), [FIRST], LEFT);
   assert.ok(!JSON.stringify(site.stored()).includes('계정1'), LEFT);
   assert.ok(!JSON.stringify(site.stored()).includes('me/1'), '로그인 토큰이 브라우저에 남음');
   await site.addCharacter('새로');
@@ -460,7 +469,7 @@ test('221: 저장하거나 불러오는 중에 로그아웃해도, 늦게 온 �
     assert.deepEqual(site.nicknames(), [], LEFT); // 응답을 기다리지 않고 바로 치운다
     late.release();
     await site.settle();
-    assert.deepEqual(site.nicknames(), [], LEFT);
+    assert.deepEqual(site.nicknames(), [FIRST], LEFT);
     assert.ok(!JSON.stringify(site.stored()).includes('계정1'), LEFT);
     assert.equal(site.mode(), 'ready');
     assert.equal(site.modalKind(), null);
@@ -488,7 +497,7 @@ test('221: 저장하는 중에 다른 탭에서 로그아웃하면, 늦게 온 �
   copyStorage(otherTab, site);
   late.release();
   await site.settle();
-  assert.deepEqual(site.nicknames(), [], LEFT);
+  assert.deepEqual(site.nicknames(), [FIRST], LEFT);
   assert.ok(!JSON.stringify(site.stored()).includes('계정1'), LEFT);
 });
 
@@ -498,7 +507,7 @@ test('227: 나란히 열어 둔 창에서 로그아웃하면 이 창의 기록�
   await otherWindow.logOut();
   copyStorage(otherWindow, site);
   await site.noticeStorage();
-  assert.deepEqual(site.nicknames(), [], LEFT);
+  assert.deepEqual(site.nicknames(), [FIRST], LEFT);
   assert.equal(site.canLogIn(), true);
 });
 
@@ -559,7 +568,7 @@ test('저장하는 중에 로그아웃하면 다시 보내는 것도, 순서를 
   await waiting.settle();
   assert.deepEqual(waiting.server.accounts.get('me').characters.map(({ nickname }) => nickname), ['계정2']);
   assert.equal(waiting.modalKind(), null);
-  assert.deepEqual(waiting.nicknames(), [], LEFT);
+  assert.deepEqual(waiting.nicknames(), [FIRST], LEFT);
 });
 
 test('221: 서버와 끊겨 있어도 로그아웃할 수 있다', async (t) => {
@@ -586,7 +595,7 @@ test('222, 223: 모든 기기에서 로그아웃하거나 탈퇴하면 이 브�
     assert.equal(site.mode(), 'ready');
     assert.equal(site.modalKind(), null);
     assert.equal(site.canLogIn(), true);
-    assert.deepEqual(site.nicknames(), [], LEFT);
+    assert.deepEqual(site.nicknames(), [FIRST], LEFT);
   }
 });
 

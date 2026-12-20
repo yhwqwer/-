@@ -2,20 +2,22 @@
 //   saved  서버가 확인해 준 내용. 브라우저에도 사본으로 남긴다.
 //   early  서버가 확인하기 전에 먼저 보여주는 변경 (3.3). 저장에 실패하면 빼기만 하면 원래대로 돌아간다.
 
+// 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
+const FIRST_CHARACTER = { id: 'first', nickname: '닉네임', records: {}, unsaved: true };
+
 const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] };
 
 export function createScreenState() {
   let saved = EMPTY;
   const early = new Set(); // { id, nickname } 또는 { id, deleted: true }
-  let selected = { id: null, index: 0 }; // 캐릭터가 없으면 id가 null이다
+  let selected = { id: null, index: 0 }; // 보여줄 내용이 없으면 id가 null이다
 
   function characters() {
-    const shown = new Map(saved.characters.map((character) => [character.id, { ...character }]));
-    for (const { id, nickname, deleted } of early) {
-      if (deleted) shown.delete(id);
-      else if (shown.has(id)) shown.get(id).nickname = nickname;
-    }
-    return [...shown.values()];
+    const deleted = new Set([...early].filter((change) => change.deleted).map(({ id }) => id));
+    const left = saved.characters.filter(({ id }) => !deleted.has(id));
+    const shown = left.length === 0 && state.hasContent ? [FIRST_CHARACTER] : left;
+    const nicknames = new Map([...early].filter((change) => !change.deleted).map(({ id, nickname }) => [id, nickname]));
+    return shown.map((character) => ({ ...character, nickname: nicknames.get(character.id) ?? character.nickname }));
   }
 
   // 내용이 바뀔 때마다 부른다. 선택한 캐릭터가 사라졌으면 그 자리의 캐릭터를 선택한다.
@@ -48,8 +50,12 @@ export function createScreenState() {
     get loadedAt() { return saved.loadedAt; },
     get account() { return saved.account ?? null; }, // 디스코드 이름과 사진
     get bosses() { return saved.bosses; },
+    // 저장된 캐릭터가 없으면 아직 저장하지 않은 첫 캐릭터(unsaved) 하나다.
     get characters() { return characters(); },
-    // 선택한 캐릭터. 캐릭터가 없으면 null
+    get savedCount() { return characters().filter(({ unsaved }) => !unsaved).length; },
+    // 첫 캐릭터를 저장하는 중인지. 끝날 때까지 다른 저장을 막는다. 함께 보내면 캐릭터가 두 개 생긴다.
+    get savingFirst() { return state.savedCount === 0 && (state.adding || state.saving.size > 0 || early.size > 0); },
+    // 선택한 캐릭터. 보여줄 내용이 없으면 null
     get selected() {
       const character = characters()[selected.index];
       return character ? { ...character, number: selected.index + 1 } : null;

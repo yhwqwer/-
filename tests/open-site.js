@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 export const MINUTE = 60 * 1000;
 export const HOUR = 60 * MINUTE;
+export const FIRST = '닉네임'; // 저장된 캐릭터가 없을 때 보여주는 캐릭터 (T-18)
 export const SITE = 'https://example.test/-/';
 export const NOW = new Date('2026-12-20T12:00:00').getTime();
 
@@ -112,6 +113,12 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     async noticeStorage() {
       window.dispatchEvent(new window.Event('storage'));
       await settle();
+    },
+    // 처음 온 유저가 첫 캐릭터의 닉네임을 바꿔 저장한다.
+    async start(nickname) {
+      window.prompt = () => nickname;
+      await site.rename();
+      window.prompt = ask;
     },
     reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, beforeRun, ...options }),
     ...makeUi(window.document, settle),

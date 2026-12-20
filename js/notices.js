@@ -49,12 +49,15 @@ export const ownerChangedNotice = { kind: 'owner_changed', title: '처리하지 
 
 export const notEditableNotice = { kind: 'not_editable', title: '저장하지 못했어요', text: '지금은 타이머를 수정할 수 없어요. 잠시 뒤 다시 해 주세요.' };
 
-// 보고 있던 캐릭터가 최신 내용에 없을 때. shown: 이제 보여줄 캐릭터. 없으면 null
+// 아직 저장하지 않은 첫 캐릭터에 기록하려고 시각을 고르는 사이에, 다른 탭이나 기기에서 캐릭터를 만들었을 때
+export const firstMadeNotice = { kind: 'first_made', title: '저장하지 않았어요', text: '다른 탭이나 기기에서 먼저 캐릭터를 만들었어요. 지금 보이는 캐릭터를 확인하고 다시 기록해 주세요.' };
+
+// 보고 있던 캐릭터가 최신 내용에 없을 때. shown: 이제 보여줄 캐릭터
 export function selectedGoneNotice(gone, shown) {
   return {
     kind: 'selected_gone',
     title: REJECTED.character_gone.title,
-    text: `보고 있던 '${gone.nickname}' 캐릭터를 다른 곳에서 지웠어요.${shown ? ` 이제 '${shown.nickname}' 캐릭터가 보여요.` : ''}`,
+    text: `보고 있던 '${gone.nickname}' 캐릭터를 다른 곳에서 지웠어요. 이제 '${shown.nickname}' 캐릭터가 보여요.`,
   };
 }
 
@@ -183,13 +186,10 @@ function postponedMergeNotice(guestCount, toDelete) {
 }
 
 // 타이머 위에 보여준다. 수정할 수 없는 이유이거나, 다음에 할 일의 안내다.
-export function statusNotice({ mode, hasContent, loadedAt, characters, postponedMerge }, now) {
+export function statusNotice({ mode, hasContent, loadedAt, savedCount, postponedMerge }, now) {
   switch (mode) {
     case 'ready':
-      if (postponedMerge !== null) return postponedMergeNotice(postponedMerge, countToDelete(characters.length, postponedMerge));
-      return characters.length === 0
-        ? { title: '캐릭터를 추가해 주세요', text: '캐릭터를 추가하면 보스를 잡은 시각을 기록할 수 있어요.' }
-        : null;
+      return postponedMerge === null ? null : postponedMergeNotice(postponedMerge, countToDelete(savedCount, postponedMerge));
     case 'offline':
       return {
         title: '서버에 연결할 수 없어요',

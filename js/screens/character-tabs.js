@@ -22,13 +22,14 @@ export function createCharacterTabs({ document, onSelect, onAdd, onRename, onDel
   }
 
   return {
-    show({ mode, hasContent, characters, selected, adding }) {
+    show({ mode, hasContent, characters, selected, adding, savingFirst }) {
       controls.hidden = !hasContent;
       const readOnly = mode !== 'ready' && mode !== 'loading';
       editBox.hidden = !selected;
       actions.hidden = readOnly;
-      for (const button of [addButton, renameButton, deleteButton]) button.disabled = mode !== 'ready';
+      for (const button of [addButton, renameButton, deleteButton]) button.disabled = mode !== 'ready' || savingFirst;
       if (adding) addButton.disabled = true;
+      if (selected?.unsaved) deleteButton.disabled = true; // 서버에 없어서 지울 것이 없다
       addButton.textContent = adding ? '⏳ 추가 중...' : '＋ 캐릭터 추가';
 
       const tabs = characters.map((character, i) => makeTab(character, i + 1, character.id === selected.id));

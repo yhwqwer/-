@@ -1,7 +1,7 @@
 # DB 스키마
 
 > 상태: 초안 v17 (2026-12-20)
-> 기준: [요구사항 초안 v45](multi-device-requirements.md)
+> 기준: [요구사항 초안 v46](multi-device-requirements.md)
 > DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 한눈에 보기

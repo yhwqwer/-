@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH } from '../js/timer-rules.js';
 import { BOSSES, answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { HOUR, MINUTE, NOW, openSite, shownTime } from './open-site.js';
+import { FIRST, HOUR, MINUTE, NOW, openSite, shownTime } from './open-site.js';
 
 const timerOf = (server) => {
   assert.equal(server.timers.size, 1, '타이머가 하나가 아님: 첫 번째 타이머의 기록을 잃는 것을 막기 위한 규칙');
@@ -18,22 +18,95 @@ const addFromOtherDevice = (server, nickname, records = {}) => {
 async function openSaved(t, answers = []) {
   const left = [...answers];
   const site = await openSite(t, { ask: () => left.shift() ?? null });
-  await site.addCharacter('달빛궁수');
+  await site.start('달빛궁수');
   await site.recordNow('zakum');
   await site.recordNow('pianus');
   site.server.requests.length = 0;
   return site;
 }
 
+// ── 첫 캐릭터 ──
+
+test('102: 처음 온 유저가 기록하거나 닉네임을 바꾸거나 캐릭터를 추가하면, 보이던 첫 캐릭터부터 저장한다', async (t) => {
+  const acts = [
+    [(site) => site.recordNow('zakum'), [{ nickname: FIRST, records: { zakum: NOW } }]],
+    [(site) => site.recordAt('zakum', NOW - HOUR), [{ nickname: FIRST, records: { zakum: NOW - HOUR } }]],
+    [(site) => site.start('달빛궁수'), [{ nickname: '달빛궁수', records: {} }]],
+    [(site) => site.addCharacter(' 별빛법사 '), [{ nickname: FIRST, records: {} }, { nickname: '별빛법사', records: {} }]],
+  ];
+  for (const [act, expected] of acts) {
+    const site = await openSite(t);
+    await act(site);
+    assert.deepEqual(savedCharacters(site.server), expected);
+    const nicknames = expected.map(({ nickname }) => nickname);
+    assert.equal(site.selectedNickname(), nicknames.at(-1));
+    for (const shown of [site, await site.reopen()]) assert.deepEqual(shown.nicknames(), nicknames);
+  }
+});
+
+test('102: 첫 캐릭터로 아무것도 바꾸지 않으면 저장하지 않는다', async (t) => {
+  const site = await openSite(t);
+  await site.start(FIRST);
+  await site.reset('zakum');
+  await site.askDelete();
+  await site.askRecordAt('zakum');
+  await site.cancel();
+  await site.askAdd();
+  await site.cancel();
+  assert.equal(site.modalKind(), null);
+  assert.deepEqual(site.server.saves(), [], '쓰지 않는 유저의 데이터가 DB에 쌓이는 것을 막기 위한 규칙');
+});
+
+test('161: 첫 캐릭터를 저장하는 동안 다른 버튼을 눌러도 캐릭터는 하나만 생긴다', async (t) => {
+  for (const route of ['POST /timer/new', 'POST /timer/character/new']) {
+    for (const act of [(site) => site.recordNow('zakum'), (site) => site.start('달빛궁수')]) {
+      const site = await openSite(t);
+      const late = hold();
+      site.server.plan(route, late);
+      await act(site);
+      await site.recordNow('pianus');
+      await site.start('별빛법사');
+      assert.equal(site.canAdd(), false);
+      late.release();
+      await site.settle();
+      assert.equal(timerOf(site.server).characters.length, 1);
+      await site.recordNow('pianus');
+      assert.equal(timerOf(site.server).characters[0].records.pianus, NOW, '저장이 끝났는데 버튼을 누를 수 없음');
+    }
+  }
+});
+
+test('162: 첫 캐릭터를 저장했는지 확인하지 못하면 알리고, 다시 눌러도 캐릭터는 하나만 남는다', async (t) => {
+  for (const route of ['POST /timer/new', 'POST /timer/character/new', 'POST /timer/record']) {
+    const site = await openSite(t);
+    site.server.plan(route, lost, lost);
+    await site.recordNow('zakum');
+    assert.equal(site.messageOf('zakum') || site.modalKind(), route === 'POST /timer/new' ? 'unconfirmed_first' : 'unconfirmed', route);
+    if (site.modalKind()) await site.accept();
+    assert.deepEqual(site.nicknames(), [FIRST]);
+    await site.recordNow('zakum');
+    assert.deepEqual(savedCharacters(site.server), [{ nickname: FIRST, records: { zakum: NOW } }]);
+  }
+});
+
+test('164: 첫 캐릭터의 시각을 고르는 사이에 다른 탭에서 캐릭터를 만들었으면, 또 만들지 않고 알린다', async (t) => {
+  const site = await openSite(t);
+  const otherTab = await site.reopen();
+  await site.askRecordAt('zakum');
+  await otherTab.recordNow('pianus');
+  for (const [key, value] of Object.entries(otherTab.stored())) site.window.localStorage.setItem(key, value);
+  await site.noticeStorage();
+  await site.chooseTime(NOW - HOUR);
+  assert.equal(site.modalKind(), 'first_made', '답한 내용이 말없이 버려짐');
+  assert.deepEqual(savedCharacters(site.server), [{ nickname: FIRST, records: { pianus: NOW } }]);
+});
+
 // ── 캐릭터 추가하기 ──
 
-test('102: 첫 캐릭터를 추가하면 타이머를 만들어 저장하고, 수정 키는 브라우저에만 둔다', async (t) => {
+test('102: 처음 저장할 때 타이머를 만들고, 수정 키는 브라우저에만 둔다', async (t) => {
   const site = await openSite(t);
-  await site.addCharacter('  달빛궁수 ');
-  assert.deepEqual(site.server.saves().map(({ route }) => route), ['POST /timer/new', 'POST /timer/character/new']);
   await site.recordNow('zakum');
-
-  assert.deepEqual(savedCharacters(site.server), [{ nickname: '달빛궁수', records: { zakum: NOW } }]);
+  assert.deepEqual(site.server.saves().map(({ route }) => route), ['POST /timer/new', 'POST /timer/character/new', 'POST /timer/record']);
   assert.equal(site.server.sent('POST /timer/record')[0].clearedAt, undefined, '격파 완료의 시각을 서버가 아니라 기기의 시계로 정함');
   assert.ok(site.server.saves().every(({ keepalive }) => keepalive), '저장하는 중에 페이지를 닫으면 요청이 취소됨');
 
@@ -44,8 +117,8 @@ test('102: 첫 캐릭터를 추가하면 타이머를 만들어 저장하고, �
 
 test('111: 여러 캐릭터를 추가하고 뒤쪽부터 기록해도 추가한 순서가 그대로다', async (t) => {
   const first = await openSite(t);
-  const nicknames = ['가', '나', '다', '라'];
-  for (const nickname of nicknames) {
+  const nicknames = [FIRST, '나', '다', '라'];
+  for (const nickname of nicknames.slice(1)) {
     await first.addCharacter(nickname);
     assert.equal(first.selectedNickname(), nickname, '추가한 캐릭터가 선택되지 않음');
   }
@@ -115,7 +188,7 @@ test('닉네임을 정하지 않고 닫거나 쓸 수 없는 닉네임이면 추
   await site.pressEnter({ isComposing: true });
   assert.deepEqual(site.server.saves(), [], '한글을 조합하는 중에 누른 Enter로 추가함');
   await site.pressEnter();
-  assert.deepEqual(site.nicknames(), [longest]);
+  assert.deepEqual(site.nicknames(), [FIRST, longest]);
 });
 
 test('126: 타이머를 만드는 요청의 응답을 받지 못하면, 다시 추가해도 같은 타이머를 쓴다', async (t) => {
@@ -124,13 +197,13 @@ test('126: 타이머를 만드는 요청의 응답을 받지 못하면, 다시 �
   await first.addCharacter('달빛궁수');
   assert.equal(first.modalKind(), 'unconfirmed_first');
   await first.accept();
-  assert.deepEqual(first.nicknames(), []);
+  assert.deepEqual(first.nicknames(), [FIRST]);
   assert.equal(first.canAdd(), true);
   const [madeEditKey] = first.server.timers.keys();
 
   const site = await first.reopen();
   await site.addCharacter('달빛궁수');
-  assert.deepEqual(site.nicknames(), ['달빛궁수']);
+  assert.deepEqual(site.nicknames(), [FIRST, '달빛궁수']);
   assert.deepEqual([...site.server.timers.keys()], [madeEditKey], '타이머가 두 개 생김: 첫 번째 타이머의 기록을 잃는 것을 막기 위한 규칙');
 });
 
@@ -233,7 +306,7 @@ test('시각을 고르는 사이에 캐릭터가 사라지면 다른 캐릭터�
 
 test('112: 최대 개수를 넘게 추가할 수 없다', async (t) => {
   const site = await openSite(t);
-  for (let i = 0; i < MAX_CHARACTERS; i += 1) await site.addCharacter();
+  for (let i = 1; i < MAX_CHARACTERS; i += 1) await site.addCharacter();
   assert.equal(new Set(site.nicknames()).size, MAX_CHARACTERS);
   await site.askAdd();
   assert.equal(site.modalKind(), 'too_many_characters');
@@ -268,8 +341,9 @@ test('113: 닉네임 변경과 지우기는 화면에 바로 반영하고, 사�
   await site.settle();
   assert.deepEqual(site.copy().characters, []);
   assert.deepEqual(timerOf(site.server).characters, []);
-  assert.deepEqual(site.nicknames(), []);
-  assert.equal(site.canRecord('zakum'), false, '캐릭터가 없는데 기록할 수 있음');
+  assert.deepEqual(site.nicknames(), [FIRST]);
+  assert.equal(site.recordOf('zakum'), null, '지운 캐릭터의 기록이 남음');
+  assert.equal(site.canRecord('zakum'), true);
   assert.equal(site.canAdd(), true);
 });
 
@@ -523,7 +597,7 @@ test('첫 캐릭터를 추가하는 창을 열어 둔 사이에 다른 탭에서
   const site = await openSite(t);
   const otherTab = await site.reopen();
   await site.askAdd();
-  await otherTab.addCharacter('달빛궁수');
+  await otherTab.start('달빛궁수');
   for (const [key, value] of Object.entries(otherTab.stored())) site.window.localStorage.setItem(key, value);
   await site.noticeStorage();
   await site.accept();
@@ -533,11 +607,12 @@ test('첫 캐릭터를 추가하는 창을 열어 둔 사이에 다른 탭에서
 test('다른 탭에서 만든 타이머를 이어서 쓴다', async (t) => {
   const site = await openSite(t);
   const otherTab = await site.reopen();
-  await otherTab.addCharacter('달빛궁수');
+  await otherTab.start('달빛궁수');
   // 진짜 브라우저에서는 두 탭이 같은 저장 공간을 쓴다.
   for (const [key, value] of Object.entries(otherTab.stored())) site.window.localStorage.setItem(key, value);
 
   await site.returnToTab();
+  assert.equal(site.modalKind(), null, '저장한 적 없는 첫 캐릭터가 지워졌다고 알림');
   assert.deepEqual(site.nicknames(), ['달빛궁수']);
   await site.recordNow('pianus');
   assert.deepEqual(savedCharacters(site.server), [{ nickname: '달빛궁수', records: { pianus: NOW } }]);
