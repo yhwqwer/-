@@ -1,0 +1,46 @@
+// 서버 설정. 개발용(dev)과 운영용(prod)을 나눈다.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "maple-boss-timer-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+
+  "env": {
+    "dev": {
+      // 요청을 허락할 사이트의 주소. 개발 사이트를 만들면 그 주소로 바꾼다.
+      "vars": { "SITE_ORIGIN": "http://localhost:5173" },
+      // D1을 만든 뒤 database_id를 실제 값으로 바꾼다.
+      "d1_databases": [
+        { "binding": "DB", "database_name": "maple-boss-timer-dev", "database_id": "00000000-0000-0000-0000-000000000001" }
+      ],
+      // 요청 수 제한. 기준은 요구사항 7장에 있다. period는 초다.
+      "ratelimits": [
+        { "name": "TIMER_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+        { "name": "NEW_TIMER_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
+        { "name": "GUEST_IP_LIMIT", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+      ],
+      "observability": {
+        "enabled": true,
+        "logs": { "enabled": true, "invocation_logs": false }, // 요청마다 남는 로그에는 유저의 IP가 들어갈 수 있다
+        "traces": { "enabled": true, "head_sampling_rate": 1 }
+      }
+    },
+
+    "prod": {
+      "vars": { "SITE_ORIGIN": "https://yhwqwer.github.io" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "maple-boss-timer-prod", "database_id": "00000000-0000-0000-0000-000000000002" }
+      ],
+      "ratelimits": [
+        { "name": "TIMER_LIMIT", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } },
+        { "name": "NEW_TIMER_LIMIT", "namespace_id": "2002", "simple": { "limit": 5, "period": 60 } },
+        { "name": "GUEST_IP_LIMIT", "namespace_id": "2003", "simple": { "limit": 120, "period": 60 } }
+      ],
+      "observability": {
+        "enabled": true,
+        "logs": { "enabled": true, "invocation_logs": false },
+        "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+      }
+    }
+  }
+}

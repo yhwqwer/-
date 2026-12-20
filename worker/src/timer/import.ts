@@ -1,0 +1,47 @@
+// 브라우저에 있던 기존 기록을 서버로 옮긴다 (G-11). 보낸 캐릭터가 하나라도 이미 있으면 전에 옮긴 것으로 보고 아무것도 바꾸지 않는다.
+// 그러지 않으면 옮긴 뒤에 초기화한 기록이나 지운 캐릭터가 되살아난다.
+
+import { MAX_CHARACTERS } from '../../../js/timer-rules.js';
+import { sql } from '../common/database';
+import { Rejection } from '../common/rejection';
+import type { SaveRequester } from '../common/requester';
+import { changeTimer } from './change-timer';
+import type { ImportedCharacter } from './input';
+import { timerIdOf, timerStatements, toTimerContent, type TimerRows } from './sql';
+
+export async function importCharacters(env: Env, requester: SaveRequester, characters: ImportedCharacter[]) {
+  const json = JSON.stringify(characters);
+  const timerId = timerIdOf(requester.editKey);
+
+  const [, , [sent], ...timer] = await changeTimer<[object, object, { savedCount: number }, ...TimerRows]>(env, requester, [
+    // 넣은 뒤 최대 개수를 넘으면 하나도 넣지 않는다.
+    sql`
+      INSERT INTO characters (timer_id, create_request_id, nickname, sort_order)
+      SELECT t.id, sent.value ->> 'createRequestId', sent.value ->> 'nickname',
+        (SELECT COALESCE(MAX(sort_order), 0) FROM characters WHERE timer_id = t.id) + sent.key + 1
+      FROM timers t, json_each(${json}) sent
+      WHERE t.edit_key = ${requester.editKey}
+        AND (SELECT COUNT(*) FROM characters WHERE timer_id = t.id) + ${characters.length} <= ${MAX_CHARACTERS}
+        AND NOT EXISTS (
+          SELECT 1 FROM json_each(${json}) other
+          JOIN characters c ON c.create_request_id = other.value ->> 'createRequestId'
+        )`,
+    // changes()는 바로 앞 문장이 넣은 캐릭터 수다. 이번에 캐릭터를 넣었을 때만 기록도 넣는다.
+    sql`
+      INSERT INTO boss_records (character_id, boss_id, cleared_at)
+      SELECT c.id, b.id, record.value
+      FROM json_each(${json}) sent
+      JOIN characters c ON c.timer_id = ${timerId} AND c.create_request_id = sent.value ->> 'createRequestId'
+      JOIN json_each(sent.value, '$.records') record
+      JOIN bosses b ON b.id = record.key AND b.is_active = 1
+      WHERE changes() > 0`,
+    sql`
+      SELECT COUNT(*) AS savedCount FROM json_each(${json}) sent
+      JOIN characters c ON c.timer_id = ${timerId} AND c.create_request_id = sent.value ->> 'createRequestId'`,
+    ...timerStatements(requester.editKey),
+  ]);
+
+  const content = toTimerContent(timer);
+  if (characters.length > 0 && !sent?.savedCount) throw new Rejection('invalid_input', 'characters');
+  return content;
+}
