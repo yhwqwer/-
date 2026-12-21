@@ -75,7 +75,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
   function sharedContent(who, [owner, share] = []) {
     if (owner && who.token && owner === codeOf(who)) return { mine: true };
     if (!share?.viewers.has(viewerOf(who))) fail('no_permission');
-    const characters = accounts.get(owner).characters.map(({ id, nickname, records }) => ({ id, nickname, records }));
+    const characters = accounts.get(owner).characters.map(({ id, nickname, records, extraRecords }) => ({ id, nickname, records, extraRecords }));
     return { address: share.address, name: share.name, bosses, timer: { characters } };
   }
 
@@ -94,14 +94,21 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
       if (!characters.some(isSaved)) timer.characters.push(...characters.map((character) => ({ id: ++lastId, ...character })));
       return content(who);
     },
+    // 첫 번째 입장 기록은 records에, 두 번째부터는 extraRecords에 둔다.
     'POST /timer/record'(who, body) {
       const character = findCharacter(who, body);
       const clearedAt = body.clearedAt ?? now();
-      character.records[body.bossId] = clearedAt;
-      return { characterId: character.id, clearedAt };
+      const entryNo = body.entryNo ?? 1;
+      if (entryNo === 1) character.records[body.bossId] = clearedAt;
+      else ((character.extraRecords ??= {})[body.bossId] ??= {})[entryNo] = clearedAt;
+      return { characterId: character.id, entryNo, clearedAt };
     },
+    // entryNo가 없으면 그 보스의 입장 기록을 모두 지운다.
     'POST /timer/record/reset'(who, body) {
-      delete findCharacter(who, body).records[body.bossId];
+      const character = findCharacter(who, body);
+      if ((body.entryNo ?? 1) === 1) delete character.records[body.bossId];
+      if (body.entryNo === undefined) delete character.extraRecords?.[body.bossId];
+      else delete character.extraRecords?.[body.bossId]?.[body.entryNo];
     },
     'POST /timer/character/new'(who, { createRequestId, nickname }) {
       const { characters } = own(who);

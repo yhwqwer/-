@@ -29,9 +29,10 @@ export async function importCharacters(env: Env, requester: SaveRequester, chara
           JOIN characters c ON c.create_request_id = other.value ->> 'createRequestId'
         )`,
     // changes()는 바로 앞 문장이 넣은 캐릭터 수다. 이번에 캐릭터를 넣었을 때만 기록도 넣는다.
+    // 예전 사이트의 기록은 보스마다 하나라서 첫 번째 입장 기록으로 넣는다 (B-7).
     sql`
-      INSERT INTO boss_records (character_id, boss_id, cleared_at)
-      SELECT c.id, b.id, record.value
+      INSERT INTO boss_records (character_id, boss_id, entry_no, cleared_at)
+      SELECT c.id, b.id, 1, record.value
       FROM json_each(${json}) sent
       JOIN characters c ON c.timer_id = ${owner.timer} AND c.create_request_id = sent.value ->> 'createRequestId'
       JOIN json_each(sent.value, '$.records') record

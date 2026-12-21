@@ -5,7 +5,7 @@
 import { FIRST_NICKNAME } from './timer-rules.js';
 
 // 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
-const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, unsaved: true };
+const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, unsaved: true };
 
 const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] }; // 공유받은 타이머면 name도 있다
 
@@ -43,7 +43,7 @@ export function createScreenState() {
     // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   storage_full: 브라우저의 저장 공간이 부족함   storage_blocked: 브라우저가 저장을 막음   too_many_requests: 너무 많이 요청함   update_required: 새로고침 필요
     mode: 'loading',
     adding: false, // 캐릭터를 추가하고 서버의 확인을 기다리는 중
-    saving: new Set(), // 저장을 기다리는 보스 카드 (cardId)
+    saving: new Map(), // 저장을 기다리는 보스 카드 (cardId) → 저장하는 입장 번호. 모두 초기화면 null
     messages: new Map(), // 보스 카드(cardId)에 보여줄 안내
     loggedIn: false,
     hasSharedTimers: false, // 공유받은 타이머가 있을 수 있는지
@@ -92,13 +92,23 @@ export function createScreenState() {
 
     // ── 서버가 저장을 확인해 준 뒤에 부른다. 저장한 항목만 바꾼다 (T-14). ──
 
-    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {} }] }),
+    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {}, extraRecords: {} }] }),
     confirmNickname: (id, nickname) => changeCharacter(id, (character) => ({ ...character, nickname })),
     confirmDelete: (id) => state.load({ ...saved, characters: saved.characters.filter((character) => character.id !== id) }),
-    // clearedAt이 null이면 기록을 지운다.
-    confirmRecord: (id, bossId, clearedAt) => changeCharacter(id, (character) => {
-      const { [bossId]: _, ...others } = character.records;
-      return { ...character, records: clearedAt === null ? others : { ...others, [bossId]: clearedAt } };
+    // clearedAt이 null이면 기록을 지운다. entryNo가 null이면 그 보스의 입장 기록을 모두 지운다.
+    // 첫 번째 입장 기록은 records에, 두 번째부터는 extraRecords에 둔다. 서버가 주는 모양과 같다.
+    confirmRecord: (id, bossId, entryNo, clearedAt) => changeCharacter(id, (character) => {
+      const { [bossId]: first, ...records } = character.records;
+      const { [bossId]: extra = {}, ...extraRecords } = character.extraRecords ?? {};
+      const entries = entryNo === null ? {} : { 1: first, ...extra }; // 입장 번호 → 시각
+      if (entryNo !== null) entries[entryNo] = clearedAt ?? undefined;
+      const { 1: newFirst, ...rest } = entries;
+      const newExtra = Object.fromEntries(Object.entries(rest).filter(([, time]) => time !== undefined));
+      return {
+        ...character,
+        records: newFirst === undefined ? records : { ...records, [bossId]: newFirst },
+        extraRecords: Object.keys(newExtra).length === 0 ? extraRecords : { ...extraRecords, [bossId]: newExtra },
+      };
     }),
   };
 

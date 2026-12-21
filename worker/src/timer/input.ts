@@ -29,7 +29,15 @@ export function readBossId({ bossId }: Body) {
   return bossId;
 }
 
-// 격파 시각을 보내지 않으면 "격파 완료"로 보고 서버의 지금 시각을 쓴다 (T-7). 미래 시각은 받지 않는다 (T-16).
+// 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (API 3장).
+// 입장 기록 수를 넘는지는 저장하는 SQL이 확인한다.
+export function readEntryNo({ entryNo }: Body) {
+  if (entryNo === undefined) return null;
+  if (!isPositiveInteger(entryNo)) throw invalid('entryNo');
+  return entryNo;
+}
+
+// 시각을 보내지 않으면 기록 버튼으로 보고 서버의 지금 시각을 쓴다 (T-7). 미래 시각은 받지 않는다 (T-16).
 export function readClearedAt({ clearedAt }: Body, now: number) {
   if (clearedAt === undefined) return now;
   if (!isPositiveInteger(clearedAt) || clearedAt > now) throw invalid('clearedAt');

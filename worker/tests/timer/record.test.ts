@@ -2,12 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { NOW, cooldownOf, createCharacter, createTimer, loadCharacters, newCharacter, runSql, savedData, send } from '../server';
 
 describe('보스 기록 저장', () => {
-  test('102, 107: 격파를 서버 시각으로 저장한다', async () => {
+  test('102, 107: 기록 버튼은 서버 시각으로 저장한다', async () => {
     const editKey = await createTimer();
     const characterId = await createCharacter(editKey);
     const answer = await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
 
-    expect(answer.content, '응답의 시각이 서버 시각이 아니다: 시계가 틀린 기기의 시각이 저장되면 남은 시간이 틀린다').toEqual({ characterId, clearedAt: NOW });
+    expect(answer.content, '응답의 시각이 서버 시각이 아니다: 시계가 틀린 기기의 시각이 저장되면 남은 시간이 틀린다').toEqual({ characterId, entryNo: 1, clearedAt: NOW });
     expect((await loadCharacters(editKey))[0]?.records).toEqual({ zakum: NOW });
   });
 
@@ -17,7 +17,7 @@ describe('보스 기록 저장', () => {
     await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
     const answer = await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum', clearedAt: NOW - 5000 } });
 
-    expect(answer.content).toEqual({ characterId, clearedAt: NOW - 5000 });
+    expect(answer.content).toEqual({ characterId, entryNo: 1, clearedAt: NOW - 5000 });
     expect((await loadCharacters(editKey))[0]?.records).toEqual({ zakum: NOW - 5000 });
   });
 
@@ -57,7 +57,7 @@ describe('보스 기록 저장', () => {
       expect(await save(clearedAt), `${clearedAt}을 받았다: 잘못된 시각이 저장되면 남은 시간이 틀린다`).toMatchObject({ code: 'invalid_input', field: 'clearedAt' });
     }
     expect(await savedData()).toEqual(before);
-    for (const clearedAt of [NOW, NOW - cooldown + 1]) expect((await save(clearedAt)).content).toEqual({ characterId, clearedAt });
+    for (const clearedAt of [NOW, NOW - cooldown + 1]) expect((await save(clearedAt)).content).toEqual({ characterId, entryNo: 1, clearedAt });
   });
 
   test('121: 같은 기록을 여러 번 저장하거나 초기화해도 결과가 같다', async () => {

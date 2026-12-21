@@ -163,6 +163,17 @@ test('001: 공유받은 타이머의 이름과 닉네임이 글자로만 보인�
   }
 });
 
+test('618: 서버가 준 기록 버튼 문구와 시각 이름이 글자로만 보인다', async (t) => {
+  for (const entrySlots of [1, 2]) {
+    const bosses = ATTACKS.map((attack, i) => ({ ...BOSSES[0], id: `boss${i}`, entrySlots, buttonText: attack, timeLabel: attack }));
+    const site = await openAndWatch(t, { server: startServer(createClock(), { bosses }) });
+    await site.addCharacter();
+    for (const attack of ATTACKS) assertShown(site, attack);
+    await site.askRecordAt('boss0'); // 시각을 묻는 창에도 시각 이름이 나온다
+    assertSafe(site);
+  }
+});
+
 test('002: 서버가 준 보스 이름과 ID가 글자로만 보인다', async (t) => {
   const bosses = ATTACKS.map((attack) => ({ ...BOSSES[0], id: attack, name: attack }));
   const site = await openAndWatch(t, { server: startServer(createClock(), { bosses }) });

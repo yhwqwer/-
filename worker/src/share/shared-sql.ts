@@ -40,7 +40,7 @@ function toSharedContent(viewer: Viewer | ViewerChange, [[status], [share], ...r
   if (status?.isOwner) return { mine: true }; // 사이트가 내 타이머를 연다 (S-14)
   if (!share) throw new Rejection(whyNot);
   const { bosses, timer } = toTimerContent(rows);
-  const characters = timer?.characters.map(({ id, nickname, records }) => ({ id, nickname, records })) ?? [];
+  const characters = timer?.characters.map(({ id, nickname, records, extraRecords }) => ({ id, nickname, records, extraRecords })) ?? [];
   return { ...share, bosses, timer: { characters } };
 }
 

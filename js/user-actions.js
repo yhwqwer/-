@@ -3,7 +3,7 @@
 
 import {
   ACCOUNT_MODALS, accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
-  firstMadeNotice, selectedGoneNotice, startNewQuestion, storageFullNotice, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
+  entryChoice, firstMadeNotice, selectedGoneNotice, startNewQuestion, storageFullNotice, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
@@ -11,7 +11,7 @@ import { cardId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
 import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
-import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, findWrongTime } from './timer-rules.js';
+import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, entrySlotsOf, entryTimesOf, entryToFill, findWrongTime } from './timer-rules.js';
 
 export function createUserActions({
   state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, now, newId,
@@ -262,14 +262,15 @@ export function createUserActions({
   }
 
   // 보스 카드의 저장. 끝날 때까지 그 카드의 버튼을 누를 수 없게 한다.
-  async function saveOnCard(character, boss, send) {
+  // entryNo: 저장하는 입장 번호. 모두 초기화면 null
+  async function saveOnCard(character, boss, entryNo, send) {
     const card = cardId(character.id, boss.id);
     if (state.mode !== 'ready' || state.saving.has(card) || state.savingFirst) return;
 
-    state.saving.add(card);
+    state.saving.set(card, entryNo);
     state.messages.delete(card);
     draw();
-    await save(character.id, target.record(character, boss), send, (notice) => {
+    await save(character.id, target.record(character, boss, entryNo), send, (notice) => {
       // 다른 캐릭터나 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
       if (state.selected?.id === character.id && isTabVisible()) state.messages.set(card, notice);
       else modal.tell(notice);
@@ -278,10 +279,10 @@ export function createUserActions({
     draw();
   }
 
-  const recordBoss = (character, boss, clearedAt) => saveOnCard(character, boss, async (server) => {
+  const recordBoss = (character, boss, entryNo, clearedAt) => saveOnCard(character, boss, entryNo, async (server) => {
     const { server: ready, id } = character.unsaved ? await createCharacter(server, character.nickname) : { server, id: character.id };
-    const saved = await ready.saveRecord(id, boss.id, clearedAt);
-    state.confirmRecord(id, boss.id, saved.clearedAt);
+    const saved = await ready.saveRecord(id, boss.id, entryNo, clearedAt);
+    state.confirmRecord(id, boss.id, entryNo, saved.clearedAt);
   });
 
   // 묻는 창에 답한 뒤에 부른다. 창을 열어 둔 사이에 타이머가 바뀌었거나 서버와 끊겼으면 알린다.
@@ -634,26 +635,30 @@ export function createUserActions({
       });
     },
 
-    // 시각을 보내지 않으면 서버 시각으로 저장한다 (T-7).
-    recordNow: (boss) => recordBoss(useSelected(), boss),
+    // 시각을 보내지 않으면 서버 시각으로 저장한다 (T-7). entryNo: 몇 번째 입장 기록인지 (B-3)
+    recordNow: (boss, entryNo = 1) => recordBoss(useSelected(), boss, entryNo),
 
+    // 입장마다 따로 도는 보스는 몇 번째 입장 기록에 넣을지도 고른다 (B-4).
     async recordAt(boss) {
       const owner = shownOwner;
       const character = useSelected();
-      const clearedAt = await modal.askTime(timeQuestion(boss.name), now());
-      if (clearedAt === null || !isStillEditable(owner)) return;
+      const times = entryTimesOf(character, boss);
+      const entries = entrySlotsOf(boss) > 1 ? times.map((_, i) => entryChoice(i + 1)) : [];
+      const answer = await modal.askTime(timeQuestion(boss), now(), { entries, entryNo: entryToFill(times, boss.cooldownMinutes, now()) });
+      if (answer === null || !isStillEditable(owner)) return;
       // 창을 열어 둔 사이에 다른 탭이나 기기에서 캐릭터를 만들었으면, '닉네임' 캐릭터를 또 만들지 않는다.
       if (character.unsaved && !state.selected.unsaved) return modal.tell(firstMadeNotice);
-      const wrong = findWrongTime(clearedAt, boss.cooldownMinutes, now());
+      const wrong = findWrongTime(answer.time, boss.cooldownMinutes, now());
       if (wrong) return modal.tell({ kind: `wrong_time_${wrong}`, ...wrongInput[wrong] });
-      return recordBoss(character, boss, clearedAt);
+      return recordBoss(character, boss, answer.entryNo, answer.time);
     },
 
-    resetRecord(boss) {
+    // entryNo가 null이면 그 보스의 입장 기록을 모두 지운다 (B-3, B-4).
+    resetRecord(boss, entryNo = null) {
       const character = useSelected();
-      return saveOnCard(character, boss, async (server) => {
-        await server.resetRecord(character.id, boss.id);
-        state.confirmRecord(character.id, boss.id, null);
+      return saveOnCard(character, boss, entryNo, async (server) => {
+        await server.resetRecord(character.id, boss.id, entryNo);
+        state.confirmRecord(character.id, boss.id, entryNo, null);
       });
     },
   };

@@ -104,8 +104,10 @@ export function createServerApi({ address, fetch, storage }) {
 
         loadTimer: () => own(request(sender, 'GET', '/timer')),
         importCharacters: (characters) => own(save(sender, '/timer/import', { characters })),
-        saveRecord: (characterId, bossId, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, clearedAt })),
-        resetRecord: (characterId, bossId) => own(save(sender, '/timer/record/reset', { characterId, bossId })),
+        // clearedAt이 없으면 서버 시각으로 저장한다 (T-7).
+        saveRecord: (characterId, bossId, entryNo, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, entryNo, clearedAt })),
+        // entryNo가 null이면 그 보스의 입장 기록을 모두 지운다 (B-4).
+        resetRecord: (characterId, bossId, entryNo) => own(save(sender, '/timer/record/reset', { characterId, bossId, entryNo: entryNo ?? undefined })),
         createCharacter: (createRequestId, nickname) => own(save(sender, '/timer/character/new', { createRequestId, nickname })),
         renameCharacter: (characterId, nickname) => own(save(sender, '/timer/character/rename', { characterId, nickname })),
         deleteCharacter: (characterId) => own(save(sender, '/timer/character/delete', { characterId })),

@@ -1,6 +1,6 @@
 // 유저에게 알리는 문구.
 
-import { MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete } from './timer-rules.js';
+import { DEFAULT_TIME_LABEL, MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete, entrySlotsOf } from './timer-rules.js';
 
 // 브라우저에 필요한 값을 적지 못했을 때. 이 사이트의 데이터를 지우면 비로그인 타이머를 되찾을 수 없어서 함께 알린다.
 const STORAGE_FULL = {
@@ -30,16 +30,19 @@ const UNKNOWN_REASON = { title: '저장하지 못했어요', text: '최신 내�
 export const storageFullNotice = { kind: 'storage_full', ...STORAGE_FULL };
 
 export const wrongInput = {
-  future: { title: '미래 시각은 넣을 수 없어요', text: '보스를 잡은 시각을 다시 골라 주세요.' },
+  future: { title: '미래 시각은 넣을 수 없어요', text: '시각을 다시 골라 주세요.' },
   cooldown_over: { title: '쿨타임이 이미 지난 시각이에요', text: '지금 입장할 수 있는 보스라 기록하지 않아도 돼요.' },
   nickname: { title: '닉네임이 너무 길어요', text: `닉네임은 ${MAX_NICKNAME_LENGTH}자까지 쓸 수 있어요.` },
   characters: { title: '캐릭터를 더 추가할 수 없어요', text: `캐릭터는 ${MAX_CHARACTERS}개까지 추가할 수 있어요.` },
   clearedAt: { title: '저장할 수 없는 시각이에요', text: '미래 시각이거나 쿨타임이 이미 지난 시각이에요.' },
+  // 패치로 입장 기록 수가 줄었다 (B-10).
+  entryNo: { title: '기록할 수 없는 입장이에요', text: '보스 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
 };
 
 // 무엇을 저장하려던 것인지. 안내를 볼 때는 다른 캐릭터나 탭을 보고 있을 수 있어서 함께 적는다.
 export const target = {
-  record: ({ nickname }, boss) => `'${nickname}'의 ${boss.name} 기록`,
+  // 입장마다 따로 도는 보스는 몇 번째 입장인지도 적는다 (B-6). entryNo가 null이면 모두 초기화다.
+  record: ({ nickname }, boss, entryNo) => `'${nickname}'의 ${boss.name} ${entrySlotsOf(boss) > 1 && entryNo !== null ? `${ordinal(entryNo)} 입장 ` : ''}기록`,
   newCharacter: (nickname) => `'${nickname}' 캐릭터 추가`,
   nickname: (before, after) => `'${before}'의 닉네임을 '${after}'로 바꾸기`,
   deletion: ({ nickname }) => `'${nickname}' 캐릭터 지우기`,
@@ -92,8 +95,8 @@ export const newCharacterQuestion = {
   yes: '추가',
 };
 
-export function deleteQuestion({ nickname, records }) {
-  const count = Object.keys(records).length;
+export function deleteQuestion({ nickname, records, extraRecords = {} }) {
+  const count = Object.keys(records).length + Object.values(extraRecords).reduce((sum, entries) => sum + Object.keys(entries).length, 0);
   return {
     kind: 'delete_character',
     title: `'${nickname}' 캐릭터를 지울까요?`,
@@ -102,7 +105,14 @@ export function deleteQuestion({ nickname, records }) {
   };
 }
 
-export const timeQuestion = (bossName) => ({ kind: 'record_at', title: bossName, text: '보스를 잡은 시각을 골라 주세요.', yes: '저장' });
+// 시각 이름에 맞춰 묻는다. 예: 입장 시각을 골라 주세요.
+export const timeQuestion = (boss) => ({ kind: 'record_at', title: boss.name, text: `${boss.timeLabel ?? DEFAULT_TIME_LABEL}을 골라 주세요.`, yes: '저장' });
+
+// 과거 시간 입력에서 고르는 입장. 예: 첫 번째 입장
+export const entryChoice = (entryNo) => `${ordinal(entryNo)} 입장`;
+
+const ORDINALS = ['첫', '두', '세', '네', '다섯'];
+const ordinal = (number) => (ORDINALS[number - 1] ? `${ORDINALS[number - 1]} 번째` : `${number}번째`);
 
 export const startNewQuestion = {
   kind: 'start_new',

@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v18 (2026-12-21)
-> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v20](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v9
+> 상태: 초안 v20 (2026-12-21)
+> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v21](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v10
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이다.
 
 ## 1. 공통 약속
@@ -156,7 +156,7 @@
 
 - `indexedDbError`는 브라우저에서 IndexedDB를 쓰지 못했을 때의 오류 이름이다. 통계에만 쓰므로 모양이 틀려도 거절하지 않고 버린다.
 - `clearedAt`이 없으면 기록 버튼으로 보고 서버 시각을 쓴다(T-7).
-- `entryNo`는 몇 번째 입장 기록인지다. `POST /timer/record`에서 없으면 첫 번째 입장이다. `POST /timer/record/reset`에서 없으면 그 보스의 입장 기록을 모두 지운다(B-4). 예전에 열어 둔 탭은 `entryNo`를 보내지 않으므로 지금처럼 동작한다.
+- `entryNo`는 몇 번째 입장 기록인지다. `POST /timer/record`에서 없으면 첫 번째 입장이다. `POST /timer/record/reset`에서 없으면 그 보스의 입장 기록을 모두 지운다(B-4). 입장 기록 수를 넘어 숨긴 기록은 지우지 않는다(B-10). 예전에 열어 둔 탭은 `entryNo`를 보내지 않으므로 지금처럼 동작한다. 그래서 예전 탭의 초기화는 그 탭에 보이지 않는 두 번째부터의 입장 기록도 지운다. 이 동작은 그대로 둔다.
 - `entryNo`가 1보다 작거나 그 보스의 `entrySlots`보다 크면 `invalid_input`으로 거절하고 `field`는 `entryNo`다(B-10).
 - `POST /timer/character/new`는 내 타이머에 같은 `createRequestId`의 캐릭터가 이미 있으면 새로 만들지 않고 닉네임만 보낸 값으로 저장한다(3.2). `createRequestId`가 UUID v4가 아니면 거절한다. 캐릭터가 이미 최대 개수면 `invalid_input`으로 거절하고 `field`는 `characters`다. 사이트는 응답의 `characterId`를 다음 요청부터 쓴다.
 - `POST /timer/import`는 `records`만 받아 첫 번째 입장 기록으로 옮긴다. 예전 사이트의 기록은 보스마다 하나이기 때문이다(B-7). 미래 시각, 깨진 기록, 목록에 없는 보스의 기록은 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).

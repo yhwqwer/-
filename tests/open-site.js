@@ -113,6 +113,8 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     window, document: window.document, server, clock, repeating, settle, pass, stored,
     // 브라우저에 둔 사본의 캐릭터. 사본이 없으면 null
     copiedCharacters: () => JSON.parse(window.localStorage.getItem(COPY))?.characters ?? null,
+    // 브라우저에 둔 사본을 바꾼다. 예전 사이트가 적은 사본을 흉내 낼 때 쓴다.
+    changeCopy: (change) => window.localStorage.setItem(COPY, JSON.stringify(change(JSON.parse(window.localStorage.getItem(COPY))))),
     editKey: () => window.localStorage.getItem(EDIT_KEY), // 이 브라우저의 수정 키. 없으면 null
     guestKey: () => window.localStorage.getItem(GUEST_KEY), // 로그인하지 않고 공유받을 때 쓰는 읽기 키. 없으면 null
     // 다른 탭에서 로그인하거나(code), 로그아웃한(null) 것처럼 저장 공간을 바꾼다.
@@ -173,6 +175,7 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
 // 화면 구조에 기대는 부분은 여기에만 둔다. 구조가 바뀌면 이 함수만 고친다.
 function makeUi(document, settle) {
   const card = (bossId) => [...document.querySelectorAll('.boss-card')].find((element) => element.dataset.boss === bossId);
+  const entryRow = (bossId, entryNo) => card(bossId).querySelector(`.entry[data-entry="${entryNo}"]`);
   const tabs = () => [...document.querySelectorAll('.char-tab:not(.char-add)')];
   const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
   const click = async (button) => {
@@ -211,7 +214,7 @@ function makeUi(document, settle) {
     askRecordAt: (bossId) => click(card(bossId).querySelector('.btn-manual')),
     // 열린 창에서 시각을 고른다. time이 null이면 입력란을 비운다. chooseTime은 저장까지 누른다.
     typeTime(time) {
-      const input = modal().querySelector('input');
+      const input = modal().querySelector('input[type="datetime-local"]');
       input.value = time === null ? '' : toLocalText(time);
       for (const type of ['input', 'change']) input.dispatchEvent(new document.defaultView.Event(type));
       return settle();
@@ -233,6 +236,33 @@ function makeUi(document, settle) {
       respawn.querySelector('.respawn-day')?.remove();
       return { clear, respawn: respawn.textContent.replace(/\s+/g, ' ') };
     },
+    // 입장마다 따로 도는 보스 (docs/보스-기록-개선). 입장 번호는 1부터다.
+    recordEntry: (bossId, entryNo) => click(entryRow(bossId, entryNo).querySelector('.entry-record')),
+    resetEntry: (bossId, entryNo) => click(entryRow(bossId, entryNo).querySelector('.entry-reset')),
+    canRecordEntry: (bossId, entryNo) => isVisible(entryRow(bossId, entryNo).querySelector('.entry-record')) && !entryRow(bossId, entryNo).querySelector('.entry-record').disabled,
+    isEntrySaving: (bossId, entryNo) => entryRow(bossId, entryNo).getAttribute('aria-busy') === 'true',
+    // 입장 기록마다 { clear, respawn, timeLeft }. 기록이 없으면 null. respawn은 요일을 뺀 입장 가능 시각이다.
+    entriesOf: (bossId) => [...card(bossId).querySelectorAll('.entry')].map((row) => {
+      if (row.classList.contains('empty')) return null;
+      const respawn = row.querySelector('.entry-respawn').cloneNode(true);
+      respawn.querySelector('.respawn-day')?.remove();
+      return { clear: row.querySelector('.entry-clear').textContent.match(/\d\d\/\d\d \d\d:\d\d/)?.[0], respawn: respawn.textContent.replace(/\s+/g, ' '), timeLeft: row.querySelector('.entry-left').textContent };
+    }),
+    // 남은 입장 횟수와 지금 들어갈 수 있는지. kind: idle(기록 없음), ready(모두), some(일부), waiting(남은 입장 없음)
+    // next: 남은 입장이 없을 때 보이는 다음 입장의 시:분. weekday: 그 요일. 없으면 null
+    entrySummary: (bossId) => {
+      const summary = card(bossId).querySelector('.entry-summary');
+      return { free: Number(card(bossId).dataset.free), kind: summary.dataset.kind, next: summary.textContent.match(/\d\d:\d\d/)?.[0] ?? null, weekday: summary.querySelector('.respawn-day')?.textContent ?? null };
+    },
+    // 과거 시간 입력 창에서 고를 수 있는 입장 번호와 골라 둔 입장 번호. 고르는 칸이 없으면 []와 null
+    entryChoices: () => [...modal().querySelectorAll('input[type="radio"]')].map((radio) => Number(radio.value)),
+    chosenEntry: () => Number(modal().querySelector('input[type="radio"]:checked')?.value) || null,
+    chooseEntry(entryNo) {
+      for (const radio of modal().querySelectorAll('input[type="radio"]')) radio.checked = Number(radio.value) === entryNo;
+    },
+    // 기록 버튼의 글자와 기록한 시각 앞에 붙는 말 (B-11, B-12)
+    recordLabel: (bossId) => card(bossId).querySelector('.btn-primary').textContent,
+    timeLabel: (bossId) => (card(bossId).querySelector('.clear-line')?.firstChild ?? card(bossId).querySelector('.entry-clear')).textContent.replace(/ [\d/: -]*$/, '').trim(),
     // 입장 가능 시각에 붙은 요일. 붙지 않았으면 null
     weekdayOf: (bossId) => card(bossId).querySelector('.respawn-day')?.textContent ?? null,
     timeLeft: (bossId) => card(bossId).querySelector('.timer-display').textContent,

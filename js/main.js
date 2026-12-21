@@ -68,9 +68,9 @@ const characterTabs = createCharacterTabs({
 const bossCards = createBossCards({
   document,
   now,
-  onRecordNow: (boss) => actions.recordNow(boss),
+  onRecordNow: (boss, entryNo) => actions.recordNow(boss, entryNo),
   onRecordAt: (boss) => actions.recordAt(boss),
-  onReset: (boss) => actions.resetRecord(boss),
+  onReset: (boss, entryNo) => actions.resetRecord(boss, entryNo),
 });
 
 const actions = createUserActions({

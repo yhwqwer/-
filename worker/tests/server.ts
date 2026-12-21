@@ -118,7 +118,7 @@ export async function fillTimer(owner: Owner, nicknames: string[]) {
 
 export async function loadCharacters(owner: Owner) {
   const { content } = await send('GET /timer', keyOf(owner));
-  return content.timer.characters as { id: number; createRequestId: string; nickname: string; records: Record<string, number> }[];
+  return content.timer.characters as { id: number; createRequestId: string; nickname: string; records: Record<string, number>; extraRecords: Record<string, Record<string, number>> }[];
 }
 
 // DB에 저장된 유저의 데이터 전체. 요청 전후를 비교해 아무것도 바뀌지 않았는지 확인한다.
@@ -127,7 +127,7 @@ export async function savedData() {
     env.DB.prepare('SELECT * FROM accounts ORDER BY id'),
     env.DB.prepare('SELECT * FROM timers ORDER BY id'),
     env.DB.prepare('SELECT * FROM characters ORDER BY id'),
-    env.DB.prepare('SELECT * FROM boss_records ORDER BY character_id, boss_id'),
+    env.DB.prepare('SELECT * FROM boss_records ORDER BY character_id, boss_id, entry_no'),
     env.DB.prepare('SELECT * FROM read_permissions ORDER BY rowid'),
   ]);
   return { accounts: accounts!.results, timers: timers!.results, characters: characters!.results, records: records!.results, permissions: permissions!.results };

@@ -5,7 +5,7 @@ import { IMPORT_SIZE, readBody } from '../common/request-body';
 import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
 import { createTimer } from './change-timer';
 import { importCharacters } from './import';
-import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readImportedCharacters, readIndexedDbError, readNickname } from './input';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readImportedCharacters, readIndexedDbError, readNickname } from './input';
 import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
@@ -32,17 +32,19 @@ export async function postRecord(request: Request, env: Env) {
   const now = Date.now();
   const characterId = readCharacterId(body);
   const bossId = readBossId(body);
+  const entryNo = readEntryNo(body) ?? 1;
   const clearedAt = readClearedAt(body, now);
   const requester = await checkSaveRequester(request, env);
-  return saveRecord(env, requester, characterId, bossId, clearedAt, now);
+  return saveRecord(env, requester, characterId, bossId, entryNo, clearedAt, now);
 }
 
 export async function postResetRecord(request: Request, env: Env) {
   const body = await readBody(request);
   const characterId = readCharacterId(body);
   const bossId = readBossId(body);
+  const entryNo = readEntryNo(body); // 없으면 모두 초기화 (B-4)
   const requester = await checkSaveRequester(request, env);
-  await resetRecord(env, requester, characterId, bossId);
+  await resetRecord(env, requester, characterId, bossId, entryNo);
 }
 
 export async function postNewCharacter(request: Request, env: Env) {
