@@ -11,6 +11,9 @@ const rightBody = (characterId: number, guestEditKey: string): Record<string, ob
   'POST /timer/record': [{ characterId, bossId: 'zakum' }],
   'POST /timer/record/reset': [{ characterId, bossId: 'zakum' }],
   'POST /timer/hidden': [{ characterId, bossId: 'zakum', hidden: true }, { characterId, bossId: 'zakum', hidden: false }],
+  'POST /timer/item/use': [{ characterId, itemId: 'pet', slotNo: 1, optionId: 'water' }],
+  'POST /timer/item/reset': [{ characterId, itemId: 'pet', slotNo: 1 }],
+  'POST /timer/item/name': [{ characterId, itemId: 'pet', slotNo: 1, name: '흰둥이' }, { characterId, itemId: 'pet', slotNo: 1, name: '' }],
   'POST /timer/character/new': [newCharacter()],
   'POST /timer/character/rename': [{ characterId, nickname: '바꿈' }],
   'POST /timer/character/delete': [{ characterId }],
@@ -36,6 +39,7 @@ describe('누가 보냈는지 확인', () => {
     const editKey = await createTimer();
     const characterId = await createCharacter(editKey);
     await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
+    await send('POST /timer/item/name', { editKey, body: { characterId, itemId: 'pet', slotNo: 1, name: '흰둥이' } });
     const before = await savedData();
 
     expect(routesToCheck.length).toBeGreaterThan(0);

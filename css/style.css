@@ -1221,3 +1221,262 @@ footer {
     color: #777;
     overflow-wrap: anywhere;
 }
+
+/* ── 기간제 아이템 구역 (docs/기간제-아이템). 보스 카드 아래에 있다 (I-14) ── */
+.item-section {
+    width: 100%;
+    margin-top: 26px;
+}
+.section-title {
+    margin: 0 0 10px;
+    font-size: 17px;
+    font-weight: 800;
+    color: #ffffff;
+}
+#item-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+}
+@media (min-width: 1020px) {
+    #item-list {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+.item-card {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    min-width: 0;
+}
+/* 자리가 여럿인 칸(펫)은 카드 두 개 폭이다 */
+@media (min-width: 641px) {
+    .item-card.wide {
+        grid-column: span 2;
+    }
+}
+.item-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+.item-art {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.item-art img {
+    max-width: 36px;
+    max-height: 36px;
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45));
+}
+.item-name {
+    font-size: 16px;
+    font-weight: 800;
+    color: #ffffff;
+}
+.item-sub {
+    font-size: 12px;
+    color: #8a8a8a;
+}
+.item-slots {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.item-slot {
+    padding: 9px 0;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+}
+.item-slot + .item-slot {
+    border-top: 1px solid #262626;
+}
+.item-who {
+    min-width: 0;
+}
+/* 펫 이름. 눌러서 바꾼다 (I-9). 이름이 없으면 자리 번호가 흐리게 보인다 */
+.item-slot-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+    background: none;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.item-slot-name.unnamed {
+    color: #bdbdbd;
+}
+.item-slot-name:disabled {
+    opacity: 1;
+}
+.item-pen {
+    font-size: 11px;
+    opacity: 0.55;
+}
+.item-slot-name:hover .item-pen {
+    opacity: 1;
+}
+.item-used {
+    font-size: 12px;
+    color: #9e9e9e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.item-used img {
+    width: 14px;
+    height: 14px;
+    vertical-align: -2px;
+    margin-right: 3px;
+}
+/* 끝나는 날(또는 기록 없음)과 같은 줄의 오른쪽 끝에 과거 시간 입력과 지우기 */
+.item-time-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.item-ends {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 19px;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+.item-day {
+    color: #ffb74d;
+    font-size: 15px;
+}
+.item-tools {
+    margin-left: auto;
+    display: flex;
+    gap: 5px;
+    flex: none;
+}
+.item-tools[hidden] {
+    display: none;
+}
+.item-tool {
+    width: auto;
+    padding: 4px 7px;
+    border: 1px solid #444;
+    border-radius: 6px;
+    background: #2a2a2a;
+    color: #aaaaaa;
+    font-size: 11px;
+    line-height: 1;
+}
+.item-left {
+    min-height: 1.4em;
+    font-size: 13px;
+    font-weight: 700;
+    color: #66bb6a;
+    white-space: nowrap;
+}
+/* 7일 안: 주황 (I-6)   1시간 안: 빨강, 초까지 (I-5)   끝남: 줄 그은 날짜와 빨강 글자 */
+.item-slot[data-stage="soon"] .item-left {
+    color: #ffb74d;
+}
+.item-slot[data-stage="soon"] .item-left::before {
+    content: '⚠ ';
+}
+.item-slot[data-stage="urgent"] .item-left {
+    color: #ff5252;
+}
+.item-slot[data-stage="urgent"] .item-left::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5252;
+    margin-right: 6px;
+    vertical-align: 1px;
+    animation: item-blink 1s steps(2) infinite;
+}
+@keyframes item-blink {
+    50% { opacity: 0.2; }
+}
+.item-slot[data-stage="over"] .item-ends {
+    color: #6f6f6f;
+    text-decoration: line-through;
+}
+.item-slot[data-stage="over"] .item-left {
+    color: #ff5252;
+}
+.item-slot[data-stage="empty"] .item-ends {
+    color: #6f6f6f;
+    font-size: 16px;
+}
+/* 기간 버튼: 그림과 기간. 한 번 누르면 바로 기록한다 (I-2) */
+.item-buttons {
+    display: flex;
+    gap: 6px;
+    margin-top: 7px;
+    flex-wrap: wrap;
+}
+.item-buttons[hidden] {
+    display: none;
+}
+.item-use {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+    background: linear-gradient(#ffb547, #ff9800);
+    color: #121212;
+    box-shadow: 0 3px 0 #a35f00;
+}
+.item-use img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+.item-use.premium {
+    background: linear-gradient(#b39ddb, #7e57c2);
+    color: #ffffff;
+    box-shadow: 0 3px 0 #4527a0;
+}
+.item-slot .save-message {
+    margin: 8px 0 0;
+}
+/* 넓은 칸(펫): 자리마다 가로 한 줄. 이름 | 끝나는 날 + 🕒✕ | 기간 버튼 */
+@media (min-width: 641px) {
+    .item-card.wide .item-slot {
+        display: grid;
+        grid-template-columns: minmax(90px, 1fr) minmax(170px, 1.6fr) auto;
+        align-items: center;
+        gap: 4px 18px;
+    }
+    .item-card.wide .item-buttons {
+        margin-top: 0;
+        justify-content: flex-end;
+    }
+    .item-card.wide .save-message {
+        grid-column: 1 / -1;
+    }
+}

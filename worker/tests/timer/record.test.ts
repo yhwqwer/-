@@ -76,8 +76,8 @@ describe('보스 목록', () => {
   // 서버를 쓰기 전의 사이트가 유저의 브라우저에 쓰던 보스 id. 바꾸지 않는다.
   const OLD_BOSS_IDS = [
     'papulatus', 'pianus', 'crimsonwood', 'spookyworld', 'zakum', 'bergamot', 'dunas', 'nibelung', 'masu',
-    'bluemushmom', 'toadboss', 'pet1', 'pet2', 'pet3', 'premiumpet1', 'premiumpet2', 'premiumpet3',
-  ];
+    'bluemushmom', 'toadboss',
+  ];  // 예전 펫 카드(pet1~3, premiumpet1~3)는 펫 칸으로 옮긴다 (기간제 아이템 801, 814)
 
   test('141: 지금까지 쓰던 보스의 id가 모두 DB에 있다', async () => {
     const { content } = await send('GET /timer');

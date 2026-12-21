@@ -163,6 +163,12 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
       await site.rename();
       window.prompt = ask;
     },
+    // 아이템 칸 자리의 이름을 바꾼다. 묻는 창에 name을 넣는다. null이면 취소한다.
+    async renameItemTo(itemId, slotNo, name) {
+      window.prompt = () => name;
+      await site.renameItemSlot(itemId, slotNo);
+      window.prompt = ask;
+    },
     reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, database, beforeRun, ...options }),
     // 저장 공간에 다른 탭이 적은 값을 아직 모르는 탭을 하나 더 연다.
     openOtherTab: (options) => openSite(t, { storage, clock, server, ask, database, ...options }),
@@ -177,6 +183,8 @@ function makeUi(document, settle) {
   const card = (bossId) => [...document.querySelectorAll('.boss-card')].find((element) => element.dataset.boss === bossId);
   const entryRow = (bossId, entryNo) => card(bossId).querySelector(`.entry[data-entry="${entryNo}"]`);
   const tabs = () => [...document.querySelectorAll('.char-tab:not(.char-add)')];
+  const itemCard = (itemId) => [...document.querySelectorAll('.item-card')].find((element) => element.dataset.item === itemId);
+  const itemSlot = (itemId, slotNo) => itemCard(itemId).querySelector(`.item-slot[data-slot="${slotNo}"]`);
   const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
   const click = async (button) => {
     button.click();
@@ -367,6 +375,47 @@ function makeUi(document, settle) {
       return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
     },
     isSaving: (bossId) => card(bossId).querySelector('.btn-primary').getAttribute('aria-busy') === 'true',
+    // ── 기간제 아이템 (docs/기간제-아이템). 자리 번호는 1부터다 ──
+    isItemSectionVisible: () => isVisible(document.getElementById('item-list')),
+    isItemSectionBelowBosses: () => Boolean(document.getElementById('boss-list').compareDocumentPosition(document.getElementById('item-list')) & document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING),
+    items: () => (isVisible(document.getElementById('item-list')) ? [...document.querySelectorAll('.item-card')].map((element) => element.dataset.item) : []),
+    // 기간 버튼에 있는 선택지 id. 예: ['water', 'premium-water']
+    itemOptions: (itemId, slotNo = 1) => [...itemSlot(itemId, slotNo).querySelectorAll('.item-use')].map((button) => button.dataset.option),
+    useItem: (itemId, slotNo, optionId) => click(itemSlot(itemId, slotNo).querySelector(`.item-use[data-option="${optionId}"]`)),
+    askUseItemAt: (itemId, slotNo) => click(itemSlot(itemId, slotNo).querySelector('.item-use-at')),
+    resetItem: (itemId, slotNo) => click(itemSlot(itemId, slotNo).querySelector('.item-reset')),
+    renameItemSlot: (itemId, slotNo) => click(itemSlot(itemId, slotNo).querySelector('.item-slot-name')), // 새 이름은 ask로 정한다
+    canRenameItemSlot: (itemId, slotNo) => isVisible(itemSlot(itemId, slotNo).querySelector('.item-slot-name')) && !itemSlot(itemId, slotNo).querySelector('.item-slot-name').disabled,
+    // 기록 버튼, 과거 시간 입력, 기록 지우기 중 누를 수 있는 것이 있는지
+    canUseItem: (itemId, slotNo) => [...itemSlot(itemId, slotNo).querySelectorAll('.item-use, .item-use-at, .item-reset')].some((button) => isVisible(button) && !button.disabled),
+    isItemSlotSaving: (itemId, slotNo) => itemSlot(itemId, slotNo).getAttribute('aria-busy') === 'true',
+    // 자리에 보이는 것. name: 이름(없으면 null)   label: 이름이 있을 자리에 보이는 글자   used: 쓴 것   ends: 끝나는 시각(요일 빼고)
+    // left: 남은 시간   stage: empty(기록 없음), ok, soon(7일 안), urgent(1시간 안), over(끝남)
+    itemSlotOf(itemId, slotNo) {
+      const slot = itemSlot(itemId, slotNo);
+      const nameButton = slot.querySelector('.item-slot-name');
+      const label = nameButton ? nameButton.cloneNode(true) : null;
+      label?.querySelector('.item-pen')?.remove();
+      const ends = slot.querySelector('.item-ends').cloneNode(true);
+      ends.querySelector('.item-day')?.remove();
+      return {
+        name: nameButton && !nameButton.classList.contains('unnamed') ? label.textContent : null,
+        label: label?.textContent ?? null,
+        used: slot.querySelector('.item-used').textContent,
+        ends: ends.textContent.replace(/\s+/g, ' ').trim(),
+        weekday: slot.querySelector('.item-day')?.textContent ?? null,
+        left: slot.querySelector('.item-left').textContent,
+        stage: slot.dataset.stage,
+      };
+    },
+    itemMessageOf(itemId, slotNo) {
+      const message = itemSlot(itemId, slotNo).querySelector('.save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
+    // 칸과 기간 버튼에 쓰는 그림의 주소
+    itemImages: (itemId) => [...itemCard(itemId).querySelectorAll('img')].map((image) => image.src),
+    // 과거 시간 입력 창에서 고를 수 있는 것의 글자
+    modalChoices: () => [...modal().querySelectorAll('.entry-pick-item')].map((label) => label.textContent),
     // 문의 (docs/문의/screen-design.md)
     toggleInquiry: () => click(document.getElementById('open-inquiry')),
     isInquiryOpen: () => isVisible(document.getElementById('inquiry-panel')),

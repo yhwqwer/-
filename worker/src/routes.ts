@@ -3,7 +3,7 @@
 import { postDeleteAccount, postLogin, postLogoutAll, postMerge } from './account/api';
 import { postInquiry } from './inquiry/api';
 import { getSharedTimer, getSharedTimers, postJoin, postLeave, postNewInvite, postRenameTimer, postResetShare, postShare } from './share/api';
-import { getTimer, postDeleteCharacter, postHidden, postImport, postNewCharacter, postNewTimer, postRecord, postRenameCharacter, postResetRecord } from './timer/api';
+import { getTimer, postDeleteCharacter, postHidden, postImport, postNameItem, postNewCharacter, postNewTimer, postRecord, postRenameCharacter, postResetItem, postResetRecord, postUseItem } from './timer/api';
 
 // 돌려준 값이 응답의 내용이 된다. 돌려주는 것이 없으면 내용 없이 성공을 알린다.
 type Handler = (request: Request, env: Env) => Promise<object | void>;
@@ -15,6 +15,9 @@ export const routes: Record<string, Handler> = {
   'POST /api/v1/timer/record': postRecord,
   'POST /api/v1/timer/record/reset': postResetRecord,
   'POST /api/v1/timer/hidden': postHidden,
+  'POST /api/v1/timer/item/use': postUseItem,
+  'POST /api/v1/timer/item/reset': postResetItem,
+  'POST /api/v1/timer/item/name': postNameItem,
   'POST /api/v1/timer/character/new': postNewCharacter,
   'POST /api/v1/timer/character/rename': postRenameCharacter,
   'POST /api/v1/timer/character/delete': postDeleteCharacter,

@@ -5,7 +5,8 @@ import { IMPORT_SIZE, readBody } from '../common/request-body';
 import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
 import { createTimer } from './change-timer';
 import { importCharacters } from './import';
-import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readHidden, readImportedCharacters, readIndexedDbError, readNickname } from './input';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readHidden, readImportedCharacters, readIndexedDbError, readItemId, readItemName, readNickname, readOptionId, readSlotNo, readUsedAt } from './input';
+import { nameItemSlot, resetItem, useItem } from './item-sql';
 import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveHidden, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
@@ -54,6 +55,34 @@ export async function postHidden(request: Request, env: Env) {
   const hidden = readHidden(body);
   const requester = await checkSaveRequester(request, env);
   return saveHidden(env, requester, characterId, bossId, hidden);
+}
+
+export async function postUseItem(request: Request, env: Env) {
+  const body = await readBody(request);
+  const now = Date.now();
+  const characterId = readCharacterId(body);
+  const slot = { itemId: readItemId(body), slotNo: readSlotNo(body) };
+  const optionId = readOptionId(body);
+  const usedAt = readUsedAt(body, now);
+  const requester = await checkSaveRequester(request, env);
+  return useItem(env, requester, characterId, slot, optionId, usedAt, now);
+}
+
+export async function postResetItem(request: Request, env: Env) {
+  const body = await readBody(request);
+  const characterId = readCharacterId(body);
+  const slot = { itemId: readItemId(body), slotNo: readSlotNo(body) };
+  const requester = await checkSaveRequester(request, env);
+  await resetItem(env, requester, characterId, slot);
+}
+
+export async function postNameItem(request: Request, env: Env) {
+  const body = await readBody(request);
+  const characterId = readCharacterId(body);
+  const slot = { itemId: readItemId(body), slotNo: readSlotNo(body) };
+  const name = readItemName(body);
+  const requester = await checkSaveRequester(request, env);
+  return nameItemSlot(env, requester, characterId, slot, name);
 }
 
 export async function postNewCharacter(request: Request, env: Env) {

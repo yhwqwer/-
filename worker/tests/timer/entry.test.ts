@@ -134,10 +134,7 @@ describe('보스 목록의 새 값', () => {
 
     expect(bosses.get('pianus')).toMatchObject({ buttonText: '⚔️ 피아누스의 비늘 수령 완료', timeLabel: '수령 시각' });
     expect(bosses.get('bluemushmom')).toMatchObject({ buttonText: '⚔️ 퀘스트 보상 수령 완료', timeLabel: '수령 시각' });
-    for (const id of ['pet1', 'pet2', 'pet3', 'premiumpet1', 'premiumpet2', 'premiumpet3']) {
-      expect(bosses.get(id)).toMatchObject({ buttonText: '⚔️ 생명의 물 사용 완료', timeLabel: '사용 시각' });
-    }
-    const others = [...bosses.values()].filter(({ id }) => !['pianus', 'bluemushmom'].includes(id) && !id.includes('pet'));
+    const others = [...bosses.values()].filter(({ id }) => !['pianus', 'bluemushmom'].includes(id));
     expect(others.length).toBeGreaterThan(0);
     for (const boss of others) expect(boss, `${boss.id}: 기본 문구를 써야 한다`).toMatchObject({ buttonText: null, timeLabel: null });
   });
@@ -148,7 +145,7 @@ describe('보스 목록의 새 값', () => {
     const bosses = new Map((content.bosses as Boss[]).map((boss) => [boss.id, boss]));
     const imageOf = (id: string) => bosses.get(id)?.image;
     const now = ['papulatus', 'pianus', 'crimsonwood', 'spookyworld', 'zakum', 'chaoszakum', 'horntail', 'bergamot', 'dunas', 'nibelung',
-      'masu', 'bluemushmom', 'toadboss', 'pet1', 'pet2', 'pet3', 'premiumpet1', 'premiumpet2', 'premiumpet3'];
+      'masu', 'bluemushmom', 'toadboss'];
 
     for (const id of now) expect(imageOf(id), `${id}에 그림이 없다`).toEqual(expect.any(String));
     // 그림 없이 데이터로 더한 보스는 이모지를 보여준다 (B-15). 그림 이름이 있으면 사이트가 쓸 수 있는 이름이고 파일이 있어야 한다.
@@ -157,9 +154,6 @@ describe('보스 목록의 새 값', () => {
       expect(image, `${id}: 사이트는 이 그림 이름을 쓰지 않는다`).toMatch(/^[a-z0-9-]{1,40}$/);
       expect(env.SITE_BOSS_IMAGES, `${id}의 그림 파일이 사이트에 없다`).toContain(`${image}.png`);
     }
-    expect(new Set(['pet1', 'pet2', 'pet3'].map(imageOf)).size, '펫은 그림 하나를 함께 써야 한다').toBe(1);
-    expect(new Set(['premiumpet1', 'premiumpet2', 'premiumpet3'].map(imageOf)).size, '프리미엄 펫은 그림 하나를 함께 써야 한다').toBe(1);
-    expect(imageOf('premiumpet1'), '프리미엄 펫은 생명의 물과 다른 그림이어야 한다').not.toBe(imageOf('pet1'));
     expect(imageOf('chaoszakum'), '카오스자쿰은 일반자쿰과 구분되는 그림이어야 한다').not.toBe(imageOf('zakum'));
     expect(bosses.get('masu')?.name).toBe('이름없는마수 👹');
   });

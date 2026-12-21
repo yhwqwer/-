@@ -2,6 +2,7 @@
 
 import { FIRST_NICKNAME, MAX_CHARACTERS } from '../../../js/timer-rules.js';
 import { activeBosses, bossAccepts, type Boss } from '../boss/sql';
+import { activeItemOptions, toItems, type ItemOptionRow } from '../item/sql';
 import { read, sql, type Results, type Sql, type Statements } from '../common/database';
 import { Rejection } from '../common/rejection';
 import type { ReadRequester, SaveRequester } from '../common/requester';
@@ -15,7 +16,8 @@ type AccountRow = { name: string; avatarUrl: string | null };
 type CharacterRow = { id: number; createRequestId: string; nickname: string };
 type RecordRow = { characterId: number; bossId: string; entryNo: number; clearedAt: number };
 type HiddenRow = { characterId: number; bossId: string };
-export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow, HiddenRow];
+type ItemSlotRow = { characterId: number; itemId: string; slotNo: number; name: string | null; optionId: string | null; usedAt: number | null };
+export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow, HiddenRow, ItemOptionRow, ItemSlotRow];
 
 export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows> => [
   activeBosses,
@@ -38,18 +40,27 @@ export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows
     FROM characters c
     JOIN hidden_bosses h ON h.character_id = c.id
     WHERE c.timer_id = ${timer}`,
+  activeItemOptions,
+  // 사용하지 않는 칸과 선택지의 자리도 거르지 않는다. 거르면 자리마다 행을 한 번 더 읽는다. 사이트가 목록에 없는 것을 무시한다 (I-13).
+  sql`
+    SELECT s.character_id AS characterId, s.item_id AS itemId, s.slot_no AS slotNo, s.name, s.option_id AS optionId, s.used_at AS usedAt
+    FROM characters c
+    JOIN item_slots s ON s.character_id = c.id
+    WHERE c.timer_id = ${timer}`,
 ];
 
 // 로그인하지 않았으면 account가, 아직 타이머가 없으면 timer가 null이다.
-export function toTimerContent([bosses, [account], timers, characters, records, hidden]: Results<TimerRows>) {
+export function toTimerContent([bosses, [account], timers, characters, records, hidden, itemOptions, itemSlots]: Results<TimerRows>) {
   return {
     account: account ?? null,
     bosses,
+    items: toItems(itemOptions),
     timer: timers.length === 0 ? null : {
       characters: characters.map((character) => ({
         ...character,
         ...recordsOf(records.filter((record) => record.characterId === character.id)),
         hiddenBosses: hidden.filter((row) => row.characterId === character.id).map((row) => row.bossId),
+        itemSlots: itemSlotsOf(itemSlots.filter((slot) => slot.characterId === character.id)),
       })),
     },
   };
@@ -65,6 +76,13 @@ function recordsOf(rows: RecordRow[]) {
     else (extraRecords[bossId] ??= {})[entryNo] = clearedAt;
   }
   return { records, extraRecords };
+}
+
+// 아이템 칸 id → 자리 번호 → 이름과 사용 기록. 예: { pet: { 1: { name: '흰둥이', optionId: 'water', usedAt: 시각 } } }
+function itemSlotsOf(rows: ItemSlotRow[]) {
+  const slots: Record<string, Record<number, { name: string | null; optionId: string | null; usedAt: number | null }>> = {};
+  for (const { itemId, slotNo, name, optionId, usedAt } of rows) (slots[itemId] ??= {})[slotNo] = { name, optionId, usedAt };
+  return slots;
 }
 
 // 로그인이 풀렸거나 수정 키에 맞는 타이머가 없으면 주인이 아니다. 타이머가 아직 없는 계정은 주인이다.

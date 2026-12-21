@@ -9,6 +9,21 @@ export const BOSSES = [
   { id: 'zakum', name: '일반자쿰', cooldownMinutes: 1440 },
 ];
 
+// 기간제 아이템 칸 (docs/기간제-아이템)
+export const ITEMS = [
+  { id: 'pet', name: '펫', slots: 3, namedSlots: true, image: 'water', options: [
+    { id: 'water', name: '생명의 물', durationMinutes: 43200, image: 'water' },
+    { id: 'premium-water', name: '프리미엄 생명의 물', durationMinutes: 129600, image: 'premium-water' },
+  ] },
+  { id: 'msw-ring', name: 'MSW 아바타 코디 반지', slots: 1, namedSlots: false, image: 'msw-ring-30', options: [
+    { id: '30d', name: '30일권', durationMinutes: 43200, image: 'msw-ring-30' },
+    { id: '90d', name: '90일권', durationMinutes: 129600, image: 'msw-ring-90' },
+  ] },
+  { id: 'pendant-slot', name: '펜던트 슬롯 늘리기', slots: 1, namedSlots: false, image: 'pendant-slot', options: [
+    { id: '30d', name: '30일권', durationMinutes: 43200, image: 'pendant-slot' },
+  ] },
+];
+
 // 다음 요청에 정상으로 답하지 않게 할 때 plan()에 넣는다.
 export const down = { name: 'down' }; // 서버에 닿지 않았다. 저장되지 않는다.
 export const lost = { name: 'lost' }; // 저장했지만 응답이 끊겼다.
@@ -24,7 +39,7 @@ export function hold(after = null) {
 }
 
 // site: 초대 링크를 만들 때 쓰는 사이트의 첫 주소
-export function createFakeServer({ now, site, bosses = BOSSES }) {
+export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) {
   const timers = new Map(); // 수정 키 → { createRequestId, indexedDbError, characters }
   const accounts = new Map(); // 디스코드가 준 코드 → { name, avatarUrl, version, characters }. 테스트에서는 코드 하나가 한 사람이다.
   const movedIds = new Set(); // 계정으로 옮긴 타이머의 createRequestId
@@ -48,6 +63,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
     return {
       account: account && { name: account.name, avatarUrl: account.avatarUrl },
       bosses,
+      items,
       timer: who.token || who.editKey ? { characters: own(who).characters } : null,
     };
   }
@@ -75,8 +91,8 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
   function sharedContent(who, [owner, share] = []) {
     if (owner && who.token && owner === codeOf(who)) return { mine: true };
     if (!share?.viewers.has(viewerOf(who))) fail('no_permission');
-    const characters = accounts.get(owner).characters.map(({ id, nickname, records, extraRecords, hiddenBosses }) => ({ id, nickname, records, extraRecords, hiddenBosses }));
-    return { address: share.address, name: share.name, bosses, timer: { characters } };
+    const characters = accounts.get(owner).characters.map(({ id, nickname, records, extraRecords, hiddenBosses, itemSlots }) => ({ id, nickname, records, extraRecords, hiddenBosses, itemSlots }));
+    return { address: share.address, name: share.name, bosses, items, timer: { characters } };
   }
 
   const routes = {
@@ -118,10 +134,28 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
       character.hiddenBosses = body.hidden ? [...others, body.bossId] : others;
       return { characterId: character.id, bossId: body.bossId, hidden: body.hidden };
     },
+    // 기간제 아이템. 자리마다 { name, optionId, usedAt }. 기록도 이름도 없으면 자리를 뺀다.
+    'POST /timer/item/use'(who, body) {
+      const slot = itemSlot(findCharacter(who, body), body);
+      Object.assign(slot, { optionId: body.optionId, usedAt: body.usedAt ?? now() });
+      return { characterId: body.characterId, itemId: body.itemId, slotNo: body.slotNo, optionId: slot.optionId, usedAt: slot.usedAt };
+    },
+    'POST /timer/item/reset'(who, body) {
+      const character = findCharacter(who, body);
+      Object.assign(itemSlot(character, body), { optionId: null, usedAt: null });
+      dropEmptySlot(character, body);
+    },
+    'POST /timer/item/name'(who, body) {
+      const character = findCharacter(who, body);
+      const name = body.name.trim() || null;
+      itemSlot(character, body).name = name;
+      dropEmptySlot(character, body);
+      return { characterId: body.characterId, itemId: body.itemId, slotNo: body.slotNo, name };
+    },
     'POST /timer/character/new'(who, { createRequestId, nickname }) {
       const { characters } = own(who);
       let character = characters.find((existing) => existing.createRequestId === createRequestId);
-      if (!character) characters.push(character = { id: ++lastId, createRequestId, nickname, records: {} });
+      if (!character) characters.push(character = { id: ++lastId, createRequestId, nickname, records: {}, itemSlots: {} });
       return { characterId: character.id, nickname: character.nickname };
     },
     'POST /timer/character/rename'(who, body) {
@@ -188,6 +222,15 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
     },
   };
 
+  function itemSlot(character, { itemId, slotNo }) {
+    return ((character.itemSlots ??= {})[itemId] ??= {})[slotNo] ??= { name: null, optionId: null, usedAt: null };
+  }
+  function dropEmptySlot(character, { itemId, slotNo }) {
+    const slots = character.itemSlots[itemId];
+    if (slots[slotNo].name === null && slots[slotNo].usedAt === null) delete slots[slotNo];
+    if (Object.keys(slots).length === 0) delete character.itemSlots[itemId];
+  }
+
   function handle(route, who, body) {
     const [, address] = route.match(/^GET \/shared\/(.+)$/) ?? [];
     try {
@@ -211,6 +254,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
       return Object.assign(ownShare({ token: `${code}/1` }), { name });
     },
     setBosses(changed) { bosses = changed; },
+    setItems(changed) { items = changed; },
     // 이 주소로 오는 다음 요청들에 쓸 답. 하나씩 쓰고, 다 쓰면 정상으로 답한다.
     plan: (route, ...answers) => plans.set(route, answers),
     // 성공한 다음 응답에 새 로그인 토큰을 붙인다.

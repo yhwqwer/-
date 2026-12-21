@@ -12,6 +12,7 @@ const STORAGE_FULL = {
 const REJECTED = {
   character_gone: { title: '이미 지워진 캐릭터예요', text: '다른 기기에서 지운 캐릭터라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   boss_gone: { title: '목록에서 빠진 보스예요', text: '지금은 기록할 수 없는 보스라 저장하지 않았어요. 최신 내용을 불러올게요.' },
+  item_gone: { title: '목록에서 빠진 아이템이에요', text: '지금은 기록할 수 없는 아이템이라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   no_permission: { title: '수정할 수 없는 타이머예요', text: '이 브라우저에 수정 권한이 없어 저장하지 않았어요. 최신 내용을 불러올게요.' },
   too_many_requests: { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌러서 저장하지 않았어요.' },
   login_expired: { title: '로그인이 풀렸어요', text: '저장하지 않았어요. 다시 로그인해 주세요.' },
@@ -37,6 +38,12 @@ export const wrongInput = {
   clearedAt: { title: '저장할 수 없는 시각이에요', text: '미래 시각이거나 쿨타임이 이미 지난 시각이에요.' },
   // 패치로 입장 기록 수가 줄었다 (B-10).
   entryNo: { title: '기록할 수 없는 입장이에요', text: '보스 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
+  // 기간제 아이템 (docs/기간제-아이템)
+  expired: { title: '기간이 이미 끝났을 시각이에요', text: '그 시각에 썼다면 이미 끝났어요. 시각을 다시 골라 주세요.' },
+  usedAt: { title: '저장할 수 없는 시각이에요', text: '미래 시각이거나 기간이 이미 끝났을 시각이에요.' },
+  name: { title: '이름이 너무 길어요', text: `이름은 ${MAX_NICKNAME_LENGTH}자까지 쓸 수 있어요.` },
+  slotNo: { title: '기록할 수 없는 자리예요', text: '아이템 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
+  itemId: { title: '이름을 붙일 수 없는 아이템이에요', text: '아이템 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
 };
 
 // 무엇을 저장하려던 것인지. 안내를 볼 때는 다른 캐릭터나 탭을 보고 있을 수 있어서 함께 적는다.
@@ -48,6 +55,9 @@ export const target = {
   deletion: ({ nickname }) => `'${nickname}' 캐릭터 지우기`,
   // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8)
   hidden: ({ nickname }, boss, hidden) => `'${nickname}'의 ${boss.name} ${hidden ? '가리기' : '다시 보이기'}`,
+  // 기간제 아이템 (I-19). slot: 자리의 이름. 예: 펫 2번. option이 null이면 기록 지우기다.
+  itemUse: ({ nickname }, slot, option) => `'${nickname}'의 ${slot} ${option ? `${option.name} 기록` : '기록 지우기'}`,
+  itemName: ({ nickname }, slot) => `'${nickname}'의 ${slot} 이름 변경`,
 };
 
 // 카드 목록 아래의 가린 보스 안내 (H-4, H-5)
@@ -116,6 +126,9 @@ export const timeQuestion = (boss) => ({ kind: 'record_at', title: boss.name, te
 
 // 과거 시간 입력에서 고르는 입장. 예: 첫 번째 입장
 export const entryChoice = (entryNo) => `${ordinal(entryNo)} 입장`;
+
+// 아이템 칸 자리의 과거 시간 입력 (I-4). 무엇을 썼는지도 고른다.
+export const itemTimeQuestion = (slot) => ({ kind: 'item_at', title: slot, text: '쓴 것과 사용 시각을 골라 주세요.', yes: '저장' });
 
 const ORDINALS = ['첫', '두', '세', '네', '다섯'];
 const ordinal = (number) => (ORDINALS[number - 1] ? `${ORDINALS[number - 1]} 번째` : `${number}번째`);

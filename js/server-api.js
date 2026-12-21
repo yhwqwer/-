@@ -110,6 +110,10 @@ export function createServerApi({ address, fetch, storage }) {
         resetRecord: (characterId, bossId, entryNo) => own(save(sender, '/timer/record/reset', { characterId, bossId, entryNo: entryNo ?? undefined })),
         // hidden이 true면 가리고, false면 다시 보이게 한다 (docs/보스-카드-가리기 H-1).
         saveHidden: (characterId, bossId, hidden) => own(save(sender, '/timer/hidden', { characterId, bossId, hidden })),
+        // 기간제 아이템 (docs/기간제-아이템). usedAt이 없으면 서버 시각으로 저장한다. name이 빈 글자면 이름을 지운다.
+        useItem: (characterId, itemId, slotNo, optionId, usedAt) => own(save(sender, '/timer/item/use', { characterId, itemId, slotNo, optionId, usedAt })),
+        resetItem: (characterId, itemId, slotNo) => own(save(sender, '/timer/item/reset', { characterId, itemId, slotNo })),
+        nameItemSlot: (characterId, itemId, slotNo, name) => own(save(sender, '/timer/item/name', { characterId, itemId, slotNo, name })),
         createCharacter: (createRequestId, nickname) => own(save(sender, '/timer/character/new', { createRequestId, nickname })),
         renameCharacter: (characterId, nickname) => own(save(sender, '/timer/character/rename', { characterId, nickname })),
         deleteCharacter: (characterId) => own(save(sender, '/timer/character/delete', { characterId })),

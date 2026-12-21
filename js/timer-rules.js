@@ -78,3 +78,46 @@ export function splitDuration(ms) {
     seconds: Math.floor((ms % MINUTE) / SECOND),
   };
 }
+
+// ── 기간제 아이템 (docs/기간제-아이템) ──
+
+// 서버가 준 아이템 칸 목록에서 쓸 수 있는 것만 남긴다. 모양이 틀린 칸과 선택지는 무시한다 (I-11, C-1).
+// 선택지의 그림이 없으면 칸의 그림을 쓴다 (api.md).
+/** @param {any} items */
+export function usableItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((/** @type {any} */ item) => typeof item?.id === 'string' && typeof item.name === 'string' && Number.isInteger(item.slots) && item.slots > 0 && Array.isArray(item.options))
+    .map((/** @type {any} */ item) => ({ ...item, options: item.options.filter((/** @type {any} */ option) => typeof option?.id === 'string' && typeof option.name === 'string' && Number.isInteger(option.durationMinutes) && option.durationMinutes > 0) }))
+    .filter((/** @type {any} */ item) => item.options.length > 0);
+}
+
+// 끝나는 시각. 쓴 시각에 지금의 기간을 더한다. 남은 기간은 더하지 않는다 (I-3, I-12).
+/** @param {number} usedAt @param {number} durationMinutes */
+export const itemEndOf = (usedAt, durationMinutes) => usedAt + durationMinutes * MINUTE;
+
+// 남은 시간에 따른 단계. urgent: 1시간 안이라 초까지 보인다 (I-5). soon: 7일 안이라 눈에 띄게 보인다 (I-6).
+/** @param {number} timeLeft */
+export function itemStageOf(timeLeft) {
+  if (timeLeft <= 0) return 'over';
+  if (timeLeft <= HOUR) return 'urgent';
+  return timeLeft <= 7 * DAY ? 'soon' : 'ok';
+}
+
+// 자리의 이름과 사용 기록. 기록이 없거나 목록에 없는 선택지로 쓴 기록이면 option과 usedAt이 null이다 (I-7, I-13).
+/**
+ * @param {{ itemSlots?: Record<string, Record<string, { name?: unknown, optionId?: unknown, usedAt?: unknown }>> }} character
+ * @param {{ id: string, options: { id: string }[] }} item
+ * @param {number} slotNo
+ */
+export function itemSlotOf(character, item, slotNo) {
+  const slot = character.itemSlots?.[item.id]?.[slotNo];
+  const name = typeof slot?.name === 'string' && slot.name !== '' ? slot.name : null;
+  const option = item.options.find(({ id }) => id === slot?.optionId);
+  if (!option || typeof slot?.usedAt !== 'number') return { name, option: null, usedAt: null };
+  return { name, option, usedAt: slot.usedAt };
+}
+
+// 자리를 부르는 말. 예: 펫 2번. 자리가 하나면 칸의 이름이다. 펫 이름을 붙이지 않았을 때도 이렇게 보인다 (I-9).
+/** @param {{ name: string, slots: number }} item @param {number} slotNo */
+export const slotLabelOf = (item, slotNo) => (item.slots > 1 ? `${item.name} ${slotNo}번` : item.name);

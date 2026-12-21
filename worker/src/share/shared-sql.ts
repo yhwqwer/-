@@ -39,9 +39,9 @@ function toSharedContent(viewer: Viewer | ViewerChange, [[status], [share], ...r
   if (viewer.kind === 'account' && !status?.hasAccount) throw new Rejection('login_expired');
   if (status?.isOwner) return { mine: true }; // 사이트가 내 타이머를 연다 (S-14)
   if (!share) throw new Rejection(whyNot);
-  const { bosses, timer } = toTimerContent(rows);
-  const characters = timer?.characters.map(({ id, nickname, records, extraRecords, hiddenBosses }) => ({ id, nickname, records, extraRecords, hiddenBosses })) ?? [];
-  return { ...share, bosses, timer: { characters } };
+  const { bosses, items, timer } = toTimerContent(rows);
+  const characters = timer?.characters.map(({ id, nickname, records, extraRecords, hiddenBosses, itemSlots }) => ({ id, nickname, records, extraRecords, hiddenBosses, itemSlots })) ?? [];
+  return { ...share, bosses, items, timer: { characters } };
 }
 
 export async function loadSharedTimer(env: Env, viewer: Viewer, address: string) {

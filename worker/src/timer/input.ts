@@ -35,6 +35,40 @@ export function readHidden({ hidden }: Body) {
   return hidden;
 }
 
+// ── 기간제 아이템 (docs/기간제-아이템) ──
+
+// 칸과 선택지가 목록에 있는지는 저장하는 SQL이 확인한다.
+export function readItemId({ itemId }: Body) {
+  if (typeof itemId !== 'string' || itemId === '') throw invalid('itemId');
+  return itemId;
+}
+
+export function readOptionId({ optionId }: Body) {
+  if (typeof optionId !== 'string' || optionId === '') throw invalid('optionId');
+  return optionId;
+}
+
+// 칸의 자리 수를 넘는지는 저장하는 SQL이 확인한다.
+export function readSlotNo({ slotNo }: Body) {
+  if (!isPositiveInteger(slotNo)) throw invalid('slotNo');
+  return slotNo;
+}
+
+// 시각을 보내지 않으면 서버의 지금 시각을 쓴다. 미래 시각은 받지 않는다 (I-4, T-16). 이미 끝났는지는 저장하는 SQL이 확인한다.
+export function readUsedAt({ usedAt }: Body, now: number) {
+  if (usedAt === undefined) return now;
+  if (!isPositiveInteger(usedAt) || usedAt > now) throw invalid('usedAt');
+  return usedAt;
+}
+
+// 펫 이름 (I-9, I-10). 빈 글자면 이름을 지우므로 null을 준다. 길이는 닉네임과 같다.
+export function readItemName({ name }: Body) {
+  if (typeof name !== 'string') throw invalid('name');
+  const trimmed = name.trim();
+  if (countLetters(trimmed) > MAX_NICKNAME_LENGTH) throw invalid('name');
+  return trimmed === '' ? null : trimmed;
+}
+
 // 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (API 3장).
 // 입장 기록 수를 넘는지는 저장하는 SQL이 확인한다.
 export function readEntryNo({ entryNo }: Body) {

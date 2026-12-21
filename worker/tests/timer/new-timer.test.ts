@@ -33,7 +33,7 @@ describe('타이머 만들기와 불러오기', () => {
 
   test('처음 온 유저는 보스 목록만 받고, 아무것도 저장하지 않는다', async () => {
     const { content } = await send('GET /timer');
-    expect(content).toEqual({ account: null, timer: null, bosses: expect.any(Array) });
+    expect(content).toEqual({ account: null, timer: null, bosses: expect.any(Array), items: expect.any(Array) });
     expect(content.bosses.length).toBeGreaterThan(0);
     expect((await savedData()).timers).toEqual([]);
   });

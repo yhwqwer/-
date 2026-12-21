@@ -6,7 +6,7 @@
 
 메이플랜드 보스 타이머. 보스를 잡은 시각을 기록하면 다시 입장할 수 있는 시각을 보여주는 사이트다. 운영 주소는 https://yhwqwer.github.io/-/ 이다.
 
-- **구조:** 사이트는 `index.html`, `css/`, `js/`를 배포할 때 하나로 합친다. 보스 그림(`public/img/bosses/`)만 따로 둔다. 기록은 서버(`worker/`)에 저장하고, 브라우저의 `localStorage`에는 사본을 둔다.
+- **구조:** 사이트는 `index.html`, `css/`, `js/`를 배포할 때 하나로 합친다. 보스 그림(`public/img/bosses/`)과 아이템 그림(`public/img/items/`)만 따로 둔다. 기록은 서버(`worker/`)에 저장하고, 브라우저의 `localStorage`에는 사본을 둔다.
 - **진행 중:** 서버 저장, 디스코드 로그인, 타이머 공유를 추가한다. 셋 모두 코드가 있고, 운영 사이트에는 아직 배포하지 않았다. 운영 사이트는 기록을 `localStorage`에만 두는 예전 코드다. 문서에 나오는 파일이 아직 없을 수 있으니, 있다고 가정하지 말고 확인한다.
 
 ## 먼저 읽을 문서
@@ -22,6 +22,7 @@
 | 문의 기능 | [문의 요구사항](docs/문의/inquiry-requirements.md)과 같은 폴더의 화면 설계, API, DB 스키마, 테스트 시나리오 |
 | 입장 횟수, 기록 버튼 문구, 보스 그림 | [보스 기록 개선 요구사항](docs/보스-기록-개선/boss-record-requirements.md)과 같은 폴더의 테스트 시나리오 |
 | 보스 카드 가리기 | [보스 카드 가리기 요구사항](docs/보스-카드-가리기/hide-cards-requirements.md)과 같은 폴더의 테스트 시나리오 |
+| 펫, 기간제 아이템 | [기간제 아이템 요구사항](docs/기간제-아이템/expiring-items-requirements.md)과 같은 폴더의 테스트 시나리오 |
 
 전체 목차와 문서를 고칠 때 지킬 것은 [docs/AGENTS.md](docs/AGENTS.md)에 있다. 저장소 전체에 적용되는 문서는 `docs/` 바로 아래에, 한 기획에만 필요한 문서는 `docs/<기획 이름>/`에 둔다.
 

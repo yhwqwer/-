@@ -8,6 +8,7 @@ import { createSaveQueue } from './save-queue.js';
 import { createScreenState } from './screen-state.js';
 import { createBossCards } from './screens/boss-cards.js';
 import { createCharacterTabs } from './screens/character-tabs.js';
+import { createItemCards } from './screens/item-cards.js';
 import { createInquiryWidget } from './screens/inquiry.js';
 import { createLoginModals } from './screens/login.js';
 import { createModal } from './screens/modal.js';
@@ -76,6 +77,15 @@ const bossCards = createBossCards({
   onShowHiding: () => actions.showHiding(),
   onToggleHidden: (boss) => actions.toggleHidden(boss),
 });
+const itemCards = createItemCards({
+  document,
+  now,
+  imageFolder: `${site}img/items/`,
+  onUse: (item, slotNo, option) => actions.useItemNow(item, slotNo, option),
+  onUseAt: (item, slotNo) => actions.useItemAt(item, slotNo),
+  onReset: (item, slotNo) => actions.resetItem(item, slotNo),
+  onRename: (item, slotNo) => actions.renameItemSlot(item, slotNo),
+});
 
 const actions = createUserActions({
   state,
@@ -98,11 +108,13 @@ const actions = createUserActions({
     timerStatus.show(state);
     characterTabs.show(state);
     bossCards.show(state);
+    itemCards.show(state);
     inquiryWidget.show(state);
   },
   now,
   newId,
   askNickname: (nickname) => window.prompt('변경할 캐릭터 닉네임을 입력하세요:', nickname),
+  askItemName: (slot, name) => window.prompt(`${slot}의 이름을 입력하세요. 비우면 번호로 보여요:`, name),
   isTabVisible: () => document.visibilityState === 'visible',
   reloadPage: () => window.location.reload(),
   copyText: async (text) => navigator.clipboard.writeText(text),

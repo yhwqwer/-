@@ -23,10 +23,8 @@
 | `masu.png` | 이름없는마수 | JMS 419 | mob 9400266 |
 | `bluemushmom.png` | 블루머쉬맘 | GMS 83 | mob 8220007 |
 | `toadboss.png` | 두꺼비영주 | KMS 389 | mob 6500011 |
-| `water.png` | 펫 1~3번 (생명의 물) | GMS 83 | item 5180000 |
-| `premium-water.png` | 프리미엄 펫 1~3번 (프리미엄 생명의 물) | KMS 389 | item 5689000 |
 
-주소는 몬스터와 NPC가 `https://maplestory.io/api/{지역}/{버전}/{mob 또는 npc}/{번호}/render/stand`, 아이템이 `https://maplestory.io/api/{지역}/{버전}/item/{번호}/icon`이다.
+주소는 `https://maplestory.io/api/{지역}/{버전}/{mob 또는 npc}/{번호}/render/stand`이다. 예전 펫 카드의 생명의 물 그림은 펫 칸으로 옮겼다([아이템 그림](../기간제-아이템/item-images.md)).
 
 ## 어떻게 만들었는지
 
