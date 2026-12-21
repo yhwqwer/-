@@ -263,6 +263,14 @@ function makeUi(document, settle) {
     // 기록 버튼의 글자와 기록한 시각 앞에 붙는 말 (B-11, B-12)
     recordLabel: (bossId) => card(bossId).querySelector('.btn-primary').textContent,
     timeLabel: (bossId) => (card(bossId).querySelector('.clear-line')?.firstChild ?? card(bossId).querySelector('.entry-clear')).textContent.replace(/ [\d/: -]*$/, '').trim(),
+    // 보스 카드의 이름과 그림 (B-13~B-15). image: 불러오는 그림의 주소. emoji: 그림 대신 보이는 이모지. 없으면 null
+    bossName: (bossId) => card(bossId).querySelector('.boss-name').textContent,
+    bossArt: (bossId) => {
+      const art = card(bossId).querySelector('.boss-art');
+      return { image: art?.querySelector('img')?.src ?? null, emoji: art?.querySelector('.boss-emoji')?.textContent ?? null };
+    },
+    // 보스 카드의 그림을 불러오지 못한 것처럼 한다. jsdom은 그림을 받지 않는다.
+    failImage: (bossId) => card(bossId).querySelector('.boss-art img').dispatchEvent(new document.defaultView.Event('error')),
     // 입장 가능 시각에 붙은 요일. 붙지 않았으면 null
     weekdayOf: (bossId) => card(bossId).querySelector('.respawn-day')?.textContent ?? null,
     timeLeft: (bossId) => card(bossId).querySelector('.timer-display').textContent,

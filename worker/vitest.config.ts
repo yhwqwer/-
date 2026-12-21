@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
@@ -11,7 +12,8 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc', environment: 'dev' },
-      miniflare: { bindings: { ...secrets, TEST_MIGRATIONS: await readD1Migrations('migrations') } },
+      // SITE_BOSS_IMAGES: 사이트에 있는 보스 그림 파일의 이름. 보스 목록의 그림이 모두 있는지 확인한다.
+      miniflare: { bindings: { ...secrets, TEST_MIGRATIONS: await readD1Migrations('migrations'), SITE_BOSS_IMAGES: readdirSync(new URL('../public/img/bosses', import.meta.url)) } },
       remoteBindings: false,
     }),
   ],

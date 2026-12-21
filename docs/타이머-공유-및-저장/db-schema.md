@@ -1,7 +1,7 @@
 # DB 스키마
 
-> 상태: 초안 v21 (2026-12-21)
-> 기준: [요구사항 초안 v51](multi-device-requirements.md), [보스 기록 개선](../보스-기록-개선/boss-record-requirements.md) 초안 v10
+> 상태: 초안 v22 (2026-12-21)
+> 기준: [요구사항 초안 v51](multi-device-requirements.md), [보스 기록 개선](../보스-기록-개선/boss-record-requirements.md) 초안 v11
 > DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이다.
 
 ## 1. 한눈에 보기
@@ -37,7 +37,8 @@ CREATE TABLE bosses (
   is_active        INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   entry_slots      INTEGER NOT NULL DEFAULT 1 CHECK (entry_slots > 0),  -- 입장 기록을 몇 개까지 두는지 (B-9). 입장마다 따로 도는 보스만 2 이상
   button_text      TEXT,                     -- 기록 버튼 문구 (B-11). NULL이면 사이트의 기본 문구
-  time_label       TEXT                      -- 시각 이름 (B-12). NULL이면 사이트의 기본 이름
+  time_label       TEXT,                     -- 시각 이름 (B-12). NULL이면 사이트의 기본 이름
+  image            TEXT                      -- 그림 이름 (B-14). 사이트의 img/bosses/{image}.png. NULL이면 이름 끝의 이모지를 보여준다
 );
 
 CREATE TABLE accounts (

@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v20 (2026-12-21)
-> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v21](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v10
+> 상태: 초안 v21 (2026-12-21)
+> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v22](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v11
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이다.
 
 ## 1. 공통 약속
@@ -114,8 +114,8 @@
 {
   "account": { "name": "디스코드 이름", "avatarUrl": "https://…" },
   "bosses": [
-    { "id": "zakum", "name": "일반자쿰 🗿", "cooldownMinutes": 1440, "entrySlots": 2, "buttonText": null, "timeLabel": null },
-    { "id": "pianus", "name": "피아누스 🐟", "cooldownMinutes": 10080, "entrySlots": 1, "buttonText": "⚔️ 피아누스의 비늘 수령 완료", "timeLabel": "수령 시각" }
+    { "id": "zakum", "name": "일반자쿰 🗿", "cooldownMinutes": 1440, "entrySlots": 2, "buttonText": null, "timeLabel": null, "image": "zakum" },
+    { "id": "pianus", "name": "피아누스 🐟", "cooldownMinutes": 10080, "entrySlots": 1, "buttonText": "⚔️ 피아누스의 비늘 수령 완료", "timeLabel": "수령 시각", "image": "pianus" }
   ],
   "timer": {
     "characters": [
@@ -132,6 +132,7 @@
 - `cooldownMinutes`는 쿨타임을 분으로 나타낸 값이다. 화면의 "주기: 1일"은 사이트가 이 값으로 만든다.
 - `entrySlots`는 입장 기록을 몇 개까지 두는지다(B-9). 2 이상이면 입장마다 따로 도는 보스다(B-2).
 - `buttonText`와 `timeLabel`은 기록 버튼 문구와 시각 이름이다(B-11, B-12). `null`이면 사이트의 기본값("⚔️ 지금 입장 완료", "입장 시각")을 쓴다.
+- `image`는 보스 그림의 이름이다(B-14). 사이트는 `img/bosses/{image}.png`를 사이트 맨 위 주소 기준으로 불러온다. `null`이면 그림 대신 이름 끝의 이모지를 보여준다(B-15). 사이트는 영문 소문자, 숫자, `-`로만 된 이름만 쓰고, 다른 글자가 있으면 `null`처럼 다룬다.
 - `records`는 보스마다 첫 번째 입장 기록의 시각이다. 두 번째부터는 `extraRecords`에 몇 번째 입장인지를 키로 담는다. 기록이 없는 입장은 빠진다. `entrySlots`를 넘는 입장 기록은 보내지 않는다(B-10).
 - 첫 번째 입장을 `records`에 그대로 두고 나머지만 `extraRecords`로 더한 것은, 응답에 값을 더하기만 해서 API 버전을 올리지 않으려는 것이다(1장 "API 버전"). 예전에 열어 둔 탭은 `extraRecords`를 모른 채 첫 번째 입장 기록만 보여준다.
 - 비로그인이면 `account`가 `null`이다. 계정에 아직 타이머가 없으면 `timer`가 `null`이다.

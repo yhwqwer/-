@@ -3,10 +3,11 @@
 import { sql } from '../common/database';
 
 // entrySlots: 입장 기록을 몇 개까지 두는지 (B-9). buttonText, timeLabel: 기록 버튼 문구와 시각 이름. null이면 사이트의 기본값 (B-11, B-12)
-export type Boss = { id: string; name: string; cooldownMinutes: number; entrySlots: number; buttonText: string | null; timeLabel: string | null };
+// image: 그림 이름. null이면 사이트가 이모지를 보여준다 (B-14, B-15)
+export type Boss = { id: string; name: string; cooldownMinutes: number; entrySlots: number; buttonText: string | null; timeLabel: string | null; image: string | null };
 
 export const activeBosses = sql`
-  SELECT id, name, cooldown_minutes AS cooldownMinutes, entry_slots AS entrySlots, button_text AS buttonText, time_label AS timeLabel
+  SELECT id, name, cooldown_minutes AS cooldownMinutes, entry_slots AS entrySlots, button_text AS buttonText, time_label AS timeLabel, image
   FROM bosses
   WHERE is_active = 1
   ORDER BY sort_order, id`;

@@ -68,6 +68,7 @@ const characterTabs = createCharacterTabs({
 const bossCards = createBossCards({
   document,
   now,
+  imageFolder: `${site}img/bosses/`,
   onRecordNow: (boss, entryNo) => actions.recordNow(boss, entryNo),
   onRecordAt: (boss) => actions.recordAt(boss),
   onReset: (boss, entryNo) => actions.resetRecord(boss, entryNo),

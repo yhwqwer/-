@@ -1,21 +1,35 @@
 // 보스 카드. 남은 시간을 1초마다 바꾼다.
 // 입장마다 따로 도는 보스는 입장 기록을 한 줄씩 보여주고, 줄마다 기록 버튼과 초기화를 둔다 (docs/보스-기록-개선 B-3, B-5).
+// 보스 그림은 서버가 정한 이름의 파일을 보여주고, 없으면 이름 끝의 이모지를 보여준다 (B-13~B-15).
 
 import { cardId } from '../screen-state.js';
 import { DEFAULT_BUTTON_TEXT, DEFAULT_TIME_LABEL, entrySlotsOf, entryTimesOf, respawnTimeOf, splitDuration } from '../timer-rules.js';
 import { makeButton, makeElement } from './safe-element.js';
 
-export function createBossCards({ document, now, onRecordNow, onRecordAt, onReset }) {
+// 그림 이름은 서버가 주는 값이다. 주소를 바꾸는 글자가 없는 이름만 쓴다 (B-14, C-1).
+const IMAGE_NAME = /^[a-z0-9-]{1,40}$/;
+// 보스 이름 끝의 이모지. 예: "파풀라투스 ⏰", "니벨룽겐 🛡️"
+const NAME_EMOJI = /^(.*?)\s*(\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)$/u;
+
+function splitName(name) {
+  const [, text, emoji] = name.match(NAME_EMOJI) ?? [];
+  return text ? { text, emoji } : { text: name, emoji: '' };
+}
+
+// imageFolder: 보스 그림 파일이 있는 폴더의 주소. 사이트 맨 위 주소 기준이다.
+export function createBossCards({ document, now, imageFolder, onRecordNow, onRecordAt, onReset }) {
   const container = document.getElementById('boss-list');
   let cards = new Map(); // 보스 id → 카드
   let shownBosses = '';
 
   function createCard(boss) {
     const slots = entrySlotsOf(boss);
-    const name = makeElement(document, 'span', 'boss-name', boss.name);
-    name.title = boss.name;
+    const { text, emoji } = splitName(boss.name);
+    const name = makeElement(document, 'span', 'boss-name', text);
+    name.title = text;
     const cycle = `주기: ${formatCooldown(boss.cooldownMinutes)}${slots > 1 ? ` · ${slots}회` : ''}`;
-    const header = makeElement(document, 'div', 'boss-header', name, makeElement(document, 'span', 'boss-cycle', cycle));
+    const heading = makeElement(document, 'div', 'boss-heading', name, makeElement(document, 'span', 'boss-cycle', cycle));
+    const header = makeElement(document, 'div', 'boss-header', createArt(boss, emoji), heading);
     const message = makeElement(document, 'div', 'save-message');
     message.setAttribute('role', 'status');
     const card = slots > 1 ? createEntriesCard(boss, slots) : createSingleCard(boss);
@@ -23,6 +37,23 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
     card.element = makeElement(document, 'div', 'boss-card', header, card.when, message, card.buttons);
     card.element.dataset.boss = boss.id;
     return { ...card, message, interval: null };
+  }
+
+  // 그림을 불러오지 못하면 이모지를 보여준다. 이모지도 없으면 빈 칸으로 둔다 (B-15).
+  function createArt(boss, emoji) {
+    const art = makeElement(document, 'span', 'boss-art');
+    const showEmoji = () => art.replaceChildren(makeElement(document, 'span', 'boss-emoji', emoji));
+    if (typeof boss.image !== 'string' || !IMAGE_NAME.test(boss.image)) {
+      showEmoji();
+      return art;
+    }
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.addEventListener('error', showEmoji, { once: true });
+    image.src = `${imageFolder}${boss.image}.png`;
+    art.append(image);
+    return art;
   }
 
   // 입장 기록이 하나인 보스
