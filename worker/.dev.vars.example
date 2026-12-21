@@ -3,3 +3,5 @@
 DISCORD_CLIENT_SECRET=
 # 로그인 토큰의 서명 키. openssl rand -base64 32로 만든다.
 JWT_KEY=
+# 문의를 시험할 때만 넣는다. 문의 봇 계정의 GitHub 토큰. wrangler.jsonc의 INQUIRY_REPO도 시험용 저장소로 바꾼다.
+INQUIRY_BOT_TOKEN=

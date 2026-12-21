@@ -1,6 +1,6 @@
 // 유저에게 알리는 문구.
 
-import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete } from './timer-rules.js';
+import { MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete } from './timer-rules.js';
 
 // 브라우저에 필요한 값을 적지 못했을 때. 이 사이트의 데이터를 지우면 비로그인 타이머를 되찾을 수 없어서 함께 알린다.
 const STORAGE_FULL = {
@@ -316,3 +316,32 @@ function formatDay(time, now) {
   const clock = `${two(date.getHours())}:${two(date.getMinutes())}`;
   return date.toDateString() === new Date(now).toDateString() ? `오늘 ${clock}` : `${two(date.getMonth() + 1)}/${two(date.getDate())} ${clock}`;
 }
+
+// 문의 창 (docs/문의/screen-design.md)
+export const inquiryNotice = {
+  title: '문의하기',
+  logIn: '디스코드로 로그인하면 문의할 수 있어요.',
+  logInButton: '디스코드로 로그인',
+  warning: '개인정보를 작성하지 않게 주의해주세요.',
+  public: '보낸 내용은 누구나 볼 수 있게 GitHub에 올라가요.',
+  placeholder: '궁금한 점이나 불편한 점을 적어 주세요',
+  send: '보내기',
+  sending: '보내는 중',
+  sentTitle: '문의를 보냈어요',
+  sentText: '답변은 GitHub의 문의 글에 달려요.',
+  openIssue: 'GitHub에서 보기 ↗',
+  writeAgain: '새 문의 쓰기',
+};
+
+const INQUIRY_TRY_LATER = '지금은 보낼 수 없어요. 잠시 뒤 다시 보내 주세요.';
+const INQUIRY_FAILED = {
+  too_many_inquiries: '오늘은 더 보낼 수 없어요. 내일 다시 보내 주세요. (오늘은 서버가 문의를 더 받을 수 없어요)',
+  inquiry_unavailable: INQUIRY_TRY_LATER,
+  too_many_requests: INQUIRY_TRY_LATER,
+  invalid_input: `너무 길어요. ${MAX_INQUIRY_LENGTH}자 이하로 써 주세요.`,
+};
+// 보내지 못한 이유. code가 없으면 보냈는지 확인하지 못한 것이다 (inquiry_pending도 같다).
+export const inquiryFailedNotice = ({ code }) => ({
+  kind: code ?? 'unconfirmed',
+  text: INQUIRY_FAILED[code] ?? '보냈는지 확인하지 못했어요. 잠시 뒤 다시 보내기를 누르면 같은 문의가 두 번 올라가지 않아요.',
+});

@@ -19,6 +19,7 @@
 | 위 기능의 DB 테이블 | [DB 스키마](docs/타이머-공유-및-저장/db-schema.md) |
 | 위 기능의 서버 API와 사이트 주소 | [API와 사이트 주소 설계](docs/타이머-공유-및-저장/api.md) |
 | 위 기능의 테스트 | [테스트 시나리오](docs/타이머-공유-및-저장/test-scenarios.md) |
+| 문의 기능 | [문의 요구사항](docs/문의/inquiry-requirements.md)과 같은 폴더의 화면 설계, API, DB 스키마, 테스트 시나리오 |
 
 전체 목차와 문서를 고칠 때 지킬 것은 [docs/AGENTS.md](docs/AGENTS.md)에 있다. 저장소 전체에 적용되는 문서는 `docs/` 바로 아래에, 한 기획에만 필요한 문서는 `docs/<기획 이름>/`에 둔다.
 

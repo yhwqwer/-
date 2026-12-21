@@ -34,6 +34,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
   const shares = new Map(); // 공유한 사람의 코드 → { address, inviteCode, name, viewers }. viewers: 로그인한 사람은 코드, 아니면 읽기 키
   let lastId = 0;
   let newToken = null;
+  const inquiries = new Map(); // 요청 ID → 만든 이슈의 주소
 
   // who: { token, editKey, guestKey }. 토큰이 있으면 토큰만 본다.
   function accountOf({ token }) {
@@ -161,6 +162,11 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
     'POST /account/logout-all'(who) {
       accountOf(who).version += 1;
     },
+    'POST /inquiry'(who, { requestId, text }) {
+      accountOf(who);
+      if (!inquiries.has(requestId)) inquiries.set(requestId, { issueUrl: `https://github.com/yhwqwer/-/issues/${inquiries.size + 1}`, text });
+      return { issueUrl: inquiries.get(requestId).issueUrl };
+    },
     'POST /account/delete'(who) {
       accountOf(who);
       accounts.delete(who.token.split('/')[0]);
@@ -181,6 +187,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
   return {
     timers,
     accounts,
+    inquiries,
     requests,
     // 계정을 만들고 타이머를 공유해 둔다. 공유 내용을 준다.
     addShare(code, { name = '수요 공대', nicknames = ['달빛궁수'] } = {}) {

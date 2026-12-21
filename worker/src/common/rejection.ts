@@ -9,6 +9,9 @@ const STATUS = {
   boss_gone: 409,
   too_many_characters: 409,
   too_many_requests: 429,
+  too_many_inquiries: 429,
+  inquiry_pending: 409,
+  inquiry_unavailable: 503,
   discord_unavailable: 503,
 } as const;
 

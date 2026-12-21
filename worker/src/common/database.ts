@@ -1,6 +1,6 @@
 // DB에 요청을 보내는 유일한 곳. SQL은 sql`…`로만 만든다.
 
-import type { NewRequester, ReadRequester, SaveRequester, Viewer, ViewerChange } from './requester';
+import type { AccountRequester, NewRequester, ReadRequester, SaveRequester, ScheduledRun, Viewer, ViewerChange } from './requester';
 
 type Value = string | number | null;
 
@@ -52,6 +52,16 @@ export function saveNew<Rows extends object[]>(env: Env, _requester: NewRequeste
 
 // 공유받은 사람은 자기의 읽기 권한만 바꾼다.
 export function saveViewer<Rows extends object[]>(env: Env, _requester: ViewerChange, statements: Statements<Rows>) {
+  return run<Rows>(env, statements);
+}
+
+// 요청한 사람의 문의 기록을 바꾼다. 타이머는 바꾸지 않는다.
+export function saveInquiry<Rows extends object[]>(env: Env, _requester: AccountRequester, statements: Statements<Rows>) {
+  return run<Rows>(env, statements);
+}
+
+// 정해진 시각에 오래된 기록을 지운다.
+export function saveScheduled<Rows extends object[]>(env: Env, _run: ScheduledRun, statements: Statements<Rows>) {
   return run<Rows>(env, statements);
 }
 

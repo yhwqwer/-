@@ -679,12 +679,158 @@ button:disabled {
     stroke-linejoin: round;
 }
 /* 폰에서는 가운데에 두면 떠 있는 버튼과 겹친다 */
+/* 폰 폭에서는 양쪽 아래에 떠 있는 버튼이 있으므로 버튼 줄 위로 올린다 */
 @media (max-width: 640px) {
     .status-updating {
-        left: auto;
-        right: 15px;
-        transform: none;
+        bottom: 80px;
     }
+}
+
+/* 오른쪽 아래의 문의 버튼과 문의 창 (docs/문의/screen-design.md) */
+.inquiry-button {
+    position: fixed;
+    z-index: 2;
+    right: 16px;
+    bottom: 16px;
+}
+.inquiry.is-open .inquiry-button {
+    background: #ffe0b2;
+}
+.inquiry-icon-close,
+.inquiry.is-open .inquiry-icon-open {
+    display: none;
+}
+.inquiry.is-open .inquiry-icon-close {
+    display: block;
+}
+.inquiry-panel {
+    position: fixed;
+    z-index: 2;
+    right: 16px;
+    bottom: 80px;
+    width: 360px;
+    max-height: calc(100dvh - 100px);
+    display: flex;
+    flex-direction: column;
+    background: #1a1a1a;
+    border: 1px solid #555;
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+    overflow: hidden;
+}
+.inquiry-panel[hidden] {
+    display: none;
+}
+@media (max-width: 640px) {
+    .inquiry-panel {
+        left: 16px;
+        width: auto;
+    }
+}
+.inquiry-head {
+    position: relative;
+    padding: 14px 52px 12px 16px;
+    border-bottom: 1px solid #2c2c2c;
+}
+.inquiry-title {
+    font-size: 17px;
+    font-weight: bold;
+    color: #ffb74d;
+}
+.inquiry-close {
+    top: 6px;
+    right: 8px;
+}
+.inquiry-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px 16px;
+    overflow-y: auto;
+}
+.inquiry-notice {
+    font-size: 15px;
+    line-height: 1.5;
+    color: #f5f5f5;
+    word-break: keep-all;
+}
+.inquiry-notice small {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    color: #aaa;
+}
+.inquiry-alert {
+    margin-bottom: 0;
+    border-color: #7a2e2e;
+    background: #2a1515;
+    color: #ffc4c4;
+}
+.inquiry-input {
+    width: 100%;
+    height: 150px;
+    resize: none;
+    padding: 10px;
+    border: 1px solid #555;
+    border-radius: 8px;
+    background: #141414;
+    color: #f5f5f5;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.5;
+}
+.inquiry-input:disabled {
+    opacity: 0.55;
+}
+.inquiry-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.inquiry-count {
+    font-size: 13px;
+    color: #888;
+}
+.inquiry-count.is-over {
+    color: #ff8a8a;
+}
+.inquiry-send {
+    width: auto;
+    padding: 9px 18px;
+    font-size: 14px;
+}
+.inquiry-done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0 2px;
+    font-size: 14px;
+    color: #bbb;
+    text-align: center;
+}
+.inquiry-done-mark {
+    font-size: 30px;
+}
+.inquiry-done-title {
+    font-size: 17px;
+    font-weight: bold;
+    color: #f5f5f5;
+}
+.inquiry-link {
+    display: block;
+    padding: 11px;
+    border-radius: 8px;
+    background: #f5f5f5;
+    color: #1a1a1a;
+    font-size: 15px;
+    font-weight: bold;
+    text-align: center;
+    text-decoration: none;
+}
+.inquiry-link:hover {
+    background: #ffe0b2;
 }
 .status-todo {
     margin: 4px 0;

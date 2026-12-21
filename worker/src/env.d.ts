@@ -6,6 +6,8 @@ declare namespace Cloudflare {
     DISCORD_CLIENT_ID: string;
     DISCORD_CLIENT_SECRET: string; // 시크릿
     JWT_KEY: string; // 시크릿. 로그인 토큰의 서명 키
+    INQUIRY_REPO: string; // 문의를 이슈로 올릴 저장소. 예: yhwqwer/-
+    INQUIRY_BOT_TOKEN: string; // 시크릿. 문의 봇 계정의 GitHub 토큰
     TIMER_LIMIT: RateLimit;
     NEW_TIMER_LIMIT: RateLimit;
     GUEST_IP_LIMIT: RateLimit;

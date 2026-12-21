@@ -59,6 +59,16 @@ export async function checkNewRequester(request: Request, env: Env): Promise<New
   return {} as NewRequester;
 }
 
+// checkScheduledRun만이 만들 수 있다.
+declare const fromCheckScheduledRun: unique symbol;
+
+// Cloudflare가 정해진 시각에 부른 것(Cron Trigger). 유저의 요청이 아니다.
+export type ScheduledRun = { [fromCheckScheduledRun]: true };
+
+export function checkScheduledRun(_controller: ScheduledController): ScheduledRun {
+  return {} as ScheduledRun;
+}
+
 // 누구인지는 디스코드에 물어서 확인한다 (account/discord.ts).
 export async function checkLoginRequester(request: Request, env: Env): Promise<NewRequester> {
   await checkLoginLimit(request, env);

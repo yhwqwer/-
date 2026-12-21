@@ -310,6 +310,25 @@ function makeUi(document, settle) {
       return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
     },
     isSaving: (bossId) => card(bossId).querySelector('.btn-primary').getAttribute('aria-busy') === 'true',
+    // 문의 (docs/문의/screen-design.md)
+    toggleInquiry: () => click(document.getElementById('open-inquiry')),
+    isInquiryOpen: () => isVisible(document.getElementById('inquiry-panel')),
+    closeInquiry: () => click(document.querySelector('.inquiry-close')),
+    canWriteInquiry: () => isVisible(document.querySelector('.inquiry-input')),
+    logInFromInquiry: () => click(document.querySelector('.inquiry-log-in')),
+    async writeInquiry(text) {
+      const input = document.querySelector('.inquiry-input');
+      input.value = text;
+      input.dispatchEvent(new document.defaultView.Event('input'));
+      await settle();
+    },
+    writtenInquiry: () => document.querySelector('.inquiry-input')?.value ?? null,
+    canSendInquiry: () => isVisible(document.querySelector('.inquiry-send')) && !document.querySelector('.inquiry-send').disabled,
+    sendInquiry: () => click(document.querySelector('.inquiry-send')),
+    inquiryFailure: () => document.querySelector('.inquiry-alert')?.dataset.kind ?? null,
+    inquiryLink: () => document.querySelector('.inquiry-link')?.href ?? null,
+    isInquirySent: () => isVisible(document.querySelector('.inquiry-done')),
+    writeNewInquiry: () => click(document.querySelector('.inquiry-again')),
     modalKind: () => modal()?.dataset.kind ?? null,
     // 창에 담긴 수. 합치기에서는 지워야 하는 캐릭터 수, 공유 초기화에서는 볼 수 없게 되는 사람 수다. 없으면 null
     modalCount: () => numberOf(modal()?.dataset.count),

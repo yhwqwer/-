@@ -8,6 +8,7 @@ import { createSaveQueue } from './save-queue.js';
 import { createScreenState } from './screen-state.js';
 import { createBossCards } from './screens/boss-cards.js';
 import { createCharacterTabs } from './screens/character-tabs.js';
+import { createInquiryWidget } from './screens/inquiry.js';
 import { createLoginModals } from './screens/login.js';
 import { createModal } from './screens/modal.js';
 import { createProfileMenu } from './screens/profile-menu.js';
@@ -38,6 +39,11 @@ const shareBar = createShareBar({
   document,
   onShare: () => actions.openShare(),
   onOpenList: () => actions.openTimerList(),
+});
+const inquiryWidget = createInquiryWidget({
+  document,
+  onLogIn: () => actions.logIn(),
+  onSend: (text) => actions.sendInquiry(text),
 });
 const timerStatus = createTimerStatus({
   document,
@@ -88,6 +94,7 @@ const actions = createUserActions({
     timerStatus.show(state);
     characterTabs.show(state);
     bossCards.show(state);
+    inquiryWidget.show(state);
   },
   now,
   newId,
@@ -98,6 +105,7 @@ const actions = createUserActions({
   openPage: (next) => window.open(site + pagePath(next), '_self'),
   // 페이지를 다시 열지 않고 주소만 바꾼다.
   showAddress: (shown) => window.history.replaceState(null, '', site + pagePath(shown)),
+  inquiryWidget,
   requestIds: createRequestIds({
     openDatabase: (...database) => window.indexedDB.open(...database),
     storage,

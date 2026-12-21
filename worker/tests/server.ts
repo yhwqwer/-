@@ -44,6 +44,28 @@ export function fakeDiscord(people: Record<string, Person>, { status = 200 } = {
   return requests;
 }
 
+export type Issue = { repo: string; title: string; body: string; headers: Headers };
+
+// GitHub를 흉내 낸다. 만든 이슈를 모은다.
+//   made: 이슈를 만든다   refused: 만들지 않겠다고 답한다   no_answer: 답이 오지 않는다
+// 디스코드도 흉내 내므로, 로그인은 이 함수를 부르기 전에 한다.
+// expiration: 봇 토큰의 만료 시각. GitHub가 답에 붙이는 모양 그대로 쓴다.
+export function fakeGitHub(answer: 'made' | 'refused' | 'no_answer' = 'made', expiration?: string) {
+  const issues: Issue[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const request = new Request(input as string, init as RequestInit);
+    const repo = request.url.match(/^https:\/\/api\.github\.com\/repos\/(.+)\/issues$/)?.[1];
+    if (!repo || request.method !== 'POST') return new Response('없는 주소', { status: 404 });
+    if (answer === 'no_answer') throw new TypeError('Network connection lost');
+    if (answer === 'refused') return Response.json({ message: 'Bad credentials' }, { status: 401 });
+    const { title, body } = await request.json<{ title: string; body: string }>();
+    issues.push({ repo, title, body, headers: request.headers });
+    const headers = expiration ? { 'GitHub-Authentication-Token-Expiration': expiration } : undefined;
+    return Response.json({ html_url: `https://github.com/${repo}/issues/${issues.length}` }, { status: 201, headers });
+  });
+  return issues;
+}
+
 // 디스코드 계정으로 로그인한 결과. 같은 id로 다시 부르면 같은 계정이다.
 export async function logIn(id: string, editKey?: string, guestKey?: string) {
   const code = crypto.randomUUID();

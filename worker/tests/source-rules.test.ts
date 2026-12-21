@@ -6,7 +6,7 @@ const files = import.meta.glob<string>('../src/**/*.ts', { query: '?raw', import
 
 const RULES: { pattern: RegExp; allowedIn: string[]; inComments?: boolean; message: string }[] = [
   {
-    pattern: /\bas\s+(\w+\s+as\s+)?((Account|Save|Read|New)Requester|Viewer|ViewerChange)\b|(?<!\w)<((Account|Save|Read|New)Requester|Viewer|ViewerChange)>/,
+    pattern: /\bas\s+(\w+\s+as\s+)?((Account|Save|Read|New)Requester|Viewer|ViewerChange|ScheduledRun)\b|(?<!\w)<((Account|Save|Read|New)Requester|Viewer|ViewerChange|ScheduledRun)>/,
     allowedIn: ['common/requester.ts'],
     message: '확인 함수를 거치지 않고 "확인된 사람"을 만들었다: 권한이 없는 사람이 타이머를 바꿀 수 있다',
   },
@@ -19,6 +19,11 @@ const RULES: { pattern: RegExp; allowedIn: string[]; inComments?: boolean; messa
     pattern: /\bsave(New|Viewer)?\b/,
     allowedIn: ['common/database.ts', 'timer/change-timer.ts'],
     message: '타이머를 직접 바꿨다: 타이머를 바꾸는 SQL은 모두 change-timer.ts를 거쳐야 한다',
+  },
+  {
+    pattern: /\bsave(Inquiry|Scheduled)\b/,
+    allowedIn: ['common/database.ts', 'inquiry/sql.ts'],
+    message: '문의 기록을 다른 곳에서 바꿨다: 개수 제한과 로그인 확인을 거치지 않고 문의 기록을 바꿀 수 있다',
   },
   {
     pattern: /\bany\b/,
@@ -57,6 +62,8 @@ describe('서버 코드 검사', () => {
       'const me = <NewRequester>{}',
       'const me = {} as Viewer',
       'const me = {} as ViewerChange',
+      'const run = {} as ScheduledRun',
+      "import { saveInquiry } from '../common/database'",
       'saveViewer(env, me, [])',
       'env.DB.prepare("")',
       "env['DB']",

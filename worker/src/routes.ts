@@ -1,6 +1,7 @@
 // API 주소마다 부를 함수. 테스트도 이 목록을 써서, 새 API의 권한 검사가 빠지지 않게 한다.
 
 import { postDeleteAccount, postLogin, postLogoutAll, postMerge } from './account/api';
+import { postInquiry } from './inquiry/api';
 import { getSharedTimer, getSharedTimers, postJoin, postLeave, postNewInvite, postRenameTimer, postResetShare, postShare } from './share/api';
 import { getTimer, postDeleteCharacter, postImport, postNewCharacter, postNewTimer, postRecord, postRenameCharacter, postResetRecord } from './timer/api';
 
@@ -28,6 +29,7 @@ export const routes: Record<string, Handler> = {
   'POST /api/v1/shared/remove': postLeave,
   'GET /api/v1/shared': getSharedTimers,
   'GET /api/v1/shared/{address}': getSharedTimer,
+  'POST /api/v1/inquiry': postInquiry,
 };
 
 // {address} 자리에는 타이머 주소가 온다.

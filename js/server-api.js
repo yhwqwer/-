@@ -126,6 +126,9 @@ export function createServerApi({ address, fetch, storage }) {
         loadSharedTimers: () => view(request(viewer, 'GET', '/shared')),
         leaveTimer: (address) => view(save(viewer, '/shared/remove', { address })),
 
+        // 문의 (docs/문의). 같은 요청 ID로 다시 보내도 이슈는 하나다.
+        sendInquiry: (requestId, text) => save(sender, '/inquiry', { requestId, text }),
+
         // 이 둘은 답을 받아야 쓸 타이머가 정해진다.
         // indexedDbError: IndexedDB를 쓰지 못하는 유저가 얼마나 있는지 세려고 함께 보낸다. 쓸 수 있으면 null이고 보내지 않는다.
         createTimer: (createRequestId, indexedDbError) => save(sender, '/timer/new', { createRequestId, indexedDbError: indexedDbError ?? undefined }),

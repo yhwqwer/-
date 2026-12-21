@@ -91,6 +91,9 @@ jobs:
           DISCORD_CLIENT_ID: ${{ vars[format('DISCORD_CLIENT_ID_{0}', env.SUFFIX)] }}
           DISCORD_CLIENT_SECRET: ${{ secrets[format('DISCORD_CLIENT_SECRET_{0}', env.SUFFIX)] }}
           JWT_KEY: ${{ secrets[format('JWT_KEY_{0}', env.SUFFIX)] }}
+          INQUIRY_BOT_TOKEN: ${{ secrets.INQUIRY_BOT_TOKEN }}
+          # 운영 사이트의 문의는 이 저장소의 이슈가 된다. 개발 사이트의 문의는 봇 계정의 시험용 저장소에 올린다.
+          INQUIRY_REPO: ${{ github.ref == 'refs/heads/main' && 'yhwqwer/-' || vars.INQUIRY_REPO_DEV }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 

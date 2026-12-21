@@ -9,12 +9,13 @@ import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
 import { cardId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
+import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, findWrongTime } from './timer-rules.js';
 
 export function createUserActions({
   state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, now, newId,
-  askNickname, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage, requestIds,
+  askNickname, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage, requestIds, inquiryWidget,
 }) {
   let loading = null;
   let shownOwner = null; // 화면에 보여주는 타이머의 주인. 공유받은 타이머면 보는 사람 (readWho)
@@ -492,6 +493,7 @@ export function createUserActions({
   const shareActions = createShareActions({
     state, api, storage, queue, modal, askTimer, openShareModal, draw, refresh, tellOwnerChanged, showUpdateRequired, logIn, copyText, openPage,
   });
+  const inquiryActions = createInquiryActions({ api, widget: inquiryWidget, newId, refresh, showUpdateRequired });
 
   return {
     // 페이지를 열 때. 최신 내용을 기다리는 동안 사본을 보여준다 (T-17).
@@ -552,6 +554,7 @@ export function createUserActions({
     logIn: () => logIn(),
     logOut,
     ...shareActions,
+    ...inquiryActions,
 
     async openProfile() {
       const questions = {

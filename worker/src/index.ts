@@ -3,6 +3,7 @@
 import { renewToken } from './common/login-token';
 import { Rejection } from './common/rejection';
 import { readLoginHeader } from './common/requester';
+import { cleanUpInquiries } from './inquiry/api';
 import { findHandler, LOGIN_CHANGES } from './routes';
 
 export default {
@@ -17,6 +18,11 @@ export default {
     response.headers.set('Access-Control-Expose-Headers', NEW_TOKEN); // 이 이름의 헤더를 사이트가 읽게 허락한다
     response.headers.set('Cache-Control', 'no-store');
     return response;
+  },
+
+  // 하루 한 번 (wrangler.jsonc의 triggers)
+  async scheduled(controller, env) {
+    await cleanUpInquiries(controller, env);
   },
 } satisfies ExportedHandler<Env>;
 
