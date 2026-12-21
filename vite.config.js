@@ -8,20 +8,29 @@ import { defineConfig } from 'vite';
 //   API_URL            사이트가 요청을 보낼 서버의 주소
 //   DISCORD_CLIENT_ID  디스코드 앱의 번호
 //   DEV_SITE           1이면 개발 사이트. 개발용이라고 적고, 검색에 나오지 않게 한다.
-const { API_URL, DISCORD_CLIENT_ID, DEV_SITE } = process.env;
+//   CLOUDFLARE_ANALYTICS_TOKEN Cloudflare Web Analytics의 사이트 토큰. 있으면 방문자 수를 센다. 공개되어도 되는 값이다.
+const { API_URL, DISCORD_CLIENT_ID, DEV_SITE, CLOUDFLARE_ANALYTICS_TOKEN } = process.env;
 
 const settings = {
   name: 'settings',
   transformIndexHtml(html) {
     if (API_URL && (!API_URL.startsWith('https://') || new URL(API_URL).origin !== API_URL)) throw new Error(`API_URL은 "https://주소" 형식이어야 합니다: ${API_URL}`);
     if (DISCORD_CLIENT_ID && !/^\d+$/.test(DISCORD_CLIENT_ID)) throw new Error(`DISCORD_CLIENT_ID는 숫자여야 합니다: ${DISCORD_CLIENT_ID}`);
-    const page = setMeta(setMeta(html, 'api-url', API_URL), 'discord-client-id', DISCORD_CLIENT_ID);
+    if (CLOUDFLARE_ANALYTICS_TOKEN && !/^[A-Za-z0-9]{16,64}$/.test(CLOUDFLARE_ANALYTICS_TOKEN)) throw new Error(`CLOUDFLARE_ANALYTICS_TOKEN은 Web Analytics에서 받은 토큰이어야 합니다: ${CLOUDFLARE_ANALYTICS_TOKEN}`);
+    const page = addAnalytics(setMeta(setMeta(html, 'api-url', API_URL), 'discord-client-id', DISCORD_CLIENT_ID));
     if (!DEV_SITE) return page;
     return page
       .replace('<title>', '<meta name="robots" content="noindex">\n    <title>[개발용] ')
       .replace('<body>', '<body>\n\n    <div class="dev-site">개발용 사이트예요. 기록이 예고 없이 지워질 수 있어요.</div>');
   },
 };
+
+// 쿠키를 쓰지 않고, 주소의 ? 뒤(초대 값, 타이머 주소)는 기록하지 않는다: https://developers.cloudflare.com/web-analytics/faq/
+function addAnalytics(html) {
+  if (!CLOUDFLARE_ANALYTICS_TOKEN) return html;
+  const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${CLOUDFLARE_ANALYTICS_TOKEN}"}'></script>`;
+  return html.replace('</body>', () => `    ${beacon}\n</body>`);
+}
 
 function setMeta(html, name, value) {
   if (!value) return html;
