@@ -1,8 +1,8 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v21 (2026-12-21)
-> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v22](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v11
-> T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이다.
+> 상태: 초안 v22 (2026-12-21)
+> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v23](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v11, [보스 카드 가리기 요구사항](../보스-카드-가리기/hide-cards-requirements.md) 초안 v3
+> T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이고, H-1 같은 표시는 보스 카드 가리기 요구사항의 항목이다.
 
 ## 1. 공통 약속
 
@@ -78,6 +78,7 @@
 | `POST /timer/import` | 주인 | 기존 `localStorage` 기록을 옮긴다. 20KB까지 받는다. | G-11 |
 | `POST /timer/record` | 주인 | 기록 버튼이나 과거 시간 입력의 시각을 저장한다. | T-6, T-7, T-16, B-3, B-4 |
 | `POST /timer/record/reset` | 주인 | 보스 기록을 초기화한다. 입장 하나만 지우거나 모두 지운다. | 7장, B-3, B-4 |
+| `POST /timer/hidden` | 주인 | 보스 카드를 가리거나 다시 보이게 한다. | H-1, H-9, H-15 |
 | `POST /timer/character/new` | 주인 | 캐릭터를 추가한다. | T-1 |
 | `POST /timer/character/rename` | 주인 | 닉네임을 바꾼다. | T-15 |
 | `POST /timer/character/delete` | 주인 | 캐릭터와 기록을 지운다. | T-2 |
@@ -122,7 +123,8 @@
       {
         "id": 57, "createRequestId": "0b9e…", "nickname": "달빛궁수",
         "records": { "zakum": 1797672871000, "pianus": 1797500000000 },
-        "extraRecords": { "zakum": { "2": 1797680071000 } }
+        "extraRecords": { "zakum": { "2": 1797680071000 } },
+        "hiddenBosses": ["masu", "toadboss"]
       }
     ]
   }
@@ -135,12 +137,13 @@
 - `image`는 보스 그림의 이름이다(B-14). 사이트는 `img/bosses/{image}.png`를 사이트 맨 위 주소 기준으로 불러온다. `null`이면 그림 대신 이름 끝의 이모지를 보여준다(B-15). 사이트는 영문 소문자, 숫자, `-`로만 된 이름만 쓰고, 다른 글자가 있으면 `null`처럼 다룬다.
 - `records`는 보스마다 첫 번째 입장 기록의 시각이다. 두 번째부터는 `extraRecords`에 몇 번째 입장인지를 키로 담는다. 기록이 없는 입장은 빠진다. `entrySlots`를 넘는 입장 기록은 보내지 않는다(B-10).
 - 첫 번째 입장을 `records`에 그대로 두고 나머지만 `extraRecords`로 더한 것은, 응답에 값을 더하기만 해서 API 버전을 올리지 않으려는 것이다(1장 "API 버전"). 예전에 열어 둔 탭은 `extraRecords`를 모른 채 첫 번째 입장 기록만 보여준다.
+- `hiddenBosses`는 그 캐릭터가 가린 보스의 id 목록이다(H-1). 없으면 빈 목록이다. 목록에서 빠진 보스의 id도 올 수 있으며, 사이트는 보스 목록에 없는 id를 무시한다(H-14). 예전에 열어 둔 탭은 이 값을 몰라 모든 카드를 보여준다.
 - 비로그인이면 `account`가 `null`이다. 계정에 아직 타이머가 없으면 `timer`가 `null`이다.
 - **AT와 수정 키가 모두 없으면** 처음 온 유저로 보고 `account`와 `timer`를 `null`로 준다. 사이트는 저장하지 않은 첫 캐릭터를 보여준다(T-18).
 - **AT나 수정 키가 있는데 맞지 않으면** 빈 타이머로 답하지 않고 거절한다(`login_expired`, `no_permission`). 빈 타이머를 보여주면 유저가 기록이 모두 사라진 줄 알 수 있기 때문이다.
 - `id`는 DB가 발급한 번호다. 이미 저장된 캐릭터를 바꾸거나 지울 때는 이 번호를 `characterId`로 보낸다.
 - `createRequestId`는 캐릭터를 추가한 응답을 받지 못했을 때, 최신 내용에 그 캐릭터가 있는지 찾는 데 쓴다.
-- `GET /shared/{타이머 주소}`는 `account` 대신 타이머 이름(`name`)을 주고, 캐릭터의 `createRequestId`는 빼고 준다. 주인의 디스코드 정보는 넣지 않는다(비목표).
+- `GET /shared/{타이머 주소}`는 `account` 대신 타이머 이름(`name`)을 주고, 캐릭터의 `createRequestId`는 빼고 준다. `hiddenBosses`는 그대로 준다(H-11). 주인의 디스코드 정보는 넣지 않는다(비목표).
 - 주인이 자기 주소나 초대 링크를 열면 `{ "mine": true }`만 준다. 사이트는 내 타이머를 연다(S-14).
 
 ### 저장
@@ -151,6 +154,7 @@
 | `POST /timer/import` | `characters` (`GET /timer`와 같은 모양이고 `id`는 없다) | `GET /timer`와 같은 내용 |
 | `POST /timer/record` | `characterId`, `bossId`, `entryNo`(선택), `clearedAt`(선택) | `characterId`, `entryNo`, 저장된 `clearedAt` |
 | `POST /timer/record/reset` | `characterId`, `bossId`, `entryNo`(선택) | 없음 |
+| `POST /timer/hidden` | `characterId`, `bossId`, `hidden`(`true`면 가리기, `false`면 다시 보이기) | `characterId`, `bossId`, 저장된 `hidden` |
 | `POST /timer/character/new` | `createRequestId`, `nickname` | `characterId`, 저장된 `nickname` |
 | `POST /timer/character/rename` | `characterId`, `nickname` | `characterId`, 저장된 `nickname` |
 | `POST /timer/character/delete` | `characterId` | 없음 |
@@ -159,8 +163,9 @@
 - `clearedAt`이 없으면 기록 버튼으로 보고 서버 시각을 쓴다(T-7).
 - `entryNo`는 몇 번째 입장 기록인지다. `POST /timer/record`에서 없으면 첫 번째 입장이다. `POST /timer/record/reset`에서 없으면 그 보스의 입장 기록을 모두 지운다(B-4). 입장 기록 수를 넘어 숨긴 기록은 지우지 않는다(B-10). 예전에 열어 둔 탭은 `entryNo`를 보내지 않으므로 지금처럼 동작한다. 그래서 예전 탭의 초기화는 그 탭에 보이지 않는 두 번째부터의 입장 기록도 지운다. 이 동작은 그대로 둔다.
 - `entryNo`가 1보다 작거나 그 보스의 `entrySlots`보다 크면 `invalid_input`으로 거절하고 `field`는 `entryNo`다(B-10).
+- `POST /timer/hidden`은 이미 그 상태여도 성공이다(H-9). 가리려는 보스가 목록에 없거나 사용하지 않는 보스면 `boss_gone`이다(H-15). 다시 보이기는 보스가 목록에서 빠졌어도 성공이다. `hidden`이 `true`나 `false`가 아니면 `invalid_input`이고 `field`는 `hidden`이다.
 - `POST /timer/character/new`는 내 타이머에 같은 `createRequestId`의 캐릭터가 이미 있으면 새로 만들지 않고 닉네임만 보낸 값으로 저장한다(3.2). `createRequestId`가 UUID v4가 아니면 거절한다. 캐릭터가 이미 최대 개수면 `invalid_input`으로 거절하고 `field`는 `characters`다. 사이트는 응답의 `characterId`를 다음 요청부터 쓴다.
-- `POST /timer/import`는 `records`만 받아 첫 번째 입장 기록으로 옮긴다. 예전 사이트의 기록은 보스마다 하나이기 때문이다(B-7). 미래 시각, 깨진 기록, 목록에 없는 보스의 기록은 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).
+- `POST /timer/import`는 `records`만 받아 첫 번째 입장 기록으로 옮긴다. 예전 사이트의 기록은 보스마다 하나이기 때문이다(B-7). 미래 시각, 깨진 기록, 목록에 없는 보스의 기록은 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). `hiddenBosses`는 받지 않는다. 예전 사이트에는 가리기가 없다(H-18). 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).
 - `characterId`로 보냈는데 내 타이머에 그 캐릭터가 없으면 `character_gone`이다(T-12). 다른 유저의 캐릭터여도 똑같이 답한다. 이미 지운 캐릭터를 다시 지우는 요청은 성공이다(3.3).
 - 로그인했지만 타이머가 없는 계정은 첫 캐릭터를 추가할 때 서버가 타이머를 함께 만든다. 계정마다 하나만 생기도록 DB가 막는다.
 

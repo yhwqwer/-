@@ -1,8 +1,8 @@
 # DB 스키마
 
-> 상태: 초안 v22 (2026-12-21)
-> 기준: [요구사항 초안 v51](multi-device-requirements.md), [보스 기록 개선](../보스-기록-개선/boss-record-requirements.md) 초안 v11
-> DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이다.
+> 상태: 초안 v23 (2026-12-21)
+> 기준: [요구사항 초안 v51](multi-device-requirements.md), [보스 기록 개선](../보스-기록-개선/boss-record-requirements.md) 초안 v11, [보스 카드 가리기](../보스-카드-가리기/hide-cards-requirements.md) 초안 v3
+> DB는 Cloudflare D1(SQLite)이다. T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선 요구사항의 항목이고, H-1 같은 표시는 보스 카드 가리기 요구사항의 항목이다.
 
 ## 1. 한눈에 보기
 
@@ -12,6 +12,8 @@ erDiagram
   timers ||--o{ characters : "캐릭터 최대 24개"
   characters ||--o{ boss_records : "입장마다 기록 하나"
   bosses ||--o{ boss_records : ""
+  characters ||--o{ hidden_bosses : "가린 보스"
+  bosses ||--o{ hidden_bosses : ""
   timers ||--o{ read_permissions : "볼 수 있는 사람"
   accounts ||--o{ read_permissions : "공유받은 타이머"
 ```
@@ -22,6 +24,7 @@ erDiagram
 | `timers` | 한 유저의 내 타이머 | 1단계 |
 | `characters` | 캐릭터 하나 | 1단계 |
 | `boss_records` | 캐릭터 하나가 보스 하나에 마지막으로 들어간 시각. 입장마다 따로 도는 보스는 입장마다 한 행이다(B-2). | 1단계 |
+| `hidden_bosses` | 캐릭터 하나가 가린 보스 하나(H-1) | 보스 카드 가리기 |
 | `accounts` | 디스코드로 로그인한 계정 하나 | 2단계 |
 | `read_permissions` | 타이머 하나를 볼 수 있는 사람 하나 | 3단계 |
 
@@ -85,6 +88,13 @@ CREATE TABLE boss_records (
   PRIMARY KEY (character_id, boss_id, entry_no)
 ) WITHOUT ROWID;
 
+-- 가린 보스만 적는다. 다시 보이면 행을 지운다 (H-13).
+CREATE TABLE hidden_bosses (
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  boss_id      TEXT    NOT NULL REFERENCES bosses(id) ON UPDATE CASCADE,
+  PRIMARY KEY (character_id, boss_id)
+) WITHOUT ROWID;
+
 -- 보는 사람은 계정 또는 비로그인 브라우저 중 정확히 하나다.
 CREATE TABLE read_permissions (
   timer_id   INTEGER NOT NULL REFERENCES timers(id) ON DELETE CASCADE,
@@ -106,6 +116,8 @@ CREATE INDEX read_permissions_by_timer ON read_permissions(timer_id);
 - **입장 기록 수, 기록 버튼 문구, 시각 이름을 `bosses`에 둔다:** 패치에 데이터만 바꿔 대응한다(7장, B-9). 문구와 시각 이름은 대부분의 보스가 기본값을 쓰므로 NULL로 두고, 기본값은 사이트에 한 번만 적는다.
 - **입장 기록 수를 넘는 기록은 지우지 않는다:** 입장 기록 수를 줄여도 행은 그대로 두고, 불러올 때와 저장할 때 뺀다(B-10). 다시 늘리면 그대로 보인다.
 - **이미 있는 `boss_records`는 새로 만들어 옮긴다:** SQLite는 기본 키를 바꿀 수 없다. 옮길 때 지금 있는 기록은 모두 첫 번째 입장 기록이 된다(B-7).
+- **가린 보스마다 한 행:** 캐릭터 행에 가린 보스 목록을 JSON으로 두면 불러올 때 더 읽는 행이 없다. 하지만 보스를 나누거나 합치는 마이그레이션에서 모든 캐릭터의 JSON을 직접 고쳐야 하고, 빠뜨려도 DB가 알려주지 않는다. 행으로 두면 외래 키가 없는 보스를 막고, 캐릭터를 지우면 함께 지운다(H-16). 대신 불러올 때 캐릭터 수와 가린 보스 수만큼 행을 더 읽는다. 캐릭터 6개가 5개씩 가리면 36행이다(요구사항 4장).
+- **가린 보스는 불러올 때 사용 중인 보스로 거르지 않는다:** 거르려면 가린 보스마다 `bosses`의 행을 한 번 더 읽는다. 사이트는 보스 목록에 없는 id를 무시하므로 그대로 보낸다. 빠진 보스의 행도 지우지 않으므로, 다시 들어오면 가린 그대로다(H-14).
 - **캐릭터 ID는 DB가 발급한다:** ID 하나로 캐릭터를 찾는다. `boss_records`에는 `timer_id`를 두지 않는다. 캐릭터를 알면 타이머도 알 수 있기 때문이다.
 - **캐릭터 ID만 믿지 않는다:** 1씩 늘어나는 번호라 남의 ID를 쉽게 짐작할 수 있다. 저장하고 지울 때마다 **그 캐릭터가 요청한 사람의 타이머에 속하는지** 같은 문장에서 확인한다.
 - **`characters.create_request_id`:** 캐릭터를 추가하는 요청이 두 번 와도 캐릭터가 하나만 생긴다. 브라우저가 만들고, 다시 보낼 때 같은 값을 쓴다. 모두 UUID v4라서 유저끼리 겹치지 않으므로 테이블 전체에서 `UNIQUE`로 한다. 타이머 안에서만 `UNIQUE`로 하면 여러 유저가 같은 값을 가질 수 있어, SQL에서 조건 하나를 빠뜨렸을 때 남의 기록이 바뀐다.
@@ -125,15 +137,17 @@ CREATE INDEX read_permissions_by_timer ON read_permissions(timer_id);
 
 | 동작 | DB에서 하는 일 |
 |---|---|
-| 불러오기 | 사용 중인 보스의 기록 중 입장 번호가 그 보스의 `entry_slots` 이하인 것만 보낸다(B-10). |
+| 불러오기 | 사용 중인 보스의 기록 중 입장 번호가 그 보스의 `entry_slots` 이하인 것만 보낸다(B-10). 가린 보스는 거르지 않고 모두 보낸다(H-14). |
 | 기록 버튼, 과거 시간 입력 | `boss_records`의 그 입장 행에 넣거나 덮어쓴다. 입장 번호가 그 보스의 `entry_slots`보다 크면 넣지 않는다. |
+| 가리기 | `hidden_bosses`에 그 캐릭터와 보스의 행을 넣는다. 이미 있으면 그대로 둔다(H-9). 사용 중인 보스가 아니면 넣지 않는다(H-15). |
+| 다시 보이기 | `hidden_bosses`에서 그 행을 지운다. 이미 없으면 그대로 둔다(H-9). |
 | 초기화 | `boss_records`에서 그 입장의 행을 지운다. 모두 초기화는 그 보스의 행 중 입장 번호가 `entry_slots` 이하인 것을 모두 지운다(B-4, B-10). |
 | 캐릭터 추가 | `characters`에 맨 뒤 순서로 넣고, 발급된 캐릭터 ID를 돌려준다. 같은 `create_request_id`가 이미 있으면 새로 넣지 않고 닉네임만 바꾼다. 이미 24개면 넣지 않는다. |
-| 캐릭터 삭제 | `characters`의 행을 지운다. 기록은 함께 지워진다. |
+| 캐릭터 삭제 | `characters`의 행을 지운다. 기록과 가린 보스는 함께 지워진다(H-16). |
 | 기존 기록 옮기기 (브라우저 → 서버, 처음 한 번) | 전체를 JSON 하나로 받아 `json_each`로 캐릭터와 기록을 두 문장으로 넣는다. D1은 문장 하나에 값을 100개까지만 받기 때문이다. 브라우저가 만든 `create_request_id`로 기록과 캐릭터를 짝짓는다. 보낸 캐릭터가 하나라도 이미 있거나 넣은 뒤 24개를 넘으면 캐릭터와 기록을 하나도 넣지 않는다. 내 타이머에 있는 것이면 이미 옮긴 것이므로 성공으로 답하고, 나머지는 거절한다. 기록은 바로 앞 문장이 캐릭터를 넣었을 때만(`changes()`) 넣는다. 예전 사이트의 기록은 보스마다 하나이므로 첫 번째 입장으로 넣는다(B-7). |
 | 로그인 | 계정을 만들거나 이름과 사진을 갱신하고, 같은 트랜잭션에서 타이머와 읽기 권한을 옮긴다. |
 | 로그인 중 타이머 옮기기 | 계정에 타이머가 없으면 `account_id`를 채우고 `edit_key`를 비운다. 캐릭터와 기록은 건드리지 않는다. 계정에 타이머는 있지만 캐릭터가 없으면 아래의 합치기처럼 옮긴다. 양쪽에 모두 캐릭터가 있으면 바꾸지 않는다(U-2). |
-| 기록 합치기 | 양쪽을 더해 24개를 넘으면 아무것도 바꾸지 않고, 지워야 하는 개수를 돌려준다(5.3). 넘지 않으면 비로그인 타이머의 `characters`를 모두 계정의 타이머로 옮기고(`timer_id`를 바꾼다), 비로그인 타이머를 지운다. 기록은 캐릭터를 따라온다. `create_request_id`는 그대로 두고, `sort_order`는 계정의 캐릭터 뒤로 민다. |
+| 기록 합치기 | 양쪽을 더해 24개를 넘으면 아무것도 바꾸지 않고, 지워야 하는 개수를 돌려준다(5.3). 넘지 않으면 비로그인 타이머의 `characters`를 모두 계정의 타이머로 옮기고(`timer_id`를 바꾼다), 비로그인 타이머를 지운다. 기록과 가린 보스는 캐릭터를 따라온다(H-17). `create_request_id`는 그대로 두고, `sort_order`는 계정의 캐릭터 뒤로 민다. |
 | 기록을 합치지 않기 | 비로그인 타이머를 지운다. 캐릭터와 기록이 함께 지워진다. |
 | 처음 공유하기 | `share_address`, `invite_code`, `share_name`을 채운다. |
 | 초대 링크 새로 만들기 | `invite_code`만 바꾼다. |
