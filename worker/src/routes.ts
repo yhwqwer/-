@@ -2,7 +2,7 @@
 
 import { postDeleteAccount, postLogin, postLogoutAll, postMerge } from './account/api';
 import { postInquiry } from './inquiry/api';
-import { getSharedTimer, getSharedTimers, postJoin, postLeave, postNewInvite, postRenameTimer, postResetShare, postShare } from './share/api';
+import { getSharedTimer, getSharedTimers, postJoin, postLeave, postNewInvite, postResetShare, postShare } from './share/api';
 import { getTimer, postDeleteCharacter, postHidden, postImport, postNameItem, postNewCharacter, postNewTimer, postRecord, postRenameCharacter, postResetItem, postResetRecord, postUseItem } from './timer/api';
 
 // 돌려준 값이 응답의 내용이 된다. 돌려주는 것이 없으면 내용 없이 성공을 알린다.
@@ -26,7 +26,6 @@ export const routes: Record<string, Handler> = {
   'POST /api/v1/account/logout-all': postLogoutAll,
   'POST /api/v1/account/delete': postDeleteAccount,
   'POST /api/v1/share': postShare,
-  'POST /api/v1/share/rename': postRenameTimer,
   'POST /api/v1/share/new-invite': postNewInvite,
   'POST /api/v1/share/reset': postResetShare,
   'POST /api/v1/shared/join': postJoin,

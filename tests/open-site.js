@@ -333,16 +333,22 @@ function makeUi(document, settle) {
     },
     canShare: () => isVisible(document.getElementById('open-share')) && !document.getElementById('open-share').disabled,
     askShare: () => click(document.getElementById('open-share')),
-    // 공유 모달에 보이는 내용
-    shown: () => ({ name: modal().querySelector('input').value, link: modal().querySelector('.share-link').value }),
-    typeTimerName(name) {
-      const input = modal().querySelector('input');
-      if (input.disabled) return; // 누를 수 없는 입력란에는 쓸 수 없다
-      input.value = name;
-      input.dispatchEvent(new document.defaultView.Event('input'));
+    // 공유 모달에 보이는 내용. character: 고른 캐릭터의 닉네임
+    shown() {
+      const select = modal().querySelector('.share-character');
+      return { character: select.selectedOptions[0]?.textContent ?? null, link: modal().querySelector('.share-link').value };
     },
-    canSaveTimerName: () => !modal().querySelector('.share-save-name').disabled,
-    saveTimerName: () => click(modal().querySelector('.share-save-name')),
+    // 공유 모달에서 고를 수 있는 캐릭터의 닉네임
+    shareChoices: () => [...modal().querySelector('.share-character').options].map(({ textContent }) => textContent),
+    canChooseShared: () => !modal().querySelector('.share-character').disabled,
+    // 공유 모달에서 닉네임으로 캐릭터를 고른다. 누를 수 없으면 아무것도 하지 않는다.
+    async chooseShared(nickname) {
+      const select = modal().querySelector('.share-character');
+      if (select.disabled) return;
+      select.value = [...select.options].find(({ textContent }) => textContent === nickname).value;
+      select.dispatchEvent(new document.defaultView.Event('change'));
+      await settle();
+    },
     copyInvite: () => click(modal().querySelector('.share-copy')),
     makeNewInvite: () => click(modal().querySelector('.share-new-invite')),
     resetShare: () => click(modal().querySelector('.share-reset')),

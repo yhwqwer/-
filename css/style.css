@@ -1208,15 +1208,10 @@ button:disabled {
 .share-content .modal-input {
     margin-bottom: 0;
 }
-.share-name-row,
 .timer-row {
     display: flex;
     gap: 6px;
 }
-.share-name-row .modal-input {
-    min-width: 0;
-}
-.share-save-name,
 .timer-leave {
     width: auto;
     flex-shrink: 0;

@@ -46,7 +46,7 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
   const requests = [];
   const plans = new Map(); // 주소 → 다음 요청들에 쓸 답
   let always = null;
-  const shares = new Map(); // 공유한 사람의 코드 → { address, inviteCode, name, viewers }. viewers: 로그인한 사람은 코드, 아니면 읽기 키
+  const shares = new Map(); // 공유한 캐릭터의 번호 → { owner, address, inviteCode, viewers }. owner: 주인의 코드   viewers: 로그인한 사람은 코드, 아니면 읽기 키
   let lastId = 0;
   let newToken = null;
   const inquiries = new Map(); // 요청 ID → 만든 이슈의 주소
@@ -79,20 +79,24 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
   // ── 공유 ──
   const makeShareCode = () => `code${++lastId}x`.padEnd(22, 'x');
   const codeOf = ({ token }) => token.split('/')[0];
-  // 주인을 준다. 처음 공유하면 초대 링크를 만든다.
-  function ownShare(who) {
+  // 캐릭터와 그 공유를 준다. characterId가 없으면 첫 캐릭터이고, 캐릭터가 없으면 만든다. 처음 공유하면 초대 링크를 만든다.
+  function ownShare(who, { characterId = null } = {}) {
     const { characters } = accountOf(who);
-    const code = codeOf(who);
-    if (!shares.has(code)) shares.set(code, { address: makeShareCode(), inviteCode: makeShareCode(), name: `${characters[0]?.nickname ?? '보스'} 타이머`, viewers: new Set() });
-    return shares.get(code);
+    if (characterId === null && characters.length === 0) characters.push({ id: ++lastId, createRequestId: crypto.randomUUID(), nickname: FIRST_NICKNAME, records: {} });
+    const character = characterId === null ? characters[0] : characters.find(({ id }) => id === characterId) ?? fail('character_gone');
+    if (!shares.has(character.id)) shares.set(character.id, { owner: codeOf(who), address: makeShareCode(), inviteCode: makeShareCode(), viewers: new Set() });
+    return { character, share: shares.get(character.id) };
   }
-  const shareContent = ({ name, inviteCode, viewers }) => ({ name, inviteUrl: `${site}invite/?code=${inviteCode}`, viewerCount: viewers.size });
+  const shareContent = ({ character, share }) => ({ characterId: character.id, name: character.nickname, inviteUrl: `${site}invite/?code=${share.inviteCode}`, viewerCount: share.viewers.size });
   const viewerOf = (who) => (who.token ? accountOf(who) && codeOf(who) : who.guestKey ?? fail('no_permission'));
-  function sharedContent(who, [owner, share] = []) {
-    if (owner && who.token && owner === codeOf(who)) return { mine: true };
-    if (!share?.viewers.has(viewerOf(who))) fail('no_permission');
-    const characters = accounts.get(owner).characters.map(({ id, nickname, records, extraRecords, hiddenBosses, itemSlots, hiddenItems }) => ({ id, nickname, records, extraRecords, hiddenBosses, itemSlots, hiddenItems }));
-    return { address: share.address, name: share.name, bosses, items, timer: { characters } };
+  // 지운 캐릭터나 탈퇴한 주인의 공유는 없는 것과 같다.
+  const sharedCharacterOf = (characterId, share) => accounts.get(share?.owner)?.characters.find(({ id }) => id === characterId);
+  function sharedContent(who, [characterId, share] = []) {
+    const character = sharedCharacterOf(characterId, share);
+    if (character && who.token && share.owner === codeOf(who)) return { mine: true };
+    if (!character || !share.viewers.has(viewerOf(who))) fail('no_permission');
+    const { id, nickname, records, extraRecords, hiddenBosses, itemSlots, hiddenItems } = character;
+    return { address: share.address, name: nickname, bosses, items, timer: { characters: [{ id, nickname, records, extraRecords, hiddenBosses, itemSlots, hiddenItems }] } };
   }
 
   const routes = {
@@ -173,26 +177,30 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
     'POST /timer/character/delete'(who, { characterId }) {
       const timer = own(who);
       timer.characters = timer.characters.filter(({ id }) => id !== characterId);
+      shares.delete(characterId);
     },
-    'POST /share'(who) {
-      const share = ownShare(who);
-      const { characters } = accountOf(who);
-      if (characters.length === 0) characters.push({ id: ++lastId, createRequestId: crypto.randomUUID(), nickname: FIRST_NICKNAME, records: {} });
-      return shareContent(share);
+    'POST /share': (who, body) => shareContent(ownShare(who, body)),
+    'POST /share/new-invite'(who, body) {
+      const found = ownShare(who, body);
+      found.share.inviteCode = makeShareCode();
+      return shareContent(found);
     },
-    'POST /share/rename': (who, { name }) => shareContent(Object.assign(ownShare(who), { name })),
-    'POST /share/new-invite': (who) => shareContent(Object.assign(ownShare(who), { inviteCode: makeShareCode() })),
-    'POST /share/reset': (who) => shareContent(Object.assign(ownShare(who), { address: makeShareCode(), inviteCode: makeShareCode(), viewers: new Set() })),
+    'POST /share/reset'(who, body) {
+      const found = ownShare(who, body);
+      Object.assign(found.share, { address: makeShareCode(), inviteCode: makeShareCode(), viewers: new Set() });
+      return shareContent(found);
+    },
     'POST /shared/join'(who, { inviteCode }) {
       const viewer = viewerOf(who);
-      const found = [...shares].find(([, share]) => share.inviteCode === inviteCode) ?? fail('invite_invalid');
-      if (viewer !== found[0]) found[1].viewers.add(viewer);
+      const found = [...shares].find(([id, share]) => share.inviteCode === inviteCode && sharedCharacterOf(id, share)) ?? fail('invite_invalid');
+      if (viewer !== found[1].owner) found[1].viewers.add(viewer);
       return sharedContent(who, found);
     },
     'GET /shared/{address}': (who, _, address) => sharedContent(who, [...shares].find(([, share]) => share.address === address)),
     'GET /shared'(who) {
       const viewer = viewerOf(who);
-      return { timers: [...shares.values()].filter(({ viewers }) => viewers.has(viewer)).map(({ address, name }) => ({ address, name })) };
+      const listed = [...shares].filter(([id, share]) => share.viewers.has(viewer) && sharedCharacterOf(id, share));
+      return { timers: listed.map(([id, share]) => ({ address: share.address, name: sharedCharacterOf(id, share).nickname })) };
     },
     'POST /shared/remove'(who, { address }) {
       [...shares.values()].find((share) => share.address === address)?.viewers.delete(viewerOf(who));
@@ -203,7 +211,7 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
       const here = timers.get(editKey)?.characters.length ?? 0;
       const mustAsk = here > 0 && account.characters.length > 0;
       if (!mustAsk) moveToAccount(account, editKey);
-      for (const [owner, { viewers }] of shares) if (viewers.delete(guestKey) && owner !== code) viewers.add(code);
+      for (const { owner, viewers } of shares.values()) if (viewers.delete(guestKey) && owner !== code) viewers.add(code);
       const token = `${code}/${account.version}`;
       return { token, ...content({ token }), askMerge: mustAsk ? { characterCount: here } : null };
     },
@@ -254,11 +262,18 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
     accounts,
     inquiries,
     requests,
-    // 계정을 만들고 타이머를 공유해 둔다. 공유 내용을 준다.
-    addShare(code, { name = '수요 공대', nicknames = ['달빛궁수'] } = {}) {
+    // 계정을 만들고 첫 캐릭터를 공유해 둔다. 공유 내용({ owner, address, inviteCode, viewers })을 준다.
+    addShare(code, { nicknames = ['달빛궁수'] } = {}) {
       const characters = nicknames.map((nickname) => ({ id: ++lastId, createRequestId: crypto.randomUUID(), nickname, records: { zakum: now() } }));
       accounts.set(code, { name: `${code}의 이름`, avatarUrl: null, version: 1, characters });
-      return Object.assign(ownShare({ token: `${code}/1` }), { name });
+      return ownShare({ token: `${code}/1` }).share;
+    },
+    shares,
+    // addShare로 만든 계정에 캐릭터를 더하고 그 캐릭터도 공유해 둔다.
+    shareMore(code, nickname) {
+      const character = { id: ++lastId, createRequestId: crypto.randomUUID(), nickname, records: { zakum: now() } };
+      accounts.get(code).characters.push(character);
+      return ownShare({ token: `${code}/1` }, { characterId: character.id }).share;
     },
     setBosses(changed) { bosses = changed; },
     setItems(changed) { items = changed; },

@@ -1,6 +1,6 @@
 // 유저에게 알리는 문구.
 
-import { DEFAULT_TIME_LABEL, MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete, entrySlotsOf } from './timer-rules.js';
+import { DEFAULT_TIME_LABEL, MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, countToDelete, entrySlotsOf } from './timer-rules.js';
 
 // 브라우저에 필요한 값을 적지 못했을 때. 이 사이트의 데이터를 지우면 비로그인 타이머를 되찾을 수 없어서 함께 알린다.
 const STORAGE_FULL = {
@@ -194,7 +194,12 @@ export function mergeQuestion({ guest, account, toDelete }) {
 }
 
 // 합치기나 탈퇴처럼 계정을 바꾸는 요청이 실패했을 때
-const ACCOUNT_FAILED = { login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' }, too_many_requests: TRY_LATER, storage_full: STORAGE_FULL };
+const ACCOUNT_FAILED = {
+  login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' },
+  character_gone: { title: REJECTED.character_gone.title, text: '다른 기기에서 지운 캐릭터라 공유하지 않았어요. 최신 내용을 불러올게요.' },
+  too_many_requests: TRY_LATER,
+  storage_full: STORAGE_FULL,
+};
 export const accountFailedNotice = ({ code }) => ({
   kind: code ?? 'unconfirmed',
   ...(ACCOUNT_FAILED[code] ?? { title: '처리됐는지 확인하지 못했어요', text: '잠시 뒤 다시 해 주세요.' }),
@@ -230,12 +235,12 @@ export const deleteAccountQuestion = {
 export const shareNotice = {
   kind: 'share',
   title: '🔗 타이머 공유',
-  text: '초대 링크를 받은 사람은 볼 수만 있어요. 모든 캐릭터가 보여요.',
-  nameLabel: `공대원에게 보이는 이름 (${MAX_TIMER_NAME_LENGTH}자까지)`,
+  text: '초대 링크를 받은 사람은 볼 수만 있어요. 고른 캐릭터만 보여요.',
+  characterLabel: '공유할 캐릭터',
   linkLabel: '초대 링크',
 };
 
-// 새로 만들기와 전체 초기화의 차이를 버튼 옆에 적는다 (S-5). count: 이미 들어온 사람 수
+// 새로 만들기와 초기화의 차이를 버튼 옆에 적는다 (S-5). count: 이미 들어온 사람 수
 export const shareNotes = (count) => ({
   newInvite: `예전 링크만 막혀요. ${count > 0 ? `이미 들어온 ${count}명은 계속 볼 수 있어요.` : '아직 들어온 사람은 없어요.'}`,
   reset: count > 0 ? `예전 링크도 막히고, 이미 들어온 ${count}명도 더 이상 볼 수 없어요.` : '예전 링크가 막히고, 들어온 사람이 있으면 그 사람도 볼 수 없어요.',
@@ -246,7 +251,7 @@ export const resetShareQuestion = (count) => ({
   count,
   title: `${count}명이 더 이상 볼 수 없게 돼요`,
   text: '예전 링크도 모두 막혀요. 다시 보여주려면 새 초대 링크를 보내야 해요.',
-  yes: '공유 전체 초기화',
+  yes: '공유 초기화',
 });
 
 // 초대 링크가 바뀌었는지 알 수 없어서 공유 모달을 닫고 알린다.
@@ -290,10 +295,10 @@ export function statusNotice({ mode, page, loggedIn, hasContent, loadedAt, saved
         title: '이 타이머를 볼 권한이 없어요',
         todo: '공유한 사람에게 초대 링크를 다시 받아 주세요.',
         ...(loggedIn
-          ? { text: '다른 계정으로 로그인했거나, 공유가 초기화됐을 수 있어요.', buttons: [OPEN_LIST] }
+          ? { text: '다른 계정으로 로그인했거나, 공유가 초기화됐거나 캐릭터가 지워졌을 수 있어요.', buttons: [OPEN_LIST] }
           : {
             text: '전에는 보였다면 이런 이유일 수 있어요.',
-            reasons: ['처음 들어왔을 때와 다른 브라우저나 앱으로 열었어요', '브라우저의 저장 데이터가 지워졌어요', '공유한 사람이 공유를 초기화했어요'],
+            reasons: ['처음 들어왔을 때와 다른 브라우저나 앱으로 열었어요', '브라우저의 저장 데이터가 지워졌어요', '공유한 사람이 공유를 초기화했거나 캐릭터를 지웠어요'],
             note: '로그인해 두면 앞의 두 가지 이유로는 사라지지 않아요.',
             buttons: [LOG_IN, OPEN_LIST],
           }),

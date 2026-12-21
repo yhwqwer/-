@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v23 (2026-12-21)
-> 기준: [요구사항 초안 v51](multi-device-requirements.md), [DB 스키마 초안 v24](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v11, [보스 카드 가리기 요구사항](../보스-카드-가리기/hide-cards-requirements.md) 초안 v3, [기간제 아이템 요구사항](../기간제-아이템/expiring-items-requirements.md) 초안 v5
+> 상태: 초안 v24 (2026-12-22)
+> 기준: [요구사항 초안 v52](multi-device-requirements.md), [DB 스키마 초안 v25](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v11, [보스 카드 가리기 요구사항](../보스-카드-가리기/hide-cards-requirements.md) 초안 v3, [기간제 아이템 요구사항](../기간제-아이템/expiring-items-requirements.md) 초안 v5
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선, H-1은 보스 카드 가리기, I-1은 기간제 아이템 요구사항의 항목이다.
 
 ## 1. 공통 약속
@@ -102,10 +102,9 @@
 
 | API | 누가 | 하는 일 | 근거 |
 |---|---|---|---|
-| `POST /share` | 계정 | 공유 화면에 보여줄 내용을 받는다. 처음이면 초대 링크를 만든다. | S-1, S-2, S-6, S-15 |
-| `POST /share/rename` | 계정 | 타이머 이름을 바꾼다. | S-15 |
-| `POST /share/new-invite` | 계정 | 초대 링크를 새로 만든다. | S-3 |
-| `POST /share/reset` | 계정 | 공유를 전체 초기화한다. | S-4 |
+| `POST /share` | 계정 | 캐릭터 하나의 공유 화면에 보여줄 내용을 받는다. 처음이면 초대 링크를 만든다. | S-1, S-2, S-6 |
+| `POST /share/new-invite` | 계정 | 그 캐릭터의 초대 링크를 새로 만든다. | S-3 |
+| `POST /share/reset` | 계정 | 그 캐릭터의 공유를 초기화한다. | S-4 |
 | `POST /shared/join` | 누구나 | 초대 링크로 읽기 권한을 얻는다. | S-9 |
 | `GET /shared` | 보는 사람 | 공유받은 타이머 목록 | S-12 |
 | `GET /shared/{타이머 주소}` | 보는 사람 | 공유받은 타이머 하나 | S-10, S-11 |
@@ -172,7 +171,7 @@
 - **AT나 수정 키가 있는데 맞지 않으면** 빈 타이머로 답하지 않고 거절한다(`login_expired`, `no_permission`). 빈 타이머를 보여주면 유저가 기록이 모두 사라진 줄 알 수 있기 때문이다.
 - `id`는 DB가 발급한 번호다. 이미 저장된 캐릭터를 바꾸거나 지울 때는 이 번호를 `characterId`로 보낸다.
 - `createRequestId`는 캐릭터를 추가한 응답을 받지 못했을 때, 최신 내용에 그 캐릭터가 있는지 찾는 데 쓴다.
-- `GET /shared/{타이머 주소}`는 `account` 대신 타이머 이름(`name`)을 주고, 캐릭터의 `createRequestId`는 빼고 준다. `hiddenBosses`, `items`, `itemSlots`, `hiddenItems`는 그대로 준다(H-11, I-19). 주인의 디스코드 정보는 넣지 않는다(비목표).
+- `GET /shared/{타이머 주소}`는 `account` 대신 이름(`name`)을 주고, `timer.characters`에는 공유한 캐릭터 하나만 넣는다. 이름은 그 캐릭터의 닉네임이다(S-15). 캐릭터의 `createRequestId`는 빼고 준다. `hiddenBosses`, `items`, `itemSlots`, `hiddenItems`는 그대로 준다(H-11, I-19). 주인의 디스코드 정보는 넣지 않는다(비목표).
 - 주인이 자기 주소나 초대 링크를 열면 `{ "mine": true }`만 준다. 사이트는 내 타이머를 연다(S-14).
 
 ### 저장
@@ -210,13 +209,16 @@
 |---|---|---|
 | `POST /login` | `code`, `editKey`(선택), `guestKey`(선택) | `token`, `GET /timer`의 내용, `askMerge` |
 | `POST /account/merge` | `editKey`, `merge`(`true`면 합치기, `false`면 지우기) | `GET /timer`와 같은 내용 |
-| `POST /share`, `/share/rename`, `/share/new-invite`, `/share/reset` | `/share/rename`만 `name` | `name`, `inviteUrl`, `viewerCount` |
+| `POST /share`, `/share/new-invite`, `/share/reset` | `characterId`(선택) | `characterId`, `name`, `inviteUrl`, `viewerCount` |
 | `POST /shared/join` | `inviteCode` | `address`와 `GET /shared/{타이머 주소}`의 내용 |
-| `GET /shared` | 없음 | `address`, `name`의 목록 |
+| `GET /shared` | 없음 | `address`, `name`(닉네임)의 목록. 공유받은 캐릭터마다 하나다. |
 | `POST /shared/remove` | `address` | 없음 |
 
-- `/share`로 시작하는 넷은 아직 공유하지 않은 타이머에 보내도 된다. 먼저 초대 링크와 타이머 이름을 만든 뒤 처리한다.
-- `POST /share`는 캐릭터가 하나도 없으면 '닉네임' 캐릭터를 함께 만든다(S-1). 사이트는 그 뒤에 타이머를 다시 불러온다.
+- `/share`로 시작하는 셋은 아직 공유하지 않은 캐릭터에 보내도 된다. 먼저 타이머 주소와 초대 링크를 만든 뒤 처리한다.
+- `characterId`를 보내지 않으면 첫 캐릭터가 대상이다. 캐릭터가 하나도 없으면 '닉네임' 캐릭터를 함께 만든다(S-1). 사이트는 그 뒤에 타이머를 다시 불러온다.
+- 내 캐릭터가 아니거나 이미 지운 캐릭터면 `character_gone`이다.
+- `name`은 그 캐릭터의 닉네임이다. `viewerCount`는 그 캐릭터를 볼 수 있는 사람 수다.
+- 타이머 이름을 바꾸던 `POST /share/rename`은 없앴다. 공유한 사람이 없을 때 없앴으므로 예전 버전으로 남겨 두지 않는다.
 - 읽기 키는 브라우저가 초대 링크로 처음 들어가기 전에 UUID v4로 만든다. `/shared`로 시작하는 요청에 AT와 읽기 키가 모두 없으면 `no_permission`이다.
 - 타이머 주소와 초대 값은 영문자와 숫자 22자다. 모양이 틀리면 없는 값과 똑같이 답한다.
 - 목록에서 이미 지운 타이머를 다시 지우는 요청은 성공이다.

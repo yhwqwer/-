@@ -20,7 +20,8 @@ export function createShareActions({
         await refresh();
       } else if (error instanceof Rejected) {
         modal.tell(accountFailedNotice(error));
-        if (error.code !== 'login_expired') return { mustClose: false };
+        // 지워진 캐릭터면 열어 둔 창의 캐릭터 목록이 맞지 않는다.
+        if (!['login_expired', 'character_gone'].includes(error.code)) return { mustClose: false };
         await refresh();
       } else {
         if (!(error instanceof Unconfirmed)) console.error(error);
@@ -56,11 +57,13 @@ export function createShareActions({
     }
   }
 
+  // 보고 있는 캐릭터를 공유한다. 저장된 캐릭터가 없으면 서버가 첫 캐릭터를 만들어 공유한다 (S-1).
   async function prepareShare() {
-    await queue.waitUntilEmpty(); // 첫 캐릭터의 닉네임으로 타이머 이름을 정하므로, 바꾸던 닉네임을 먼저 저장한다
+    await queue.waitUntilEmpty(); // 추가하던 캐릭터와 바꾸던 닉네임을 먼저 저장한다
     const isEmpty = state.savedCount === 0;
-    const { content } = await requestShare((server) => server.openShare());
-    if (isEmpty) await refresh(); // 서버가 첫 캐릭터를 만들었다 (S-1)
+    const characterId = isEmpty ? null : state.selected.id;
+    const { content } = await requestShare((server) => server.openShare(characterId));
+    if (isEmpty) await refresh();
     return content;
   }
 
@@ -77,16 +80,20 @@ export function createShareActions({
       }
       return requestShare(send);
     }
+    // 서버가 첫 캐릭터를 만든 뒤 다시 불러오지 못했으면 화면에는 아직 없다. 공유한 캐릭터는 언제나 고를 수 있게 한다.
+    const characters = state.characters.filter(({ unsaved }) => !unsaved).map(({ id: characterId, nickname }) => ({ id: characterId, nickname }));
+    if (!characters.some(({ id: characterId }) => characterId === first.characterId)) characters.push({ id: first.characterId, nickname: first.name });
     await openShareModal(first, {
+      characters,
       copy: copyText,
-      rename: (name) => change((server) => server.renameTimer(name)),
-      makeNewInvite: () => change((server) => server.makeNewInvite()),
-      async reset() {
+      choose: (characterId) => change((server) => server.openShare(characterId)),
+      makeNewInvite: (characterId) => change((server) => server.makeNewInvite(characterId)),
+      async reset(characterId) {
         // 창을 연 뒤에 들어온 사람이 있을 수 있어 몇 명인지 다시 확인한다 (S-4).
-        const latest = await change((server) => server.openShare());
+        const latest = await change((server) => server.openShare(characterId));
         const count = latest.content?.viewerCount;
         if (count === undefined || (count > 0 && !await modal.ask(resetShareQuestion(count)))) return latest;
-        return change((server) => server.resetShare());
+        return change((server) => server.resetShare(characterId));
       },
     });
   }

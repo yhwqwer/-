@@ -1,11 +1,8 @@
 // 공유 버튼, 공유 모달, 타이머 목록, 공유받은 타이머의 이름 (요구사항 6장).
 
 import { listNotice, sharedNotice, shareNotice, shareNotes } from '../notices.js';
-import { MAX_TIMER_NAME_LENGTH, countLetters } from '../timer-rules.js';
 import { makeDiscordIcon } from './login.js';
 import { makeButton, makeElement } from './safe-element.js';
-
-const isRightName = (name) => name !== '' && countLetters(name) <= MAX_TIMER_NAME_LENGTH;
 
 export function createShareBar({ document, onShare, onOpenList }) {
   const bar = document.getElementById('account-bar');
@@ -54,13 +51,18 @@ export function createShareBar({ document, onShare, onOpenList }) {
 
 export function createShareModals({ document, modal }) {
   return {
-    // 함수들은 바뀐 공유 내용(content)과 창을 닫아야 하는지(mustClose)를 준다. content가 없으면 실패한 것이다.
-    async openShare(first, { copy, rename, makeNewInvite, reset }) {
+    // 캐릭터마다 공유한다 (S-1). first: 처음 보여줄 캐릭터의 공유   characters: 고를 수 있는 캐릭터 ({ id, nickname })
+    // 함수들은 캐릭터 번호를 받고, 바뀐 공유 내용(content)과 창을 닫아야 하는지(mustClose)를 준다. content가 없으면 실패한 것이다.
+    async openShare(first, { characters, copy, choose, makeNewInvite, reset }) {
       let share = first;
-      const nameInput = makeElement(document, 'input', 'modal-input');
-      nameInput.type = 'text';
-      nameInput.autocomplete = 'off';
-      nameInput.setAttribute('aria-label', shareNotice.nameLabel);
+      const characterSelect = makeElement(document, 'select', 'modal-input share-character');
+      characterSelect.setAttribute('aria-label', shareNotice.characterLabel);
+      for (const { id, nickname } of characters) {
+        const option = makeElement(document, 'option', '', nickname);
+        option.value = String(id);
+        characterSelect.append(option);
+      }
+      characterSelect.addEventListener('change', () => run(() => choose(Number(characterSelect.value)), { waiting: '⏳ 불러오는 중...' }));
       const linkInput = makeElement(document, 'input', 'modal-input share-link');
       linkInput.type = 'text';
       linkInput.readOnly = true;
@@ -71,8 +73,6 @@ export function createShareModals({ document, modal }) {
       const message = makeElement(document, 'div', 'share-message');
       message.setAttribute('role', 'status');
 
-      const saveName = makeButton(document, 'btn-manual share-save-name', '저장',
-        () => run(() => rename(nameInput.value.trim()), '이름을 저장했어요.'));
       const copyButton = makeButton(document, 'btn-primary share-copy', '초대 링크 복사', async () => {
         try {
           await copy(share.inviteUrl);
@@ -85,14 +85,14 @@ export function createShareModals({ document, modal }) {
           message.dataset.kind = 'copy_failed';
         }
       });
-      copyButton.autofocus = true; // 이름 입력란이 먼저 선택되면 폰에서 키보드가 올라온다
+      copyButton.autofocus = true; // 링크를 복사하러 온 사람이 많다. 캐릭터 목록이 먼저 선택되면 폰에서 목록이 펼쳐진다
       const inviteButton = makeButton(document, 'btn-manual share-new-invite', '초대 링크 새로 만들기',
-        () => run(makeNewInvite, '초대 링크를 새로 만들었어요.'));
-      const resetButton = makeButton(document, 'btn-danger share-reset', '공유 전체 초기화',
-        () => run(reset, '공유를 초기화했어요.'));
+        () => run(() => makeNewInvite(share.characterId), { done: '초대 링크를 새로 만들었어요.' }));
+      const resetButton = makeButton(document, 'btn-danger share-reset', '공유 초기화',
+        () => run(() => reset(share.characterId), { done: '공유를 초기화했어요.' }));
       const content = makeElement(document, 'div', 'share-content',
-        makeElement(document, 'div', 'modal-note', shareNotice.nameLabel),
-        makeElement(document, 'div', 'share-name-row', nameInput, saveName),
+        makeElement(document, 'div', 'modal-note', shareNotice.characterLabel),
+        characterSelect,
         makeElement(document, 'div', 'modal-note', shareNotice.linkLabel),
         linkInput,
         copyButton,
@@ -101,21 +101,18 @@ export function createShareModals({ document, modal }) {
         resetNote, resetButton,
       );
 
-      const showSaveName = () => {
-        const name = nameInput.value.trim();
-        saveName.disabled = !isRightName(name) || name === share.name;
-      };
       function show() {
+        characterSelect.value = String(share.characterId);
         linkInput.value = share.inviteUrl;
         const notes = shareNotes(share.viewerCount);
         inviteNote.textContent = notes.newInvite;
         resetNote.textContent = notes.reset;
-        showSaveName();
       }
-      // 서버가 확인할 때까지 아무것도 누를 수 없게 한다 (C-2).
-      async function run(change, done) {
-        const controls = [nameInput, saveName, copyButton, inviteButton, resetButton];
-        message.textContent = '⏳ 저장 중...';
+      // 서버가 확인할 때까지 아무것도 누를 수 없게 한다 (C-2). 실패하면 고른 캐릭터도 원래대로 돌린다.
+      // waiting: 기다리는 동안의 안내   done: 링크가 바뀌었을 때의 안내. 다른 캐릭터를 고를 때는 없다.
+      async function run(change, { waiting = '⏳ 저장 중...', done = '' }) {
+        const controls = [characterSelect, copyButton, inviteButton, resetButton];
+        message.textContent = waiting;
         message.dataset.kind = 'saving';
         for (const control of controls) control.disabled = true;
         const { content: changed, mustClose } = await change();
@@ -124,18 +121,12 @@ export function createShareModals({ document, modal }) {
           content.closest('dialog')?.close();
           return;
         }
-        const isSame = !changed || (changed.inviteUrl === share.inviteUrl && changed.name === share.name);
+        const isSame = !changed || !done || changed.inviteUrl === share.inviteUrl;
         message.textContent = isSame ? '' : done;
         message.dataset.kind = isSame ? '' : 'saved';
         if (changed) share = changed;
         show();
       }
-      nameInput.addEventListener('input', showSaveName);
-      nameInput.addEventListener('keydown', (event) => {
-        // 한글을 조합하는 중에 누른 Enter는 글자를 확정하는 것이다.
-        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) saveName.click();
-      });
-      nameInput.value = share.name;
       show();
       await modal.choose(shareNotice, [], { closable: true, content: [content] });
     },

@@ -123,11 +123,11 @@ export function createServerApi({ address, fetch, storage }) {
         logOutEverywhere: () => own(endLogins(sender, '/account/logout-all', { mustBeSure: false })),
         deleteAccount: () => own(endLogins(sender, '/account/delete', { mustBeSure: true })),
 
-        // 넷 모두 지금의 공유 내용(name, inviteUrl, viewerCount)을 준다.
-        openShare: () => own(save(sender, '/share')),
-        renameTimer: (name) => own(save(sender, '/share/rename', { name })),
-        makeNewInvite: () => own(save(sender, '/share/new-invite')),
-        resetShare: () => own(save(sender, '/share/reset')),
+        // 셋 모두 그 캐릭터의 공유 내용(characterId, name, inviteUrl, viewerCount)을 준다.
+        // characterId가 null이면 서버가 첫 캐릭터를 고른다 (S-1).
+        openShare: (characterId) => own(save(sender, '/share', { characterId })),
+        makeNewInvite: (characterId) => own(save(sender, '/share/new-invite', { characterId })),
+        resetShare: (characterId) => own(save(sender, '/share/reset', { characterId })),
 
         // guestKey: 로그인하지 않았을 때 쓸 읽기 키
         joinTimer: (inviteCode, guestKey) => view(save({ ...viewer, guestKey }, '/shared/join', { inviteCode })),
