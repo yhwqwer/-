@@ -4,240 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="site-url" content="https://yhwqwer.github.io/-/">
+    <meta name="api-url" content="http://localhost:8787"><!-- 서버 주소. 배포할 때 바뀐다 (vite.config.js) -->
+    <meta name="discord-client-id" content="0"><!-- 디스코드 앱의 번호. 배포할 때 바뀐다 -->
     <title>메이플랜드 보스 타이머 | yhwqwer.github.io</title>
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            background-color: #121212;
-            color: #f5f5f5;
-            padding: 20px 15px;
-            max-width: 1280px;
-            margin: 0 auto;
-            min-width: 0;
-        }
-        header {
-            text-align: center;
-            margin-bottom: 16px;
-            padding-bottom: 12px;
-            border-bottom: 1px solid #333;
-        }
-        h1 {
-            font-size: 21px;
-            color: #ffb74d;
-            margin-bottom: 4px;
-            font-weight: 700;
-            overflow-wrap: anywhere;
-        }
-        .subtitle {
-            font-size: 12px;
-            color: #aaa;
-            overflow-wrap: anywhere;
-        }
-        .controls-wrap {
-            max-width: 780px;
-            margin: 0 auto 20px auto;
-            min-width: 0;
-        }
-        .char-tabs {
-            display: grid;
-            grid-template-columns: repeat(6, minmax(0, 1fr));
-            gap: 6px;
-            margin-bottom: 10px;
-        }
-        @media (max-width: 640px) {
-            .char-tabs {
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-            }
-        }
-        .char-tab {
-            min-width: 0;
-            padding: 8px 6px;
-            background: #1e1e1e;
-            border: 1px solid #444;
-            border-radius: 8px;
-            color: #ccc;
-            font-size: 12px;
-            font-weight: bold;
-            cursor: pointer;
-            text-align: center;
-            transition: all 0.2s;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .char-tab.active {
-            background: #ff9800;
-            color: #121212;
-            border-color: #ffb74d;
-        }
-        .nick-edit-box {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .current-char-label {
-            font-size: 12px;
-            color: #bbb;
-        }
-        .btn-nick {
-            background: #2a2a2a;
-            color: #ddd;
-            border: 1px solid #555;
-            padding: 5px 10px;
-            font-size: 11px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: 500;
-        }
-        #boss-list {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-            gap: 14px;
-            align-items: start;
-            width: 100%;
-            min-width: 0;
-        }
-        @media (min-width: 1020px) {
-            #boss-list {
-                grid-template-columns: repeat(4, minmax(0, 1fr));
-            }
-        }
-        .boss-card {
-            background: #1a1a1a;
-            border: 1px solid #333;
-            border-radius: 12px;
-            padding: 16px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-        }
-        .boss-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 10px;
-            min-width: 0;
-        }
-        .boss-name {
-            font-size: 17px;
-            font-weight: bold;
-            color: #ffffff;
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .boss-cycle {
-            font-size: 11px;
-            background: #2c2c2c;
-            color: #ffb74d;
-            border: 1px solid #444;
-            padding: 3px 8px;
-            border-radius: 10px;
-            font-weight: 600;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-        .time-info {
-            font-size: 12px;
-            color: #bbb;
-            margin-bottom: 10px;
-            line-height: 1.5;
-            background: #141414;
-            border: 1px solid #282828;
-            padding: 8px 12px;
-            border-radius: 6px;
-            min-width: 0;
-            overflow-wrap: anywhere;
-        }
-        .time-value {
-            color: #ffffff;
-            font-weight: 700;
-        }
-        .timer-display {
-            font-size: 16px;
-            font-weight: bold;
-            text-align: center;
-            padding: 10px;
-            background: #141414;
-            border: 1px solid #333;
-            border-radius: 8px;
-            margin-bottom: 12px;
-            color: #66bb6a;
-            min-width: 0;
-            overflow-wrap: anywhere;
-        }
-        .timer-display.ready {
-            color: #ff5252;
-            background: #2a1515;
-            border-color: #6b2626;
-        }
-        .btn-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-top: auto;
-            min-width: 0;
-        }
-        button, .btn-file-like {
-            width: 100%;
-            min-width: 0;
-            padding: 10px;
-            border: none;
-            border-radius: 6px;
-            font-size: 13px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background-color 0.2s, opacity 0.2s;
-            text-align: center;
-            display: block;
-            text-decoration: none;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        button:active, .btn-file-like:active {
-            opacity: 0.8;
-        }
-        .btn-primary {
-            background: #ff9800;
-            color: #121212;
-        }
-        .btn-manual {
-            background: #455a64;
-            color: #ffffff;
-        }
-        .btn-reset {
-            background: #2a2a2a;
-            color: #aaa;
-            border: 1px solid #444;
-            margin-top: 2px;
-        }
-        .hidden-datetime {
-            position: absolute;
-            opacity: 0;
-            pointer-events: none;
-            width: 0;
-            height: 0;
-        }
-        footer {
-            text-align: center;
-            margin-top: 30px;
-            padding-bottom: 20px;
-            font-size: 11px;
-            color: #777;
-            overflow-wrap: anywhere;
-        }
-    </style>
+    <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
 
@@ -246,11 +16,37 @@
         <div class="subtitle">보스 격파 시 버튼을 눌러 입장 가능 시간을 확인하세요 · https://yhwqwer.github.io/-/</div>
     </header>
 
-    <div class="controls-wrap">
+    <div class="account-bar" id="account-bar">
+        <div class="shared-title" id="shared-title" hidden></div>
+        <div id="account-menu"></div>
+    </div>
+    <!-- 화면 왼쪽 아래에 떠 있는 버튼 -->
+    <div class="float-buttons" id="float-buttons">
+        <button class="btn-float" id="open-timer-list" hidden>
+            <svg class="float-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
+        </button>
+        <button class="btn-float" id="open-share" hidden>
+            <svg class="float-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7 8l5-5 5 5M4 14v4.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V14"/></svg>
+        </button>
+    </div>
+    <!-- 화면 오른쪽 아래의 문의 버튼과 문의 창 (docs/문의/screen-design.md) -->
+    <div class="inquiry" id="inquiry" hidden>
+        <div class="inquiry-panel" id="inquiry-panel" role="dialog" aria-label="문의하기" hidden></div>
+        <button class="btn-float inquiry-button" id="open-inquiry" aria-label="문의하기" aria-expanded="false">
+            <svg class="float-icon inquiry-icon-open" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6.5L20.5 7"/></svg>
+            <svg class="float-icon inquiry-icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+    </div>
+    <div id="timer-status"></div>
+
+    <div class="controls-wrap" id="controls" hidden>
         <div class="char-tabs" id="char-tabs"></div>
-        <div class="nick-edit-box">
-            <span class="current-char-label" id="current-char-label">선택 슬롯: 1번 (닉네임1)</span>
-            <button class="btn-nick" onclick="changeNickname()">✏️ 현재 탭 닉네임 변경</button>
+        <div class="nick-edit-box" id="nick-edit-box">
+            <span class="current-char-label" id="current-char-label"></span>
+            <div class="char-actions" id="char-actions">
+                <button class="btn-nick" id="change-nickname">✏️ 현재 탭 닉네임 변경</button>
+                <button class="btn-nick btn-delete" id="delete-character">🗑️ 캐릭터 지우기</button>
+            </div>
         </div>
     </div>
 
@@ -258,222 +54,6 @@
 
     <footer>made by 더셈</footer>
 
-    <script>
-        const CHAR_COUNT = 18;
-        const charIds = Array.from({ length: CHAR_COUNT }, (_, i) => `char${i + 1}`);
-
-        const bosses = [
-            { id: 'papulatus', name: '파풀라투스 ⏰', hours: 24, label: '1일' },
-            { id: 'pianus', name: '피아누스 🐟', hours: 168, label: '7일' },
-            { id: 'crimsonwood', name: '크림슨우드 🌲', hours: 168, label: '7일' },
-            { id: 'spookyworld', name: '스푸키월드 🧸', hours: 168, label: '7일' },
-            { id: 'zakum', name: '일반자쿰 🗿', hours: 24, label: '1일' },
-            { id: 'bergamot', name: '베르가모트 🔥', hours: 168, label: '7일' },
-            { id: 'dunas', name: '듀나스 🤖', hours: 168, label: '7일' },
-            { id: 'nibelung', name: '니벨룽겐 🛡️', hours: 168, label: '7일' },
-            { id: 'masu', name: '마수 👹', hours: 168, label: '7일' },
-            { id: 'bluemushmom', name: '블루머쉬맘 🍄', hours: 72, label: '3일' },
-            { id: 'toadboss', name: '두꺼비영주 🐸', hours: 168, label: '7일' },
-            { id: 'pet1', name: '펫 1번 🐾', hours: 720, label: '30일' },
-            { id: 'pet2', name: '펫 2번 🐾', hours: 720, label: '30일' },
-            { id: 'pet3', name: '펫 3번 🐾', hours: 720, label: '30일' },
-            { id: 'premiumpet1', name: '프리미엄 펫 1번 👑', hours: 2160, label: '90일' },
-            { id: 'premiumpet2', name: '프리미엄 펫 2번 👑', hours: 2160, label: '90일' },
-            { id: 'premiumpet3', name: '프리미엄 펫 3번 👑', hours: 2160, label: '90일' }
-        ];
-
-        let currentChar = 'char1';
-        let timerIntervals = {};
-
-        function renderCharTabs() {
-            const tabsContainer = document.getElementById('char-tabs');
-            tabsContainer.innerHTML = '';
-
-            charIds.forEach((id, idx) => {
-                const tab = document.createElement('div');
-                tab.className = `char-tab${id === currentChar ? ' active' : ''}`;
-                tab.id = `tab-${id}`;
-                tab.onclick = () => switchChar(id);
-
-                const savedNick = localStorage.getItem(`nick_${id}`);
-                const displayText = savedNick || `닉네임${idx + 1}`;
-                tab.innerText = displayText;
-                tab.title = `${idx + 1}번 슬롯: ${displayText}`;
-                tabsContainer.appendChild(tab);
-            });
-
-            updateCurrentCharLabel();
-        }
-
-        function updateCurrentCharLabel() {
-            const idx = charIds.indexOf(currentChar);
-            const nick = document.getElementById(`tab-${currentChar}`)?.innerText || '';
-            const labelEl = document.getElementById('current-char-label');
-            if (labelEl && idx !== -1) {
-                labelEl.innerText = `선택 슬롯: ${idx + 1}번 (${nick})`;
-            }
-        }
-
-        function changeNickname() {
-            const currentNick = document.getElementById(`tab-${currentChar}`).innerText;
-            const newNick = prompt("변경할 캐릭터 닉네임을 입력하세요:", currentNick);
-            if (!newNick || !newNick.trim()) return;
-
-            const trimmed = newNick.trim();
-            const idx = charIds.indexOf(currentChar);
-            const tabEl = document.getElementById(`tab-${currentChar}`);
-            tabEl.innerText = trimmed;
-            tabEl.title = `${idx + 1}번 슬롯: ${trimmed}`;
-            localStorage.setItem(`nick_${currentChar}`, trimmed);
-            updateCurrentCharLabel();
-        }
-
-        function switchChar(charId) {
-            currentChar = charId;
-            document.querySelectorAll('.char-tab').forEach(tab => tab.classList.remove('active'));
-            document.getElementById(`tab-${charId}`).classList.add('active');
-            updateCurrentCharLabel();
-            renderBosses();
-        }
-
-        function renderBosses() {
-            Object.values(timerIntervals).forEach(interval => clearInterval(interval));
-            timerIntervals = {};
-
-            const container = document.getElementById('boss-list');
-            container.innerHTML = '';
-
-            bosses.forEach(boss => {
-                const card = document.createElement('div');
-                card.className = 'boss-card';
-                card.innerHTML = `
-                    <div class="boss-header">
-                        <span class="boss-name" title="${boss.name}">${boss.name}</span>
-                        <span class="boss-cycle">주기: ${boss.label}</span>
-                    </div>
-                    <div class="time-info">
-                        격파 시각: <span id="${boss.id}-clear" class="time-value">-</span><br>
-                        입장 가능: <span id="${boss.id}-respawn" class="time-value">-</span>
-                    </div>
-                    <div id="${boss.id}-display" class="timer-display">대기 중</div>
-                    <div class="btn-group">
-                        <button class="btn-primary" onclick="setKilled('${boss.id}', ${boss.hours})">⚔️ 지금 격파 완료</button>
-                        <button class="btn-manual" onclick="triggerManualPicker('${boss.id}')">🕒 과거 시간 입력</button>
-                        <input type="datetime-local" id="${boss.id}-picker" class="hidden-datetime" onchange="handleManualPick('${boss.id}', ${boss.hours}, this)">
-                        <button class="btn-reset" onclick="resetTimer('${boss.id}')">초기화</button>
-                    </div>
-                `;
-                container.appendChild(card);
-
-                const savedData = localStorage.getItem(`boss_${currentChar}_${boss.id}`);
-                if (savedData) {
-                    const data = JSON.parse(savedData);
-                    startTimer(boss.id, data.clearTime, data.respawnTime);
-                }
-            });
-        }
-
-        function init() {
-            renderCharTabs();
-            renderBosses();
-        }
-
-        function setKilled(bossId, hours) {
-            const now = new Date();
-            const respawnTime = new Date(now.getTime() + (hours * 60 * 60 * 1000));
-            saveAndStart(bossId, now.getTime(), respawnTime.getTime());
-        }
-
-        function triggerManualPicker(bossId) {
-            const picker = document.getElementById(`${bossId}-picker`);
-            if (!picker) return;
-
-            const now = new Date();
-            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-            picker.value = now.toISOString().slice(0, 16);
-
-            if (typeof picker.showPicker === 'function') {
-                picker.showPicker();
-            } else {
-                picker.click();
-            }
-        }
-
-        function handleManualPick(bossId, hours, inputElem) {
-            const val = inputElem.value;
-            if (!val) return;
-
-            const clearDate = new Date(val);
-            if (isNaN(clearDate.getTime())) return;
-
-            const respawnTime = new Date(clearDate.getTime() + (hours * 60 * 60 * 1000));
-            saveAndStart(bossId, clearDate.getTime(), respawnTime.getTime());
-            inputElem.value = '';
-        }
-
-        function saveAndStart(bossId, clearMs, respawnMs) {
-            const data = { clearTime: clearMs, respawnTime: respawnMs };
-            localStorage.setItem(`boss_${currentChar}_${bossId}`, JSON.stringify(data));
-            startTimer(bossId, clearMs, respawnMs);
-        }
-
-        function resetTimer(bossId) {
-            localStorage.removeItem(`boss_${currentChar}_${bossId}`);
-            if (timerIntervals[bossId]) clearInterval(timerIntervals[bossId]);
-            document.getElementById(`${bossId}-clear`).innerText = '-';
-            document.getElementById(`${bossId}-respawn`).innerText = '-';
-            const display = document.getElementById(`${bossId}-display`);
-            display.innerText = '대기 중';
-            display.className = 'timer-display';
-        }
-
-        function startTimer(bossId, clearTimeMs, respawnTimeMs) {
-            if (timerIntervals[bossId]) clearInterval(timerIntervals[bossId]);
-
-            const clearDate = new Date(clearTimeMs);
-            const respawnDate = new Date(respawnTimeMs);
-
-            document.getElementById(`${bossId}-clear`).innerText = formatDate(clearDate);
-            document.getElementById(`${bossId}-respawn`).innerText = formatDate(respawnDate);
-
-            function updateDisplay() {
-                const now = new Date().getTime();
-                const distance = respawnTimeMs - now;
-                const display = document.getElementById(`${bossId}-display`);
-                if (!display) return;
-
-                if (distance <= 0) {
-                    clearInterval(timerIntervals[bossId]);
-                    display.innerText = '🚨 입장 가능합니다!';
-                    display.className = 'timer-display ready';
-                    return;
-                }
-
-                display.className = 'timer-display';
-                const days = Math.floor(distance / (1000 * 60 * 60 * 24));
-                const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-                const seconds = Math.floor((distance % (1000 * 60)) / 1000);
-
-                let text = '';
-                if (days > 0) text += `${days}일 `;
-                text += `${hours}시간 ${minutes}분 ${seconds}초 남음`;
-                display.innerText = text;
-            }
-
-            updateDisplay();
-            timerIntervals[bossId] = setInterval(updateDisplay, 1000);
-        }
-
-        function formatDate(date) {
-            const m = String(date.getMonth() + 1).padStart(2, '0');
-            const d = String(date.getDate()).padStart(2, '0');
-            const h = String(date.getHours()).padStart(2, '0');
-            const min = String(date.getMinutes()).padStart(2, '0');
-            return `${m}/${d} ${h}:${min}`;
-        }
-
-        window.onload = init;
-    </script>
+    <script type="module" src="./js/main.js"></script>
 </body>
 </html>

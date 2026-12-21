@@ -1,0 +1,67 @@
+// /timer로 시작하는 요청. 순서는 언제나 "내용 검사 → 누구인지 확인 → 저장"이다.
+
+import { Rejection } from '../common/rejection';
+import { IMPORT_SIZE, readBody } from '../common/request-body';
+import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
+import { createTimer } from './change-timer';
+import { importCharacters } from './import';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readImportedCharacters, readIndexedDbError, readNickname } from './input';
+import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveRecord } from './sql';
+
+export async function getTimer(request: Request, env: Env) {
+  return loadTimer(env, await checkReadRequester(request, env));
+}
+
+export async function postNewTimer(request: Request, env: Env) {
+  const body = await readBody(request);
+  const timer = { createRequestId: readCreateRequestId(body), indexedDbError: readIndexedDbError(body) };
+  const requester = await checkNewRequester(request, env);
+  const editKey = await createTimer(env, requester, timer, Date.now());
+  if (editKey === null) throw new Rejection('no_permission');
+  return { editKey };
+}
+
+export async function postImport(request: Request, env: Env) {
+  const characters = readImportedCharacters(await readBody(request, IMPORT_SIZE), Date.now());
+  const requester = await checkSaveRequester(request, env);
+  return importCharacters(env, requester, characters, Date.now());
+}
+
+export async function postRecord(request: Request, env: Env) {
+  const body = await readBody(request);
+  const now = Date.now();
+  const characterId = readCharacterId(body);
+  const bossId = readBossId(body);
+  const clearedAt = readClearedAt(body, now);
+  const requester = await checkSaveRequester(request, env);
+  return saveRecord(env, requester, characterId, bossId, clearedAt, now);
+}
+
+export async function postResetRecord(request: Request, env: Env) {
+  const body = await readBody(request);
+  const characterId = readCharacterId(body);
+  const bossId = readBossId(body);
+  const requester = await checkSaveRequester(request, env);
+  await resetRecord(env, requester, characterId, bossId);
+}
+
+export async function postNewCharacter(request: Request, env: Env) {
+  const body = await readBody(request);
+  const character = { createRequestId: readCreateRequestId(body), nickname: readNickname(body) };
+  const requester = await checkSaveRequester(request, env);
+  return createCharacter(env, requester, character, Date.now());
+}
+
+export async function postRenameCharacter(request: Request, env: Env) {
+  const body = await readBody(request);
+  const characterId = readCharacterId(body);
+  const nickname = readNickname(body);
+  const requester = await checkSaveRequester(request, env);
+  return renameCharacter(env, requester, characterId, nickname);
+}
+
+export async function postDeleteCharacter(request: Request, env: Env) {
+  const characterId = readCharacterId(await readBody(request));
+  const requester = await checkSaveRequester(request, env);
+  await deleteCharacter(env, requester, characterId);
+}
