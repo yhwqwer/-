@@ -7,7 +7,7 @@ import {
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
-import { cardId, hiddenBossesOf, itemSlotId } from './screen-state.js';
+import { cardId, hiddenBossesOf, hiddenItemsOf, itemCardId, itemSlotId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
 import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
@@ -295,10 +295,14 @@ export function createUserActions({
   });
 
   // 기간제 아이템 칸 자리의 저장 (docs/기간제-아이템). 아직 저장하지 않은 첫 캐릭터면 먼저 만든다 (T-18).
-  const saveOnSlot = (character, item, slotNo, what, send) => saveOnPart(character, itemSlotId(character.id, item.id, slotNo), slotNo, what, async (server) => {
-    const { server: ready, id } = await saveFirst(server, character);
-    await send(ready, id);
-  });
+  // 칸을 가리는 동안에는 그 칸의 자리를 저장하지 않는다. 보스 카드에서 가리기와 기록이 서로 막는 것과 같다.
+  async function saveOnSlot(character, item, slotNo, what, send) {
+    if (state.saving.has(itemCardId(character.id, item.id))) return;
+    await saveOnPart(character, itemSlotId(character.id, item.id, slotNo), slotNo, what, async (server) => {
+      const { server: ready, id } = await saveFirst(server, character);
+      await send(ready, id);
+    });
+  }
 
   const useItem = (character, item, slotNo, option, usedAt) => saveOnSlot(character, item, slotNo, target.itemUse(character, slotLabelOf(item, slotNo), option), async (server, id) => {
     const saved = await server.useItem(id, item.id, slotNo, option.id, usedAt);
@@ -695,6 +699,20 @@ export function createUserActions({
         const { server: ready, id } = await saveFirst(server, character);
         const saved = await ready.saveHidden(id, boss.id, hidden);
         state.confirmHidden(id, boss.id, saved.hidden);
+      });
+    },
+
+    // 아이템 칸도 같다. 펫 칸은 한 번에 가린다 (docs/기간제-아이템 I-15).
+    toggleHiddenItem(item) {
+      if (!state.hiding || !isMine()) return;
+      const character = useSelected();
+      // 자리를 저장하는 동안에는 가리지 않는다.
+      if (Array.from({ length: item.slots }, (_, i) => itemSlotId(character.id, item.id, i + 1)).some((id) => state.saving.has(id))) return;
+      const hidden = !hiddenItemsOf(character).includes(item.id);
+      return saveOnPart(character, itemCardId(character.id, item.id), 'hidden', target.hidden(character, item, hidden), async (server) => {
+        const { server: ready, id } = await saveFirst(server, character);
+        const saved = await ready.saveHiddenItem(id, item.id, hidden);
+        state.confirmHiddenItem(id, item.id, saved.hidden);
       });
     },
 

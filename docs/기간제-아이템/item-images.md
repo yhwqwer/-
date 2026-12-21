@@ -18,6 +18,13 @@
 
 생명의 물 두 그림은 예전 펫 카드가 쓰던 것을 [보스 그림](../보스-기록-개선/boss-images.md)에서 옮겨 왔다. 나머지는 받은 그대로다.
 
+## 눈 그림
+
+모든 구역을 가렸을 때 보이는 "어라... 아무 것도 안보이네요"의 눈 그림(I-17)은 `public/img/eyes.svg`다. 이모지 글자는 기기마다 다르게 그려져서 그림 파일을 쓴다. 불러오지 못하면 👀 글자로 보인다.
+
+- 가져온 곳: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)의 `assets/Eyes/Flat/eyes_flat.svg`. 받은 그대로다.
+- 라이선스: MIT, Copyright (c) Microsoft Corporation.
+
 ## 그림을 더하거나 바꿀 때
 
 1. PNG를 `public/img/items/`에 넣고 이 표에 적는다. 이름은 영문 소문자, 숫자, `-`만 쓴다.

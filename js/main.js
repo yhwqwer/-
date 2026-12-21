@@ -8,6 +8,7 @@ import { createSaveQueue } from './save-queue.js';
 import { createScreenState } from './screen-state.js';
 import { createBossCards } from './screens/boss-cards.js';
 import { createCharacterTabs } from './screens/character-tabs.js';
+import { createHiddenInfo } from './screens/hidden-info.js';
 import { createItemCards } from './screens/item-cards.js';
 import { createInquiryWidget } from './screens/inquiry.js';
 import { createLoginModals } from './screens/login.js';
@@ -74,7 +75,6 @@ const bossCards = createBossCards({
   onRecordAt: (boss) => actions.recordAt(boss),
   onReset: (boss, entryNo) => actions.resetRecord(boss, entryNo),
   onToggleHiding: () => actions.toggleHiding(),
-  onShowHiding: () => actions.showHiding(),
   onToggleHidden: (boss) => actions.toggleHidden(boss),
 });
 const itemCards = createItemCards({
@@ -85,6 +85,12 @@ const itemCards = createItemCards({
   onUseAt: (item, slotNo) => actions.useItemAt(item, slotNo),
   onReset: (item, slotNo) => actions.resetItem(item, slotNo),
   onRename: (item, slotNo) => actions.renameItemSlot(item, slotNo),
+  onToggleHidden: (item) => actions.toggleHiddenItem(item),
+});
+const hiddenInfo = createHiddenInfo({
+  document,
+  eyesImage: `${site}img/eyes.svg`,
+  onShowHiding: () => actions.showHiding(),
 });
 
 const actions = createUserActions({
@@ -109,6 +115,7 @@ const actions = createUserActions({
     characterTabs.show(state);
     bossCards.show(state);
     itemCards.show(state);
+    hiddenInfo.show(state);
     inquiryWidget.show(state);
   },
   now,

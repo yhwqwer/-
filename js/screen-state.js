@@ -5,7 +5,7 @@
 import { FIRST_NICKNAME, usableItems } from './timer-rules.js';
 
 // 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
-const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, unsaved: true };
+const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, hiddenItems: [], unsaved: true };
 
 const EMPTY = { loadedAt: null, account: null, bosses: [], items: [], characters: [] }; // 공유받은 타이머면 name도 있다
 
@@ -95,12 +95,16 @@ export function createScreenState() {
 
     // ── 서버가 저장을 확인해 준 뒤에 부른다. 저장한 항목만 바꾼다 (T-14). ──
 
-    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {} }] }),
+    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, hiddenItems: [] }] }),
     confirmNickname: (id, nickname) => changeCharacter(id, (character) => ({ ...character, nickname })),
     confirmDelete: (id) => state.load({ ...saved, characters: saved.characters.filter((character) => character.id !== id) }),
     confirmHidden: (id, bossId, hidden) => changeCharacter(id, (character) => {
       const others = hiddenBossesOf(character).filter((hiddenId) => hiddenId !== bossId);
       return { ...character, hiddenBosses: hidden ? [...others, bossId] : others };
+    }),
+    confirmHiddenItem: (id, itemId, hidden) => changeCharacter(id, (character) => {
+      const others = hiddenItemsOf(character).filter((hiddenId) => hiddenId !== itemId);
+      return { ...character, hiddenItems: hidden ? [...others, itemId] : others };
     }),
     // clearedAt이 null이면 기록을 지운다. entryNo가 null이면 그 보스의 입장 기록을 모두 지운다.
     // 첫 번째 입장 기록은 records에, 두 번째부터는 extraRecords에 둔다. 서버가 주는 모양과 같다.
@@ -132,7 +136,14 @@ export function createScreenState() {
 
 export const cardId = (characterId, bossId) => `${characterId}/${bossId}`;
 export const itemSlotId = (characterId, itemId, slotNo) => `${characterId}/item/${itemId}/${slotNo}`;
+// 아이템 칸 전체. 가리기를 저장할 때 쓴다.
+export const itemCardId = (characterId, itemId) => `${characterId}/item/${itemId}`;
 
 // 캐릭터가 가린 보스의 id. 예전 사본이나 서버가 주지 않았으면 가린 보스가 없다.
 // 보스 목록에 없는 id도 그대로 둔다. 그 보스가 다시 들어오면 가린 그대로다 (H-14).
 export const hiddenBossesOf = (character) => (Array.isArray(character?.hiddenBosses) ? character.hiddenBosses : []);
+// 캐릭터가 가린 아이템 칸의 id. 가린 보스와 같다 (docs/기간제-아이템 I-15).
+export const hiddenItemsOf = (character) => (Array.isArray(character?.hiddenItems) ? character.hiddenItems : []);
+
+// 화면을 가림 설정 모드로 보여주는지. 수정할 수 있는 내 타이머에서만 그렇다.
+export const showsHiding = ({ hiding, page, mode }) => hiding && page.kind === 'mine' && (mode === 'ready' || mode === 'loading');

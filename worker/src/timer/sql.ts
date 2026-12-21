@@ -17,7 +17,8 @@ type CharacterRow = { id: number; createRequestId: string; nickname: string };
 type RecordRow = { characterId: number; bossId: string; entryNo: number; clearedAt: number };
 type HiddenRow = { characterId: number; bossId: string };
 type ItemSlotRow = { characterId: number; itemId: string; slotNo: number; name: string | null; optionId: string | null; usedAt: number | null };
-export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow, HiddenRow, ItemOptionRow, ItemSlotRow];
+type HiddenItemRow = { characterId: number; itemId: string };
+export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow, HiddenRow, ItemOptionRow, ItemSlotRow, HiddenItemRow];
 
 export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows> => [
   activeBosses,
@@ -47,10 +48,16 @@ export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows
     FROM characters c
     JOIN item_slots s ON s.character_id = c.id
     WHERE c.timer_id = ${timer}`,
+  // 가린 아이템 칸도 사용 중인 칸으로 거르지 않는다 (I-13, H-14).
+  sql`
+    SELECT h.character_id AS characterId, h.item_id AS itemId
+    FROM characters c
+    JOIN hidden_items h ON h.character_id = c.id
+    WHERE c.timer_id = ${timer}`,
 ];
 
 // 로그인하지 않았으면 account가, 아직 타이머가 없으면 timer가 null이다.
-export function toTimerContent([bosses, [account], timers, characters, records, hidden, itemOptions, itemSlots]: Results<TimerRows>) {
+export function toTimerContent([bosses, [account], timers, characters, records, hidden, itemOptions, itemSlots, hiddenItems]: Results<TimerRows>) {
   return {
     account: account ?? null,
     bosses,
@@ -61,6 +68,7 @@ export function toTimerContent([bosses, [account], timers, characters, records, 
         ...recordsOf(records.filter((record) => record.characterId === character.id)),
         hiddenBosses: hidden.filter((row) => row.characterId === character.id).map((row) => row.bossId),
         itemSlots: itemSlotsOf(itemSlots.filter((slot) => slot.characterId === character.id)),
+        hiddenItems: hiddenItems.filter((row) => row.characterId === character.id).map((row) => row.itemId),
       })),
     },
   };

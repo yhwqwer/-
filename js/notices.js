@@ -53,16 +53,16 @@ export const target = {
   newCharacter: (nickname) => `'${nickname}' 캐릭터 추가`,
   nickname: (before, after) => `'${before}'의 닉네임을 '${after}'로 바꾸기`,
   deletion: ({ nickname }) => `'${nickname}' 캐릭터 지우기`,
-  // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8)
-  hidden: ({ nickname }, boss, hidden) => `'${nickname}'의 ${boss.name} ${hidden ? '가리기' : '다시 보이기'}`,
+  // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8). part: 보스나 아이템 칸 (docs/기간제-아이템 I-15)
+  hidden: ({ nickname }, part, hidden) => `'${nickname}'의 ${part.name} ${hidden ? '가리기' : '다시 보이기'}`,
   // 기간제 아이템 (I-19). slot: 자리의 이름. 예: 펫 2번. option이 null이면 기록 지우기다.
   itemUse: ({ nickname }, slot, option) => `'${nickname}'의 ${slot} ${option ? `${option.name} 기록` : '기록 지우기'}`,
   itemName: ({ nickname }, slot) => `'${nickname}'의 ${slot} 이름 변경`,
 };
 
-// 카드 목록 아래의 가린 보스 안내 (H-4, H-5)
-export const hiddenCountText = (count) => `가린 보스 ${count}개`;
-export const allHiddenText = '모든 보스를 가렸어요. 왼쪽 아래 눈 모양 버튼을 누르면 다시 보이게 할 수 있어요.';
+// 맨 아래의 가린 항목 안내 (docs/보스-카드-가리기 H-4, docs/기간제-아이템 I-17, I-18)
+export const hiddenCountText = (count) => `가린 항목 ${count}개`;
+export const nothingShownText = '어라... 아무 것도 안보이네요';
 
 // code: 서버가 준 거절 이유. field: 입력값이 잘못됐을 때 어느 값인지. what: target의 글자
 export function rejectedNotice({ code, field }, what) {

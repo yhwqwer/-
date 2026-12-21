@@ -29,6 +29,12 @@ export function readBossId({ bossId }: Body) {
   return bossId;
 }
 
+// 가릴 보스나 아이템 칸. 둘 중 정확히 하나를 보낸다 (I-15).
+export function readHiddenTarget(body: Body): { bossId: string } | { itemId: string } {
+  if ((body.bossId === undefined) === (body.itemId === undefined)) throw invalid('bossId');
+  return body.itemId === undefined ? { bossId: readBossId(body) } : { itemId: readItemId(body) };
+}
+
 // true면 가리기, false면 다시 보이기 (H-1)
 export function readHidden({ hidden }: Body) {
   if (typeof hidden !== 'boolean') throw invalid('hidden');

@@ -227,10 +227,11 @@ function makeUi(document, settle) {
     // 흐리게 보이는 가린 카드
     fadedBosses: () => [...document.querySelectorAll('.boss-card.is-hidden')].filter(isVisible).map((element) => element.dataset.boss),
     isCardSaving: (bossId) => card(bossId).getAttribute('aria-busy') === 'true',
-    // 카드 목록 아래의 "가린 보스 n개". 보이지 않으면 null
+    // 맨 아래의 "가린 항목 n개". 보스와 아이템 칸을 함께 센다. 보이지 않으면 null
     hiddenCount: () => (isVisible(document.querySelector('.hidden-count')) ? Number(document.querySelector('.hidden-count').dataset.count) : null),
     pressHiddenCount: () => click(document.querySelector('.hidden-count')),
-    isAllHiddenShown: () => isVisible(document.querySelector('.all-hidden')),
+    // 모든 구역이 비었을 때의 "어라... 아무 것도 안보이네요" (docs/기간제-아이템 I-17)
+    isAllHiddenShown: () => isVisible(document.querySelector('.nothing-shown')),
     recordNow: (bossId) => click(card(bossId).querySelector('.btn-primary')),
     askRecordAt: (bossId) => click(card(bossId).querySelector('.btn-manual')),
     // 열린 창에서 시각을 고른다. time이 null이면 입력란을 비운다. chooseTime은 저장까지 누른다.
@@ -378,7 +379,15 @@ function makeUi(document, settle) {
     // ── 기간제 아이템 (docs/기간제-아이템). 자리 번호는 1부터다 ──
     isItemSectionVisible: () => isVisible(document.getElementById('item-list')),
     isItemSectionBelowBosses: () => Boolean(document.getElementById('boss-list').compareDocumentPosition(document.getElementById('item-list')) & document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING),
-    items: () => (isVisible(document.getElementById('item-list')) ? [...document.querySelectorAll('.item-card')].map((element) => element.dataset.item) : []),
+    // 화면에 보이는 아이템 칸. 가린 칸은 가림 설정 모드에서만 보인다.
+    items: () => [...document.querySelectorAll('.item-card')].filter(isVisible).map((element) => element.dataset.item),
+    pressItemCard: (itemId) => click(itemCard(itemId)),
+    fadedItems: () => [...document.querySelectorAll('.item-card.is-hidden')].filter(isVisible).map((element) => element.dataset.item),
+    isItemCardSaving: (itemId) => itemCard(itemId).getAttribute('aria-busy') === 'true',
+    itemCardMessageOf(itemId) {
+      const message = itemCard(itemId).querySelector(':scope > .save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
     // 기간 버튼에 있는 선택지 id. 예: ['water', 'premium-water']
     itemOptions: (itemId, slotNo = 1) => [...itemSlot(itemId, slotNo).querySelectorAll('.item-use')].map((button) => button.dataset.option),
     useItem: (itemId, slotNo, optionId) => click(itemSlot(itemId, slotNo).querySelector(`.item-use[data-option="${optionId}"]`)),

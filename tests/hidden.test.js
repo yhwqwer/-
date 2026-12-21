@@ -101,8 +101,11 @@ test('723: 저장하는 동안 그 카드에 로딩을 보여주고, 실패하�
   assert.deepEqual(site.fadedBosses(), ['horntail', 'pianus'], '확인 못 함 뒤에 불러온 최신 내용을 보여주지 않음');
 });
 
+// 아이템 칸이 없는 서버에서는 보스 구역 하나뿐이다. 아이템 칸과 함께 비는 것은 830이 확인한다.
 test('724: 모든 보스를 가리면 빈 화면 대신 안내를 보여준다', async (t) => {
-  const site = await openHiding(t);
+  const clock = createClock();
+  const site = await openSite(t, { clock, server: startServer(clock, { bosses: [ZAKUM, HORNTAIL, PIANUS], items: [] }) });
+  await site.start('달빛궁수');
   await site.toggleHiding();
   for (const bossId of ALL) await site.pressCard(bossId);
   assert.equal(site.isAllHiddenShown(), false);
@@ -126,7 +129,7 @@ test('725: 다른 캐릭터로 가도 모드는 켜진 채로, 그 캐릭터가 
   assert.deepEqual(site.fadedBosses(), ['horntail']);
 });
 
-test('726: "가린 보스 n개"를 누르면 가림 설정 모드가 켜진다', async (t) => {
+test('726: "가린 항목 n개"를 누르면 가림 설정 모드가 켜진다', async (t) => {
   const site = await openHiding(t);
   await site.toggleHiding();
   await site.pressCard('horntail');
@@ -208,7 +211,7 @@ test('731: 서버에 닿지 않아 사본으로 열어도 가린 카드는 보�
   assert.equal(offline.hiddenCount(), 1);
   assert.equal(offline.isAllHiddenShown(), false);
 
-  // 끊긴 동안 "가린 보스 n개"를 눌러도, 다시 연결된 뒤에 모드가 켜져 있지 않다.
+  // 끊긴 동안 "가린 항목 n개"를 눌러도, 다시 연결된 뒤에 모드가 켜져 있지 않다.
   await offline.pressHiddenCount();
   offline.server.planAll(null);
   await offline.connect();

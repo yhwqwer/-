@@ -13,6 +13,8 @@ const keyOf = (owner: Owner) => (typeof owner === 'string' ? { editKey: owner } 
 const use = (owner: Owner, body: object) => send('POST /timer/item/use', { ...keyOf(owner), body });
 const resetItem = (owner: Owner, body: object) => send('POST /timer/item/reset', { ...keyOf(owner), body });
 const nameSlot = (owner: Owner, body: object) => send('POST /timer/item/name', { ...keyOf(owner), body });
+const hide = (owner: Owner, body: object) => send('POST /timer/hidden', { ...keyOf(owner), body });
+const hiddenItemsOf = async (owner: Owner, index = 0) => (await loadCharacters(owner))[index]?.hiddenItems;
 const slotsOf = async (owner: Owner, index = 0) => (await loadCharacters(owner))[index]?.itemSlots;
 
 async function timerWithCharacter() {
@@ -215,6 +217,44 @@ describe('기록 지우기와 이름', () => {
   });
 });
 
+describe('아이템 칸 가리기', () => {
+  test('811: 아이템 칸을 가리고 다시 보이게 한다. 같은 요청을 두 번 보내도 결과가 같다', async () => {
+    const { editKey, characterId } = await timerWithCharacter();
+    await createCharacter(editKey, '별빛법사');
+    await use(editKey, { characterId, itemId: 'pet', slotNo: 1, optionId: 'water' });
+    for (let i = 0; i < 2; i += 1) {
+      const answer = await hide(editKey, { characterId, itemId: 'pet', hidden: true });
+      expect(answer.content).toEqual({ characterId, itemId: 'pet', hidden: true });
+    }
+    await hide(editKey, { characterId, itemId: 'msw-ring', hidden: true });
+    expect((await hiddenItemsOf(editKey))?.toSorted()).toEqual(['msw-ring', 'pet']);
+    expect(await hiddenItemsOf(editKey, 1), '한 캐릭터에서 가렸는데 다른 캐릭터에도 가려졌다').toEqual([]);
+    expect((await slotsOf(editKey))?.pet?.[1]?.optionId, '가렸더니 기록이 사라졌다').toBe('water');
+
+    for (let i = 0; i < 2; i += 1) expect((await hide(editKey, { characterId, itemId: 'pet', hidden: false })).content).toEqual({ characterId, itemId: 'pet', hidden: false });
+    expect(await hiddenItemsOf(editKey)).toEqual(['msw-ring']);
+    expect((await loadCharacters(editKey))[0]?.hiddenBosses, '아이템 칸을 가렸는데 보스가 가려졌다').toEqual([]);
+  });
+
+  test('811: 보스와 아이템 칸 중 정확히 하나만 보내야 하고, 사용하지 않는 칸은 가릴 수 없다', async () => {
+    const { editKey, characterId } = await timerWithCharacter();
+    await hide(editKey, { characterId, itemId: 'pendant-slot', hidden: true });
+    await runSql("UPDATE items SET is_active = 0 WHERE id IN ('msw-ring', 'pendant-slot')");
+    const before = await savedData();
+    for (const target of [{ bossId: 'zakum', itemId: 'pet' }, {}]) {
+      expect(await hide(editKey, { characterId, ...target, hidden: true }), JSON.stringify(target)).toMatchObject({ code: 'invalid_input', field: 'bossId' });
+    }
+    expect(await hide(editKey, { characterId, itemId: '', hidden: true })).toMatchObject({ code: 'invalid_input', field: 'itemId' });
+    expect((await hide(editKey, { characterId, itemId: 'msw-ring', hidden: true })).code).toBe('item_gone');
+    expect((await hide(editKey, { characterId, itemId: 'nothing', hidden: true })).code).toBe('item_gone');
+    expect(await savedData()).toEqual(before);
+
+    expect(await hiddenItemsOf(editKey), '사용하지 않는 칸도 가린 상태는 남는다').toEqual(['pendant-slot']);
+    expect((await hide(editKey, { characterId, itemId: 'pendant-slot', hidden: false })).status, '사용하지 않는 칸도 다시 보이게 할 수 있다').toBe(200);
+    expect(await hiddenItemsOf(editKey)).toEqual([]);
+  });
+});
+
 describe('남의 캐릭터와 캐릭터의 일', () => {
   test('806: 남의 캐릭터나 지운 캐릭터의 자리는 바꿀 수 없다', async () => {
     const [me, other] = [await logIn('1'), await logIn('2')];
@@ -222,6 +262,7 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
     const othersCharacter = await createCharacter(other, '남의 캐릭터');
     await use(other, { characterId: othersCharacter, itemId: 'pet', slotNo: 1, optionId: 'water' });
     await nameSlot(other, { characterId: othersCharacter, itemId: 'pet', slotNo: 2, name: '남의 펫' });
+    await hide(other, { characterId: othersCharacter, itemId: 'msw-ring', hidden: true });
     const deleted = await createCharacter(me, '지울 캐릭터');
     await send('POST /timer/character/delete', { token: me.token, body: { characterId: deleted } });
     const before = await savedData();
@@ -232,6 +273,7 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
       expect((await nameSlot(me, { ...slot, name: '가로챔' })).code).toBe('character_gone');
       expect((await nameSlot(me, { ...slot, slotNo: 2, name: '' })).code).toBe('character_gone');
       expect((await resetItem(me, slot)).code).toBe('character_gone');
+      for (const hidden of [true, false]) expect((await hide(me, { characterId, itemId: 'pet', hidden })).code).toBe('character_gone');
     }
     expect(await savedData()).toEqual(before);
   });
@@ -242,12 +284,16 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
     for (const [owner, characterId] of [[me, mine], [me, kept], [other, others]] as const) {
       await use(owner, { characterId, itemId: 'pet', slotNo: 1, optionId: 'water' });
       await nameSlot(owner, { characterId, itemId: 'pet', slotNo: 2, name: '흰둥이' });
+      await hide(owner, { characterId, itemId: 'pet', hidden: true });
     }
+    const owners = (rows: unknown[]) => new Set(rows.map((row) => (row as { character_id: number }).character_id));
     await send('POST /timer/character/delete', { token: me.token, body: { characterId: mine } });
-    expect(new Set((await savedData()).itemSlots.map((row) => (row as { character_id: number }).character_id))).toEqual(new Set([kept, others]));
+    expect(owners((await savedData()).itemSlots)).toEqual(new Set([kept, others]));
+    expect(owners((await savedData()).hiddenItems), '지운 캐릭터의 가린 칸이 남았다').toEqual(new Set([kept, others]));
 
     await send('POST /account/delete', { token: me.token });
-    expect(new Set((await savedData()).itemSlots.map((row) => (row as { character_id: number }).character_id)), '탈퇴한 유저의 자리가 남았거나 남의 자리를 지웠다').toEqual(new Set([others]));
+    expect(owners((await savedData()).itemSlots), '탈퇴한 유저의 자리가 남았거나 남의 자리를 지웠다').toEqual(new Set([others]));
+    expect(owners((await savedData()).hiddenItems)).toEqual(new Set([others]));
   });
 
   test('813: 로그인하며 합치면 이 브라우저의 기록과 펫 이름이 그대로 온다', async () => {
@@ -257,10 +303,12 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
     await use(editKey, { characterId, itemId: 'pet', slotNo: 3, optionId: 'premium-water', usedAt: NOW - DAY });
     await nameSlot(editKey, { characterId, itemId: 'pet', slotNo: 3, name: '까망이' });
     await use(editKey, { characterId, itemId: 'pendant-slot', slotNo: 1, optionId: '30d' });
+    await hide(editKey, { characterId, itemId: 'msw-ring', hidden: true });
     const slots = await slotsOf(editKey);
 
     const { content } = await send('POST /account/merge', { token: account.token, body: { editKey, merge: true } });
     expect(content.timer.characters[1].itemSlots, '합쳤더니 아이템 기록을 잃었다').toEqual(slots);
+    expect(content.timer.characters[1].hiddenItems, '합쳤더니 가린 칸이 다시 보인다').toEqual(['msw-ring']);
   });
 
   test('814: 예전 사이트의 펫 기록은 펫 칸으로 옮기고, 아이템 칸 내용은 받지 않는다', async () => {
@@ -270,6 +318,7 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
     const { content } = await send('POST /timer/import', { editKey, body: { characters: [{ ...newCharacter(), records, itemSlots, hiddenItems: ['pet'] }] } });
 
     const [character] = content.timer.characters;
+    expect(character.hiddenItems, '예전 사이트에는 가리기가 없다').toEqual([]);
     expect(character.records, '펫 기록이 보스 기록으로 남았다').toEqual({ zakum: NOW });
     expect(character.itemSlots, '펫 기록을 잃었다: 기간이 지난 기록도 옮긴다').toEqual({
       pet: {
@@ -295,6 +344,7 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
     const characterId = await createCharacter(owner, '달빛궁수');
     await use(owner, { characterId, itemId: 'pet', slotNo: 2, optionId: 'premium-water' });
     await nameSlot(owner, { characterId, itemId: 'pet', slotNo: 2, name: '흰둥이' });
+    await hide(owner, { characterId, itemId: 'pendant-slot', hidden: true });
     const { inviteUrl } = (await send('POST /share', { token: owner.token })).content;
     const viewer = await logIn('2');
     const { address } = (await send('POST /shared/join', { token: viewer.token, body: { inviteCode: new URL(inviteUrl).searchParams.get('code') } })).content;
@@ -302,12 +352,14 @@ describe('남의 캐릭터와 캐릭터의 일', () => {
     const { content } = await send(`GET /shared/${address}`, { token: viewer.token });
     expect(content.items).toEqual((await send('GET /timer')).content.items);
     expect(content.timer.characters[0].itemSlots).toEqual({ pet: { 2: { name: '흰둥이', optionId: 'premium-water', usedAt: NOW } } });
+    expect(content.timer.characters[0].hiddenItems, '주인이 가린 칸이 보는 사람에게 보인다').toEqual(['pendant-slot']);
 
     const before = await savedData();
     const slot = { characterId, itemId: 'pet', slotNo: 2 };
     expect((await use(viewer, { ...slot, optionId: 'water' })).code).toBe('character_gone');
     expect((await nameSlot(viewer, { ...slot, name: '가로챔' })).code).toBe('character_gone');
     expect((await resetItem(viewer, slot)).code).toBe('character_gone');
+    expect((await hide(viewer, { characterId, itemId: 'pendant-slot', hidden: false })).code).toBe('character_gone');
     expect(await savedData(), '볼 수만 있어야 하는 사람이 기록을 바꿨다').toEqual(before);
   });
 });

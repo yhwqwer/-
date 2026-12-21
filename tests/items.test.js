@@ -1,8 +1,7 @@
 // 기간제 아이템. 번호는 docs/기간제-아이템/expiring-items-test-scenarios.md와 같다.
-// 830(아이템 칸 가리기)은 보스 카드 가리기와 함께 구현한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ITEMS, down, hold, reject } from './fake-server.js';
+import { ITEMS, down, hold, lost, reject } from './fake-server.js';
 import { HOUR, MINUTE, NOW, SITE, createClock, openSite, shownTime, startServer } from './open-site.js';
 
 const DAY = 24 * HOUR;
@@ -200,14 +199,146 @@ test('829: 서버가 이상한 값을 주어도 화면이 깨지지 않는다', 
   assert.ok(!site.isItemSectionVisible(), '아이템 칸이 없는데 구역이 보인다');
 });
 
+test('830: 아이템 칸을 가리면 구역이 비고, 모두 가리면 크게 알린다. 가린 항목은 보스와 함께 센다', async (t) => {
+  const site = await openItems(t);
+  await site.toggleHiding();
+  await site.pressItemCard('pet');
+  assert.deepEqual(site.server.sent('POST /timer/hidden'), [{ characterId: savedCharacter(site).id, itemId: 'pet', hidden: true }]);
+  assert.deepEqual(site.fadedItems(), ['pet'], '펫 칸은 한 번에 가린다');
+
+  // 모드에서는 칸 안의 어디를 눌러도 기록하거나 이름을 바꾸지 않고 가리기만 바꾼다 (H-3).
+  site.window.prompt = () => '흰둥이';
+  await site.useItem('msw-ring', 1, '30d');
+  await site.renameItemSlot('pet', 2);
+  await site.askUseItemAt('pet', 3);
+  assert.equal(site.modalKind(), null, '과거 시간 입력 창이 열림');
+  assert.deepEqual(site.server.sent('POST /timer/hidden').map(({ itemId, hidden }) => [itemId, hidden]), [
+    ['pet', true], ['msw-ring', true], ['pet', false], ['pet', true],
+  ]);
+  assert.ok(site.server.saves().every(({ route }) => route === 'POST /timer/hidden'), '가림 설정 모드에서 아이템 기록을 보냄');
+  await site.pressItemCard('msw-ring');
+  await site.pressItemCard('pendant-slot');
+  await site.pressCard('zakum');
+
+  await site.toggleHiding();
+  assert.deepEqual(site.items(), ['msw-ring']);
+  assert.equal(site.hiddenCount(), 3, '보스와 아이템 칸을 함께 세야 한다 (I-18)');
+  await site.toggleHiding();
+  await site.pressItemCard('msw-ring');
+  await site.toggleHiding();
+  assert.equal(site.isItemSectionVisible(), false, '아이템 칸을 모두 가렸는데 구역이 남음 (I-16)');
+  assert.deepEqual(site.bosses(), ['papulatus', 'pianus']);
+  assert.equal(site.isAllHiddenShown(), false, '보이는 보스가 있는데 아무것도 안 보인다고 함');
+
+  await site.toggleHiding();
+  assert.equal(site.isItemSectionVisible(), true, '가림 설정 모드에서 가린 칸이 보이지 않음');
+  for (const bossId of ['papulatus', 'pianus']) await site.pressCard(bossId);
+  await site.toggleHiding();
+  assert.deepEqual(site.bosses(), []);
+  assert.equal(site.isAllHiddenShown(), true, '모두 가렸는데 큰 안내가 없음 (I-17)');
+  assert.equal(site.hiddenCount(), 6);
+  await site.pressHiddenCount();
+  assert.equal(site.isHidingOn(), true);
+  assert.equal(site.isAllHiddenShown(), false);
+  assert.deepEqual(site.fadedItems(), ['pet', 'msw-ring', 'pendant-slot']);
+
+  // 가린 칸은 캐릭터마다 다르다 (H-1).
+  await site.toggleHiding();
+  await site.addCharacter('별빛법사');
+  assert.deepEqual(site.items(), ['pet', 'msw-ring', 'pendant-slot'], '한 캐릭터에서 가린 칸이 다른 캐릭터에서도 가려짐');
+  assert.equal(site.hiddenCount(), null);
+});
+
+test('830: 가리기를 저장하는 동안 그 칸에 로딩을 보여주고, 실패하면 무엇을 하려던 것인지 알린다', async (t) => {
+  const site = await openItems(t);
+  await site.toggleHiding();
+  const late = hold();
+  site.server.plan('POST /timer/hidden', late);
+  await site.pressItemCard('pet');
+  assert.equal(site.isItemCardSaving('pet'), true);
+  assert.deepEqual(site.fadedItems(), [], '서버가 확인하기 전에 흐려짐');
+  await site.pressItemCard('pet');
+  assert.equal(site.server.sent('POST /timer/hidden').length, 1, '저장하는 동안 다시 눌림');
+  // 가리는 동안에는 그 칸의 자리를 저장하지 않는다. 보스 카드와 같다.
+  await site.toggleHiding();
+  await site.useItem('pet', 1, 'water');
+  assert.ok(!site.canUseItem('pet', 1), '가리는 동안 기록 버튼을 누를 수 있다');
+  assert.deepEqual(site.server.sent('POST /timer/item/use'), []);
+  late.release();
+  await site.settle();
+  assert.equal(site.isItemCardSaving('pet'), false);
+  await site.toggleHiding();
+
+  site.server.plan('POST /timer/hidden', reject('too_many_requests'));
+  await site.pressItemCard('pet');
+  for (const word of ['달빛궁수', '펫', '다시 보이기']) assert.ok(site.modalText().includes(word), site.modalText());
+  await site.accept();
+  assert.deepEqual(site.fadedItems(), ['pet'], '거절됐는데 다시 보임');
+
+  // 확인 못 함은 그 칸에 알린다.
+  site.server.plan('POST /timer/hidden', lost, lost); // 사이트는 한 번 다시 보낸다
+  await site.pressItemCard('msw-ring');
+  assert.equal(site.itemCardMessageOf('msw-ring'), 'unconfirmed');
+  await site.pressItemCard('msw-ring');
+
+  // 사용하지 않게 된 칸이면 서버의 지금 내용을 다시 불러온다.
+  site.server.setItems(ITEMS.filter(({ id }) => id !== 'pendant-slot'));
+  site.server.plan('POST /timer/hidden', reject('item_gone'));
+  await site.pressItemCard('pendant-slot');
+  await site.accept();
+  await site.settle();
+  assert.deepEqual(site.fadedItems(), ['pet']);
+  assert.deepEqual(site.items(), ['pet', 'msw-ring'], '목록에서 빠진 칸이 남아 있음');
+});
+
+test('830: 자리를 저장하는 동안에는 그 칸을 가리지 않는다', async (t) => {
+  const site = await openItems(t);
+  const late = hold();
+  site.server.plan('POST /timer/item/use', late);
+  await site.useItem('pet', 2, 'water');
+  await site.toggleHiding();
+  await site.pressItemCard('pet');
+  assert.deepEqual(site.server.sent('POST /timer/hidden'), [], '기록을 저장하는 동안 가리기를 보냄');
+  late.release();
+  await site.settle();
+  await site.pressItemCard('pet');
+  assert.deepEqual(site.fadedItems(), ['pet']);
+});
+
+test('830: 서버가 준 가린 칸이 이상해도 화면이 깨지지 않는다', async (t) => {
+  const html = '<img src=x onerror=alert(1)>';
+  for (const hiddenItems of [['ghost', html, 'msw-ring'], 'pet', { pet: true }, null]) {
+    const first = await openItems(t);
+    savedCharacter(first).hiddenItems = hiddenItems;
+    const site = await first.reopen();
+    const shown = Array.isArray(hiddenItems) ? ['pet', 'pendant-slot'] : ['pet', 'msw-ring', 'pendant-slot'];
+    assert.deepEqual(site.items(), shown, JSON.stringify(hiddenItems));
+    assert.equal(site.hiddenCount(), Array.isArray(hiddenItems) ? 1 : null, '목록에 없는 칸까지 셈');
+  }
+});
+
+test('830: 저장하지 않은 첫 캐릭터에서 아이템 칸을 가리면 캐릭터를 먼저 저장한다', async (t) => {
+  const site = await openSite(t);
+  await site.toggleHiding();
+  await site.pressItemCard('msw-ring');
+  assert.deepEqual(site.server.saves().map(({ route }) => route), ['POST /timer/new', 'POST /timer/character/new', 'POST /timer/hidden']);
+  assert.deepEqual(site.fadedItems(), ['msw-ring']);
+});
+
 test('831: 공유받은 타이머에서는 아이템 기록과 펫 이름을 보기만 한다', async (t) => {
   const clock = createClock();
   const server = startServer(clock);
   const share = server.addShare('owner');
   server.accounts.get('owner').characters[0].itemSlots = { pet: { 2: { name: '흰둥이', optionId: 'water', usedAt: NOW - DAY } } };
+  server.accounts.get('owner').characters[0].hiddenItems = ['msw-ring'];
   const site = await openSite(t, { clock, server, address: `invite/?code=${share.inviteCode}` });
 
   assert.equal(site.mode(), 'view_only');
+  assert.deepEqual(site.items(), ['pet', 'pendant-slot'], '주인이 가린 칸이 보는 사람에게 보인다');
+  assert.equal(site.hiddenCount(), 1);
+  await site.pressHiddenCount();
+  assert.equal(site.isHidingOn(), false, '공유받은 사람이 가림 설정 모드를 켬');
+  assert.deepEqual(site.items(), ['pet', 'pendant-slot']);
   assert.equal(site.itemSlotOf('pet', 2).name, '흰둥이');
   assert.equal(site.itemSlotOf('pet', 2).left, '29일 0시간 남음');
   for (const slotNo of [1, 2, 3]) {
@@ -220,6 +351,9 @@ test('832: 서버에 닿지 않으면 사본에서 아이템 기록을 보여준
   const first = await openItems(t);
   await first.renameItemTo('pet', 3, '까망이');
   await first.useItem('pet', 3, 'water');
+  await first.toggleHiding();
+  await first.pressItemCard('msw-ring');
+  await first.toggleHiding();
   first.server.planAll(down);
   first.clock.now += HOUR;
   const site = await first.reopen();
@@ -227,5 +361,6 @@ test('832: 서버에 닿지 않으면 사본에서 아이템 기록을 보여준
   assert.equal(site.mode(), 'offline');
   assert.equal(site.itemSlotOf('pet', 3).name, '까망이');
   assert.equal(site.itemSlotOf('pet', 3).ends, shownTime(NOW + 30 * DAY));
+  assert.deepEqual(site.items(), ['pet', 'pendant-slot'], '사본으로 열었더니 가린 칸이 보인다');
   assert.ok(!site.canUseItem('pet', 3), '서버와 끊겼는데 기록할 수 있다');
 });

@@ -3,8 +3,7 @@
 // 보스 그림은 서버가 정한 이름의 파일을 보여주고, 없으면 이름 끝의 이모지를 보여준다 (B-13~B-15).
 // 캐릭터가 가린 보스의 카드는 숨긴다. 가림 설정 모드에서는 흐리게 보여주고, 카드를 누르면 가리거나 다시 보이게 한다 (docs/보스-카드-가리기).
 
-import { allHiddenText, hiddenCountText } from '../notices.js';
-import { cardId, hiddenBossesOf } from '../screen-state.js';
+import { cardId, hiddenBossesOf, showsHiding } from '../screen-state.js';
 import { DEFAULT_BUTTON_TEXT, DEFAULT_TIME_LABEL, entrySlotsOf, entryTimesOf, respawnTimeOf, splitDuration } from '../timer-rules.js';
 import { makeButton, makeElement } from './safe-element.js';
 
@@ -19,15 +18,10 @@ function splitName(name) {
 }
 
 // imageFolder: 보스 그림 파일이 있는 폴더의 주소. 사이트 맨 위 주소 기준이다.
-export function createBossCards({ document, now, imageFolder, onRecordNow, onRecordAt, onReset, onToggleHiding, onShowHiding, onToggleHidden }) {
+export function createBossCards({ document, now, imageFolder, onRecordNow, onRecordAt, onReset, onToggleHiding, onToggleHidden }) {
   const container = document.getElementById('boss-list');
   const hidingButton = document.getElementById('toggle-hiding');
   hidingButton.addEventListener('click', onToggleHiding);
-  // 카드 목록 아래의 "가린 보스 n개"와, 모두 가렸을 때의 안내 (H-4, H-5)
-  const hiddenCount = makeButton(document, 'hidden-count', '', onShowHiding);
-  const allHidden = makeElement(document, 'p', 'all-hidden', allHiddenText);
-  const hiddenInfo = makeElement(document, 'div', 'hidden-info', allHidden, hiddenCount);
-  container.after(hiddenInfo);
   let cards = new Map(); // 보스 id → 카드
   let shownBosses = '';
   let isHiding = false; // 화면이 가림 설정 모드인지
@@ -247,7 +241,7 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
 
   // 눈 모양 버튼. 공유받은 타이머에는 없다 (H-12). 수정할 수 없는 동안에는 누를 수 없다.
   function showHidingButton({ page, mode, hiding }) {
-    const name = hiding ? '가림 설정 끄기' : '보스 카드 가리기';
+    const name = hiding ? '가림 설정 끄기' : '가리기';
     hidingButton.hidden = page.kind !== 'mine' || (mode !== 'ready' && mode !== 'loading');
     hidingButton.disabled = mode !== 'ready';
     hidingButton.classList.toggle('is-on', hiding);
@@ -256,22 +250,10 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
     hidingButton.setAttribute('aria-label', name);
   }
 
-  // count: 보스 목록에 있는 보스 중 가린 수
-  // 공유받은 사람은 모드를 켤 수 없다 (H-11). 수정할 수 없는 동안에는 눈 모양 버튼이 없으므로 그 안내도 하지 않는다.
-  function showHiddenInfo(count, total, { page, mode }) {
-    const canHide = page.kind === 'mine' && mode === 'ready';
-    hiddenInfo.hidden = isHiding || count === 0;
-    allHidden.hidden = count < total || !canHide;
-    hiddenCount.textContent = hiddenCountText(count);
-    hiddenCount.dataset.count = String(count);
-    hiddenCount.disabled = !canHide;
-  }
-
   return {
     show({ bosses, selected, saving, savingFirst, messages, mode, page, hiding }) {
       showHidingButton({ page, mode, hiding });
-      // 수정할 수 있는 내 타이머에서만 가림 설정 모드로 보여준다.
-      isHiding = hiding && page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
+      isHiding = showsHiding({ hiding, page, mode });
       const hidden = new Set(hiddenBossesOf(selected));
 
       // 보스 목록이 그대로면 카드를 다시 만들지 않는다.
@@ -297,7 +279,6 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
         card.message.textContent = notice?.line ?? '';
         card.message.dataset.kind = notice?.kind ?? '';
       }
-      showHiddenInfo(bosses.filter((boss) => hidden.has(boss.id)).length, bosses.length, { page, mode });
     },
   };
 }

@@ -1,7 +1,8 @@
 // 기간제 아이템 구역. 보스 카드 아래에 있다 (docs/기간제-아이템 I-14). 남은 시간을 1초마다 바꾼다.
 // 아이템 칸마다 카드 하나이고, 자리마다 한 줄이다. 자리가 여럿인 칸(펫)은 카드 두 개 폭이다.
+// 가린 칸은 보스 카드처럼 숨기고, 가림 설정 모드에서는 칸 전체를 눌러 가리거나 다시 보이게 한다 (I-15). 모두 가리면 구역을 비운다 (I-16).
 
-import { itemSlotId } from '../screen-state.js';
+import { hiddenItemsOf, itemCardId, itemSlotId, showsHiding } from '../screen-state.js';
 import { itemEndOf, itemSlotOf, itemStageOf, slotLabelOf, splitDuration } from '../timer-rules.js';
 import { makeButton, makeElement } from './safe-element.js';
 
@@ -10,11 +11,12 @@ const IMAGE_NAME = /^[a-z0-9-]{1,40}$/;
 const DAY_MINUTES = 24 * 60;
 
 // imageFolder: 아이템 그림 파일이 있는 폴더의 주소
-export function createItemCards({ document, now, imageFolder, onUse, onUseAt, onReset, onRename }) {
+export function createItemCards({ document, now, imageFolder, onUse, onUseAt, onReset, onRename, onToggleHidden }) {
   const section = document.getElementById('item-section');
   const container = document.getElementById('item-list');
   let cards = new Map(); // 아이템 칸 id → 카드
   let shownItems = '';
+  let isHiding = false; // 화면이 가림 설정 모드인지
 
   // 그림을 불러오지 못하면 지운다.
   function createImage(image) {
@@ -32,9 +34,24 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
     const heading = makeElement(document, 'div', 'item-heading', makeElement(document, 'div', 'item-name', item.name), makeElement(document, 'div', 'item-sub', options));
     const header = makeElement(document, 'div', 'item-header', makeElement(document, 'span', 'item-art', ...createImage(item.image)), heading);
     const slots = Array.from({ length: item.slots }, (_, i) => createSlot(item, i + 1));
-    const element = makeElement(document, 'div', `item-card${item.slots > 1 ? ' wide' : ''}`, header, makeElement(document, 'ul', 'item-slots', ...slots.map((slot) => slot.element)));
+    const message = makeElement(document, 'div', 'save-message');
+    message.setAttribute('role', 'status');
+    const element = makeElement(document, 'div', `item-card${item.slots > 1 ? ' wide' : ''}`, header, makeElement(document, 'ul', 'item-slots', ...slots.map((slot) => slot.element)), message);
     element.dataset.item = item.id;
-    return { element, slots, interval: null };
+    // 가림 설정 모드에서는 칸 안의 버튼보다 먼저 받아서, 기록하지 않고 가리기만 바꾼다 (H-3).
+    const toggle = (event) => {
+      if (!isHiding) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onToggleHidden(item);
+    };
+    element.addEventListener('click', toggle, true);
+    element.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.repeat) event.preventDefault(); // 누르고 있으면 가렸다가 다시 보이기를 되풀이한다
+      else toggle(event);
+    }, true);
+    return { element, slots, message, interval: null };
   }
 
   function createSlot(item, slotNo) {
@@ -95,6 +112,27 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
     slot.message.dataset.kind = notice?.kind ?? '';
   }
 
+  // 가린 칸을 숨기거나 흐리게 보여준다. 가림 설정 모드에서는 칸 전체가 하나의 버튼이다.
+  function showHidden(card, item, isHidden, isSaving, notice) {
+    const { element } = card;
+    element.hidden = isHidden && !isHiding;
+    element.classList.toggle('is-hiding', isHiding);
+    element.classList.toggle('is-hidden', isHiding && isHidden);
+    element.setAttribute('aria-busy', String(isSaving));
+    for (const slot of card.slots) for (const inside of [slot.rename, slot.tools, slot.buttons]) inside.toggleAttribute('inert', isHiding);
+    if (isHiding) {
+      element.setAttribute('role', 'button');
+      element.tabIndex = 0;
+      element.setAttribute('aria-pressed', String(isHidden)); // 눌려 있으면 가린 것이다
+      element.setAttribute('aria-label', `${item.name} 가리기`);
+    } else {
+      for (const name of ['role', 'tabindex', 'aria-pressed', 'aria-label']) element.removeAttribute(name);
+    }
+    card.message.hidden = !notice;
+    card.message.textContent = notice?.line ?? '';
+    card.message.dataset.kind = notice?.kind ?? '';
+  }
+
   function showTimeLeft(card) {
     const at = now();
     let ticking = false;
@@ -114,7 +152,9 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
   }
 
   return {
-    show({ items, selected, saving, savingFirst, messages, mode, page }) {
+    show({ items, selected, saving, savingFirst, messages, mode, page, hiding }) {
+      isHiding = showsHiding({ hiding, page, mode });
+      const hidden = new Set(hiddenItemsOf(selected));
       // 목록이 그대로면 카드를 다시 만들지 않는다.
       if (JSON.stringify(items) !== shownItems) {
         shownItems = JSON.stringify(items);
@@ -122,18 +162,23 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
         cards = new Map(items.map((item) => [item.id, createCard(item)]));
         container.replaceChildren(...[...cards.values()].map(({ element }) => element));
       }
-      section.hidden = items.length === 0;
+      // 모두 가렸으면 구역을 비운다. 가림 설정 모드에서는 가린 칸도 흐리게 보인다 (I-16).
+      section.hidden = items.length === 0 || (items.every(({ id }) => hidden.has(id)) && !isHiding);
 
       const editable = page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
       for (const item of items) {
         const card = cards.get(item.id);
         clearInterval(card.interval);
+        const cardId = itemCardId(selected.id, item.id);
+        // 칸을 가리는 동안에는 그 칸의 자리를 저장할 수 없다. 보스 카드와 같다.
+        const isSavingHidden = saving.has(cardId);
         card.slots.forEach((slot, i) => {
           const id = itemSlotId(selected.id, item.id, i + 1);
           const isSaving = saving.has(id);
-          const disabled = isSaving || savingFirst || mode !== 'ready';
+          const disabled = isSaving || isSavingHidden || savingFirst || mode !== 'ready';
           showSlot(slot, item, i + 1, selected, { saving: isSaving, notice: messages.get(id), editable, disabled, unsaved: selected.unsaved });
         });
+        showHidden(card, item, hidden.has(item.id), isSavingHidden, messages.get(cardId));
         card.interval = setInterval(() => showTimeLeft(card), 1000);
         showTimeLeft(card);
       }

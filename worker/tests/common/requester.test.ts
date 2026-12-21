@@ -10,7 +10,7 @@ const rightBody = (characterId: number, guestEditKey: string): Record<string, ob
   'POST /timer/import': [{ characters: [{ ...newCharacter(), records: {} }] }],
   'POST /timer/record': [{ characterId, bossId: 'zakum' }],
   'POST /timer/record/reset': [{ characterId, bossId: 'zakum' }],
-  'POST /timer/hidden': [{ characterId, bossId: 'zakum', hidden: true }, { characterId, bossId: 'zakum', hidden: false }],
+  'POST /timer/hidden': [{ characterId, bossId: 'zakum', hidden: true }, { characterId, bossId: 'zakum', hidden: false }, { characterId, itemId: 'pet', hidden: true }, { characterId, itemId: 'pet', hidden: false }],
   'POST /timer/item/use': [{ characterId, itemId: 'pet', slotNo: 1, optionId: 'water' }],
   'POST /timer/item/reset': [{ characterId, itemId: 'pet', slotNo: 1 }],
   'POST /timer/item/name': [{ characterId, itemId: 'pet', slotNo: 1, name: '흰둥이' }, { characterId, itemId: 'pet', slotNo: 1, name: '' }],

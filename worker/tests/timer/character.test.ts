@@ -32,7 +32,7 @@ describe('캐릭터', () => {
     const answers = await Promise.all([1, 2, 3].map(() => send('POST /timer/character/new', { editKey, body })));
     const characters = await loadCharacters(editKey);
 
-    expect(characters, '캐릭터가 중복으로 생겼다: 응답을 못 받아 다시 보낸 저장은 같은 캐릭터여야 한다').toEqual([{ id: expect.any(Number), ...body, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {} }]);
+    expect(characters, '캐릭터가 중복으로 생겼다: 응답을 못 받아 다시 보낸 저장은 같은 캐릭터여야 한다').toEqual([{ id: expect.any(Number), ...body, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, hiddenItems: [] }]);
     for (const answer of answers) expect(answer.content).toEqual({ characterId: characters[0]?.id, nickname: '달빛궁수' });
   });
 

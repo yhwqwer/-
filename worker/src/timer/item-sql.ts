@@ -83,6 +83,30 @@ async function clearName(env: Env, requester: SaveRequester, characterId: number
   return deleted.length > 0 || cleared.length > 0;
 }
 
+// ── 아이템 칸 가리기 (I-15) ──
+
+type SavedHiddenItem = { characterId: number; itemId: string; hidden: boolean };
+
+// 가린 칸만 행으로 둔다. 이미 그 상태면 바뀐 행이 없어도 성공이다 (H-9). 가린 보스와 같은 규칙이다.
+// 사용하지 않는 칸은 가릴 수 없다. 다시 보이기는 그 칸이 빠졌어도 행을 지운다.
+export async function saveHiddenItem(env: Env, requester: SaveRequester, characterId: number, itemId: string, hidden: boolean): Promise<SavedHiddenItem> {
+  const [changed] = await changeTimer<[object]>(env, requester, [
+    hidden
+      ? sql`
+        INSERT INTO hidden_items (character_id, item_id)
+        SELECT id, ${itemId} FROM characters
+        WHERE id = ${characterId} AND timer_id = ${ownerOf(requester).timer} AND EXISTS (SELECT 1 FROM items WHERE id = ${itemId} AND is_active = 1)
+        ON CONFLICT (character_id, item_id) DO NOTHING
+        RETURNING character_id`
+      : sql`
+        DELETE FROM hidden_items
+        WHERE item_id = ${itemId} AND character_id = ${myCharacter(requester, characterId)}
+        RETURNING character_id`,
+  ]);
+  if (changed.length === 0) await findWhyNotSaved(env, requester, characterId, hidden ? { itemId } : {});
+  return { characterId, itemId, hidden };
+}
+
 // ── 저장되지 않은 이유 ──
 
 // 바뀐 행이 없을 때만 부른다. 주인이 아니거나 캐릭터, 칸, 선택지, 자리가 없으면 여기서 거절한다. 모두 있으면 그대로 돌아간다.

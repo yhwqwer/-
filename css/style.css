@@ -139,31 +139,40 @@ h1 {
     display: flex;
     flex-direction: column;
 }
-/* 가림 설정 모드 (docs/보스-카드-가리기). 카드 전체를 눌러 가리거나 다시 보이게 하므로 카드 안의 버튼은 눌리지 않는다 */
-.boss-card.is-hiding {
+/* 가림 설정 모드 (docs/보스-카드-가리기). 카드 전체를 눌러 가리거나 다시 보이게 하므로 카드 안의 버튼은 눌리지 않는다.
+   아이템 칸도 같다 (docs/기간제-아이템 I-15) */
+.boss-card.is-hiding,
+.item-card.is-hiding {
     position: relative;
     cursor: pointer;
     border-color: #ffb74d;
 }
 .boss-card.is-hiding .btn-group,
 .boss-card.is-hiding .entry-record,
-.boss-card.is-hiding .entry-reset {
+.boss-card.is-hiding .entry-reset,
+.item-card.is-hiding .item-slot-name,
+.item-card.is-hiding .item-tools,
+.item-card.is-hiding .item-buttons {
     pointer-events: none;
 }
-.boss-card.is-hiding:hover {
+.boss-card.is-hiding:hover,
+.item-card.is-hiding:hover {
     background: #222;
 }
-.boss-card.is-hiding:focus-visible {
+.boss-card.is-hiding:focus-visible,
+.item-card.is-hiding:focus-visible {
     outline: 2px solid #ffb74d;
     outline-offset: 2px;
 }
 /* 가린 카드는 흐리게 보인다 */
-.boss-card.is-hidden {
+.boss-card.is-hidden,
+.item-card.is-hidden {
     opacity: 0.35;
     border-color: #444;
     border-style: dashed;
 }
-.boss-card.is-hiding[aria-busy="true"]::after {
+.boss-card.is-hiding[aria-busy="true"]::after,
+.item-card.is-hiding[aria-busy="true"]::after {
     content: '⏳';
     position: absolute;
     top: 10px;
@@ -177,10 +186,28 @@ h1 {
     gap: 10px;
     margin-top: 16px;
 }
-.all-hidden {
-    color: #bbb;
-    font-size: 14px;
+/* 모든 구역이 비었을 때 (docs/기간제-아이템 I-17) */
+.nothing-shown {
     text-align: center;
+    padding: 50px 10px 20px;
+}
+.nothing-eyes {
+    display: block;
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 12px;
+    font-size: 72px;
+    line-height: 88px;
+}
+.nothing-text {
+    font-size: 34px;
+    font-weight: 900;
+    color: #fff;
+}
+@media (max-width: 640px) {
+    .nothing-text {
+        font-size: 26px;
+    }
 }
 .hidden-count {
     width: auto;

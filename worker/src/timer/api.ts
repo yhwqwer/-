@@ -5,8 +5,8 @@ import { IMPORT_SIZE, readBody } from '../common/request-body';
 import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
 import { createTimer } from './change-timer';
 import { importCharacters } from './import';
-import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readHidden, readImportedCharacters, readIndexedDbError, readItemId, readItemName, readNickname, readOptionId, readSlotNo, readUsedAt } from './input';
-import { nameItemSlot, resetItem, useItem } from './item-sql';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readHidden, readHiddenTarget, readImportedCharacters, readIndexedDbError, readItemId, readItemName, readNickname, readOptionId, readSlotNo, readUsedAt } from './input';
+import { nameItemSlot, resetItem, saveHiddenItem, useItem } from './item-sql';
 import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveHidden, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
@@ -51,10 +51,11 @@ export async function postResetRecord(request: Request, env: Env) {
 export async function postHidden(request: Request, env: Env) {
   const body = await readBody(request);
   const characterId = readCharacterId(body);
-  const bossId = readBossId(body);
+  const target = readHiddenTarget(body);
   const hidden = readHidden(body);
   const requester = await checkSaveRequester(request, env);
-  return saveHidden(env, requester, characterId, bossId, hidden);
+  if ('itemId' in target) return saveHiddenItem(env, requester, characterId, target.itemId, hidden);
+  return saveHidden(env, requester, characterId, target.bossId, hidden);
 }
 
 export async function postUseItem(request: Request, env: Env) {
