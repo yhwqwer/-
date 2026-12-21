@@ -10,6 +10,7 @@
 
 | 파일 | 쓰는 보스 | 지역과 버전 | 종류와 번호 |
 |---|---|---|---|
+| `crackpiece.png` | 차원 균열의 조각 | GMS 83 | item 4031179 |
 | `papulatus.png` | 파풀라투스 | GMS 83 | mob 8500002 |
 | `pianus.png` | 피아누스 | GMS 83 | mob 8510000 |
 | `crimsonwood.png` | 크림슨우드 (입장 NPC) | GMS 255 | npc 9201096 |
@@ -24,7 +25,7 @@
 | `bluemushmom.png` | 블루머쉬맘 | GMS 83 | mob 8220007 |
 | `toadboss.png` | 두꺼비영주 | KMS 389 | mob 6500011 |
 
-주소는 `https://maplestory.io/api/{지역}/{버전}/{mob 또는 npc}/{번호}/render/stand`이다. 예전 펫 카드의 생명의 물 그림은 펫 칸으로 옮겼다([아이템 그림](../기간제-아이템/item-images.md)).
+주소는 `https://maplestory.io/api/{지역}/{버전}/{mob 또는 npc}/{번호}/render/stand`이다. 아이템은 `https://maplestory.io/api/{지역}/{버전}/item/{번호}/icon`이고, 32×32px PNG를 받은 그대로 넣었다. 예전 펫 카드의 생명의 물 그림은 펫 칸으로 옮겼다([아이템 그림](../기간제-아이템/item-images.md)).
 
 ## 어떻게 만들었는지
 

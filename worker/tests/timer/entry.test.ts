@@ -134,7 +134,8 @@ describe('보스 목록의 새 값', () => {
 
     expect(bosses.get('pianus')).toMatchObject({ buttonText: '⚔️ 피아누스의 비늘 수령 완료', timeLabel: '수령 시각' });
     expect(bosses.get('bluemushmom')).toMatchObject({ buttonText: '⚔️ 퀘스트 보상 수령 완료', timeLabel: '수령 시각' });
-    const others = [...bosses.values()].filter(({ id }) => !['pianus', 'bluemushmom'].includes(id));
+    expect(bosses.get('crackpiece')).toMatchObject({ buttonText: '⚔️ 조각 수령 완료', timeLabel: '수령 시각' });
+    const others = [...bosses.values()].filter(({ id }) => !['pianus', 'bluemushmom', 'crackpiece'].includes(id));
     expect(others.length).toBeGreaterThan(0);
     for (const boss of others) expect(boss, `${boss.id}: 기본 문구를 써야 한다`).toMatchObject({ buttonText: null, timeLabel: null });
   });
@@ -144,7 +145,7 @@ describe('보스 목록의 새 값', () => {
     type Boss = { id: string; name: string; image: string | null };
     const bosses = new Map((content.bosses as Boss[]).map((boss) => [boss.id, boss]));
     const imageOf = (id: string) => bosses.get(id)?.image;
-    const now = ['papulatus', 'pianus', 'crimsonwood', 'spookyworld', 'zakum', 'chaoszakum', 'horntail', 'bergamot', 'dunas', 'nibelung',
+    const now = ['crackpiece', 'papulatus', 'pianus', 'crimsonwood', 'spookyworld', 'zakum', 'chaoszakum', 'horntail', 'bergamot', 'dunas', 'nibelung',
       'masu', 'bluemushmom', 'toadboss'];
 
     for (const id of now) expect(imageOf(id), `${id}에 그림이 없다`).toEqual(expect.any(String));
@@ -156,6 +157,11 @@ describe('보스 목록의 새 값', () => {
     }
     expect(imageOf('chaoszakum'), '카오스자쿰은 일반자쿰과 구분되는 그림이어야 한다').not.toBe(imageOf('zakum'));
     expect(bosses.get('masu')?.name).toBe('이름없는마수 👹');
+  });
+
+  test('610: 차원 균열의 조각은 보스 목록 맨 앞에 있고, 하루에 한 번 받는다', async () => {
+    const { content } = await send('GET /timer');
+    expect(content.bosses[0]).toMatchObject({ id: 'crackpiece', name: '차원 균열의 조각 🌀', cooldownMinutes: 1440, entrySlots: 1, image: 'crackpiece' });
   });
 
   test('606: 마이그레이션 뒤에도 기록이 그대로이고, 새 보스가 제자리에 있다', async () => {
