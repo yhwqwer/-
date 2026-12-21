@@ -209,7 +209,20 @@ function makeUi(document, settle) {
     rename: () => click(document.getElementById('change-nickname')), // 새 닉네임은 ask로 정한다
     askDelete: () => click(document.getElementById('delete-character')),
 
-    bosses: () => [...document.querySelectorAll('.boss-card')].map((element) => element.dataset.boss),
+    // 화면에 보이는 보스 카드. 가린 카드는 가림 설정 모드에서만 보인다.
+    bosses: () => [...document.querySelectorAll('.boss-card')].filter(isVisible).map((element) => element.dataset.boss),
+    // 가림 설정 모드 (docs/보스-카드-가리기)
+    canHide: () => isVisible(document.getElementById('toggle-hiding')) && !document.getElementById('toggle-hiding').disabled,
+    toggleHiding: () => click(document.getElementById('toggle-hiding')),
+    isHidingOn: () => document.getElementById('toggle-hiding').getAttribute('aria-pressed') === 'true',
+    pressCard: (bossId) => click(card(bossId)),
+    // 흐리게 보이는 가린 카드
+    fadedBosses: () => [...document.querySelectorAll('.boss-card.is-hidden')].filter(isVisible).map((element) => element.dataset.boss),
+    isCardSaving: (bossId) => card(bossId).getAttribute('aria-busy') === 'true',
+    // 카드 목록 아래의 "가린 보스 n개". 보이지 않으면 null
+    hiddenCount: () => (isVisible(document.querySelector('.hidden-count')) ? Number(document.querySelector('.hidden-count').dataset.count) : null),
+    pressHiddenCount: () => click(document.querySelector('.hidden-count')),
+    isAllHiddenShown: () => isVisible(document.querySelector('.all-hidden')),
     recordNow: (bossId) => click(card(bossId).querySelector('.btn-primary')),
     askRecordAt: (bossId) => click(card(bossId).querySelector('.btn-manual')),
     // 열린 창에서 시각을 고른다. time이 null이면 입력란을 비운다. chooseTime은 저장까지 누른다.

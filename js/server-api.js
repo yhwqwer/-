@@ -108,6 +108,8 @@ export function createServerApi({ address, fetch, storage }) {
         saveRecord: (characterId, bossId, entryNo, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, entryNo, clearedAt })),
         // entryNo가 null이면 그 보스의 입장 기록을 모두 지운다 (B-4).
         resetRecord: (characterId, bossId, entryNo) => own(save(sender, '/timer/record/reset', { characterId, bossId, entryNo: entryNo ?? undefined })),
+        // hidden이 true면 가리고, false면 다시 보이게 한다 (docs/보스-카드-가리기 H-1).
+        saveHidden: (characterId, bossId, hidden) => own(save(sender, '/timer/hidden', { characterId, bossId, hidden })),
         createCharacter: (createRequestId, nickname) => own(save(sender, '/timer/character/new', { createRequestId, nickname })),
         renameCharacter: (characterId, nickname) => own(save(sender, '/timer/character/rename', { characterId, nickname })),
         deleteCharacter: (characterId) => own(save(sender, '/timer/character/delete', { characterId })),

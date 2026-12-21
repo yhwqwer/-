@@ -46,7 +46,13 @@ export const target = {
   newCharacter: (nickname) => `'${nickname}' 캐릭터 추가`,
   nickname: (before, after) => `'${before}'의 닉네임을 '${after}'로 바꾸기`,
   deletion: ({ nickname }) => `'${nickname}' 캐릭터 지우기`,
+  // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8)
+  hidden: ({ nickname }, boss, hidden) => `'${nickname}'의 ${boss.name} ${hidden ? '가리기' : '다시 보이기'}`,
 };
+
+// 카드 목록 아래의 가린 보스 안내 (H-4, H-5)
+export const hiddenCountText = (count) => `가린 보스 ${count}개`;
+export const allHiddenText = '모든 보스를 가렸어요. 왼쪽 아래 눈 모양 버튼을 누르면 다시 보이게 할 수 있어요.';
 
 // code: 서버가 준 거절 이유. field: 입력값이 잘못됐을 때 어느 값인지. what: target의 글자
 export function rejectedNotice({ code, field }, what) {

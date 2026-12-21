@@ -5,7 +5,7 @@
 import { FIRST_NICKNAME } from './timer-rules.js';
 
 // 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
-const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, unsaved: true };
+const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, hiddenBosses: [], unsaved: true };
 
 const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] }; // 공유받은 타이머면 name도 있다
 
@@ -51,6 +51,7 @@ export function createScreenState() {
     accountBusy: false, // 로그인하러 가거나, 기록을 합치거나, 탈퇴하는 중. 로그인 버튼과 계정 메뉴를 누를 수 없다.
     hasGuestTimer: false, // 로그인하면서 옮길 타이머가 있는지
     postponedMerge: null, // 합치기를 미뤄 두고 캐릭터를 지우는 중이면 이 브라우저의 캐릭터 수 (5.3)
+    hiding: false, // 가림 설정 모드를 켰는지. 저장하지 않고 이 탭에서만 켠다 (docs/보스-카드-가리기 H-2).
 
     get hasContent() { return saved.loadedAt !== null; },
     get loadedAt() { return saved.loadedAt; },
@@ -92,9 +93,13 @@ export function createScreenState() {
 
     // ── 서버가 저장을 확인해 준 뒤에 부른다. 저장한 항목만 바꾼다 (T-14). ──
 
-    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {}, extraRecords: {} }] }),
+    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {}, extraRecords: {}, hiddenBosses: [] }] }),
     confirmNickname: (id, nickname) => changeCharacter(id, (character) => ({ ...character, nickname })),
     confirmDelete: (id) => state.load({ ...saved, characters: saved.characters.filter((character) => character.id !== id) }),
+    confirmHidden: (id, bossId, hidden) => changeCharacter(id, (character) => {
+      const others = hiddenBossesOf(character).filter((hiddenId) => hiddenId !== bossId);
+      return { ...character, hiddenBosses: hidden ? [...others, bossId] : others };
+    }),
     // clearedAt이 null이면 기록을 지운다. entryNo가 null이면 그 보스의 입장 기록을 모두 지운다.
     // 첫 번째 입장 기록은 records에, 두 번째부터는 extraRecords에 둔다. 서버가 주는 모양과 같다.
     confirmRecord: (id, bossId, entryNo, clearedAt) => changeCharacter(id, (character) => {
@@ -116,3 +121,7 @@ export function createScreenState() {
 }
 
 export const cardId = (characterId, bossId) => `${characterId}/${bossId}`;
+
+// 캐릭터가 가린 보스의 id. 예전 사본이나 서버가 주지 않았으면 가린 보스가 없다.
+// 보스 목록에 없는 id도 그대로 둔다. 그 보스가 다시 들어오면 가린 그대로다 (H-14).
+export const hiddenBossesOf = (character) => (Array.isArray(character?.hiddenBosses) ? character.hiddenBosses : []);

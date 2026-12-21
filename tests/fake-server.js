@@ -75,7 +75,7 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
   function sharedContent(who, [owner, share] = []) {
     if (owner && who.token && owner === codeOf(who)) return { mine: true };
     if (!share?.viewers.has(viewerOf(who))) fail('no_permission');
-    const characters = accounts.get(owner).characters.map(({ id, nickname, records, extraRecords }) => ({ id, nickname, records, extraRecords }));
+    const characters = accounts.get(owner).characters.map(({ id, nickname, records, extraRecords, hiddenBosses }) => ({ id, nickname, records, extraRecords, hiddenBosses }));
     return { address: share.address, name: share.name, bosses, timer: { characters } };
   }
 
@@ -109,6 +109,14 @@ export function createFakeServer({ now, site, bosses = BOSSES }) {
       if ((body.entryNo ?? 1) === 1) delete character.records[body.bossId];
       if (body.entryNo === undefined) delete character.extraRecords?.[body.bossId];
       else delete character.extraRecords?.[body.bossId]?.[body.entryNo];
+    },
+    // 가린 보스만 적어 둔다 (docs/보스-카드-가리기 H-13).
+    'POST /timer/hidden'(who, body) {
+      const character = findCharacter(who, body);
+      if (body.hidden && !bosses.some(({ id }) => id === body.bossId)) fail('boss_gone'); // H-15
+      const others = (character.hiddenBosses ?? []).filter((id) => id !== body.bossId);
+      character.hiddenBosses = body.hidden ? [...others, body.bossId] : others;
+      return { characterId: character.id, bossId: body.bossId, hidden: body.hidden };
     },
     'POST /timer/character/new'(who, { createRequestId, nickname }) {
       const { characters } = own(who);

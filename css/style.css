@@ -139,6 +139,66 @@ h1 {
     display: flex;
     flex-direction: column;
 }
+/* 가림 설정 모드 (docs/보스-카드-가리기). 카드 전체를 눌러 가리거나 다시 보이게 하므로 카드 안의 버튼은 눌리지 않는다 */
+.boss-card.is-hiding {
+    position: relative;
+    cursor: pointer;
+    border-color: #ffb74d;
+}
+.boss-card.is-hiding .btn-group,
+.boss-card.is-hiding .entry-record,
+.boss-card.is-hiding .entry-reset {
+    pointer-events: none;
+}
+.boss-card.is-hiding:hover {
+    background: #222;
+}
+.boss-card.is-hiding:focus-visible {
+    outline: 2px solid #ffb74d;
+    outline-offset: 2px;
+}
+/* 가린 카드는 흐리게 보인다 */
+.boss-card.is-hidden {
+    opacity: 0.35;
+    border-color: #444;
+    border-style: dashed;
+}
+.boss-card.is-hiding[aria-busy="true"]::after {
+    content: '⏳';
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    font-size: 18px;
+}
+.hidden-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+}
+.all-hidden {
+    color: #bbb;
+    font-size: 14px;
+    text-align: center;
+}
+.hidden-count {
+    width: auto;
+    background: #2a2a2a;
+    color: #ddd;
+    border: 1px solid #555;
+    padding: 6px 14px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.hidden-count:hover:not(:disabled) {
+    border-color: #ffb74d;
+}
+.hidden-count:disabled {
+    cursor: default;
+    opacity: 1;
+}
 .boss-header {
     display: flex;
     align-items: center;
@@ -901,6 +961,10 @@ button:disabled {
 }
 .btn-float:hover {
     background: #ffe0b2;
+}
+/* 가림 설정 모드가 켜져 있다 */
+.btn-float.is-on {
+    background: #ffb74d;
 }
 /* 뒤의 카드가 비치면 알아보기 어려우므로 투명하게 하지 않는다 */
 .btn-float:disabled {

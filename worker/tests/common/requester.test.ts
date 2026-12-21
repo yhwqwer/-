@@ -10,6 +10,7 @@ const rightBody = (characterId: number, guestEditKey: string): Record<string, ob
   'POST /timer/import': [{ characters: [{ ...newCharacter(), records: {} }] }],
   'POST /timer/record': [{ characterId, bossId: 'zakum' }],
   'POST /timer/record/reset': [{ characterId, bossId: 'zakum' }],
+  'POST /timer/hidden': [{ characterId, bossId: 'zakum', hidden: true }, { characterId, bossId: 'zakum', hidden: false }],
   'POST /timer/character/new': [newCharacter()],
   'POST /timer/character/rename': [{ characterId, nickname: '바꿈' }],
   'POST /timer/character/delete': [{ characterId }],
@@ -62,7 +63,7 @@ describe('누가 보냈는지 확인', () => {
     const characterId = (await loadCharacters(other))[0]!.id;
     const before = await savedData();
 
-    for (const route of ['POST /timer/record', 'POST /timer/record/reset', 'POST /timer/character/rename']) {
+    for (const route of ['POST /timer/record', 'POST /timer/record/reset', 'POST /timer/hidden', 'POST /timer/character/rename']) {
       const body = rightBody(characterId, '')[route]?.[0];
       expect((await send(route, { token: me.token, body })).code, `${route}: 번호만 알면 남의 기록을 바꿀 수 있다`).toBe('character_gone');
     }

@@ -72,6 +72,9 @@ const bossCards = createBossCards({
   onRecordNow: (boss, entryNo) => actions.recordNow(boss, entryNo),
   onRecordAt: (boss) => actions.recordAt(boss),
   onReset: (boss, entryNo) => actions.resetRecord(boss, entryNo),
+  onToggleHiding: () => actions.toggleHiding(),
+  onShowHiding: () => actions.showHiding(),
+  onToggleHidden: (boss) => actions.toggleHidden(boss),
 });
 
 const actions = createUserActions({

@@ -103,7 +103,7 @@ describe('공유받기', () => {
     await fillTimer(owner, ['힐러순이']);
     const { content } = await open(person, address);
     const mine = await loadCharacters(owner);
-    expect(content.timer.characters).toEqual(mine.map(({ id, nickname, records, extraRecords }) => ({ id, nickname, records, extraRecords })));
+    expect(content.timer.characters).toEqual(mine.map(({ id, nickname, records, extraRecords, hiddenBosses }) => ({ id, nickname, records, extraRecords, hiddenBosses })));
     expect(content.name).toBe('달빛궁수의 타이머');
     expect(content.bosses.length).toBeGreaterThan(0);
     expect((await join(person, inviteUrl)).content, '초대 링크로 다시 들어와도 같은 내용이 나와야 한다').toEqual(content);

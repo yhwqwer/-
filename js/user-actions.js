@@ -7,7 +7,7 @@ import {
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
-import { cardId } from './screen-state.js';
+import { cardId, hiddenBossesOf } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
 import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
@@ -45,6 +45,7 @@ export function createUserActions({
     state.clear();
     state.messages.clear();
     state.postponedMerge = null;
+    state.hiding = false;
     state.mode = 'loading';
     lateNotices = [];
     draw();
@@ -262,15 +263,18 @@ export function createUserActions({
   }
 
   // 보스 카드의 저장. 끝날 때까지 그 카드의 버튼을 누를 수 없게 한다.
-  // entryNo: 저장하는 입장 번호. 모두 초기화면 null
-  async function saveOnCard(character, boss, entryNo, send) {
+  // entryNo: 저장하는 입장 번호. 모두 초기화면 null, 가리기나 다시 보이기면 'hidden'
+  // what: 무엇을 저장하는지 (notices.js의 target)
+  async function saveOnCard(character, boss, entryNo, what, send) {
     const card = cardId(character.id, boss.id);
     if (state.mode !== 'ready' || state.saving.has(card) || state.savingFirst) return;
+    // 가림 설정 모드에서는 기록하거나 초기화하지 않는다 (docs/보스-카드-가리기 H-3).
+    if (state.hiding && entryNo !== 'hidden') return;
 
     state.saving.set(card, entryNo);
     state.messages.delete(card);
     draw();
-    await save(character.id, target.record(character, boss, entryNo), send, (notice) => {
+    await save(character.id, what, send, (notice) => {
       // 다른 캐릭터나 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
       if (state.selected?.id === character.id && isTabVisible()) state.messages.set(card, notice);
       else modal.tell(notice);
@@ -279,8 +283,11 @@ export function createUserActions({
     draw();
   }
 
-  const recordBoss = (character, boss, entryNo, clearedAt) => saveOnCard(character, boss, entryNo, async (server) => {
-    const { server: ready, id } = character.unsaved ? await createCharacter(server, character.nickname) : { server, id: character.id };
+  // 저장하지 않은 첫 캐릭터면 먼저 서버에 만든다 (T-18). 그 캐릭터의 ID와 이어서 요청을 보낼 server를 준다.
+  const saveFirst = (server, character) => (character.unsaved ? createCharacter(server, character.nickname) : { server, id: character.id });
+
+  const recordBoss = (character, boss, entryNo, clearedAt) => saveOnCard(character, boss, entryNo, target.record(character, boss, entryNo), async (server) => {
+    const { server: ready, id } = await saveFirst(server, character);
     const saved = await ready.saveRecord(id, boss.id, entryNo, clearedAt);
     state.confirmRecord(id, boss.id, entryNo, saved.clearedAt);
   });
@@ -653,10 +660,35 @@ export function createUserActions({
       return recordBoss(character, boss, answer.entryNo, answer.time);
     },
 
+    // 가림 설정 모드를 켜고 끈다 (docs/보스-카드-가리기 H-2, H-4). 공유받은 타이머에서는 켜지 않는다 (H-11).
+    // 수정할 수 없는 동안에는 켜지 않는다. 켜 두면 다시 연결된 뒤에 갑자기 기록 버튼이 듣지 않는다.
+    toggleHiding() {
+      if (!isMine() || (!state.hiding && state.mode !== 'ready')) return;
+      state.hiding = !state.hiding;
+      draw();
+    },
+    showHiding() {
+      if (!isMine() || state.mode !== 'ready' || state.hiding) return;
+      state.hiding = true;
+      draw();
+    },
+
+    // 가림 설정 모드에서 카드를 누르면 가리거나 다시 보이게 한다 (H-3). 서버가 확인한 뒤에 바꾼다 (H-7).
+    toggleHidden(boss) {
+      if (!state.hiding || !isMine()) return;
+      const character = useSelected();
+      const hidden = !hiddenBossesOf(character).includes(boss.id);
+      return saveOnCard(character, boss, 'hidden', target.hidden(character, boss, hidden), async (server) => {
+        const { server: ready, id } = await saveFirst(server, character);
+        const saved = await ready.saveHidden(id, boss.id, hidden);
+        state.confirmHidden(id, boss.id, saved.hidden);
+      });
+    },
+
     // entryNo가 null이면 그 보스의 입장 기록을 모두 지운다 (B-3, B-4).
     resetRecord(boss, entryNo = null) {
       const character = useSelected();
-      return saveOnCard(character, boss, entryNo, async (server) => {
+      return saveOnCard(character, boss, entryNo, target.record(character, boss, entryNo), async (server) => {
         await server.resetRecord(character.id, boss.id, entryNo);
         state.confirmRecord(character.id, boss.id, entryNo, null);
       });

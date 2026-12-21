@@ -34,13 +34,13 @@ function sharedStatements(columns: Columns, timer: Sql): Statements<SharedRows> 
   ];
 }
 
-// 주인의 디스코드 정보와 createRequestId는 넣지 않는다.
+// 주인의 디스코드 정보와 createRequestId는 넣지 않는다. 가린 보스는 공유받은 사람에게도 가린다 (H-11).
 function toSharedContent(viewer: Viewer | ViewerChange, [[status], [share], ...rows]: Results<SharedRows>, whyNot: 'no_permission' | 'invite_invalid') {
   if (viewer.kind === 'account' && !status?.hasAccount) throw new Rejection('login_expired');
   if (status?.isOwner) return { mine: true }; // 사이트가 내 타이머를 연다 (S-14)
   if (!share) throw new Rejection(whyNot);
   const { bosses, timer } = toTimerContent(rows);
-  const characters = timer?.characters.map(({ id, nickname, records, extraRecords }) => ({ id, nickname, records, extraRecords })) ?? [];
+  const characters = timer?.characters.map(({ id, nickname, records, extraRecords, hiddenBosses }) => ({ id, nickname, records, extraRecords, hiddenBosses })) ?? [];
   return { ...share, bosses, timer: { characters } };
 }
 

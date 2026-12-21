@@ -29,6 +29,12 @@ export function readBossId({ bossId }: Body) {
   return bossId;
 }
 
+// true면 가리기, false면 다시 보이기 (H-1)
+export function readHidden({ hidden }: Body) {
+  if (typeof hidden !== 'boolean') throw invalid('hidden');
+  return hidden;
+}
+
 // 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (API 3장).
 // 입장 기록 수를 넘는지는 저장하는 SQL이 확인한다.
 export function readEntryNo({ entryNo }: Body) {

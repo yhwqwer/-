@@ -14,7 +14,8 @@ import { createAccountTimer, notOwner, ownerOf, type Owner } from './owner';
 type AccountRow = { name: string; avatarUrl: string | null };
 type CharacterRow = { id: number; createRequestId: string; nickname: string };
 type RecordRow = { characterId: number; bossId: string; entryNo: number; clearedAt: number };
-export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow];
+type HiddenRow = { characterId: number; bossId: string };
+export type TimerRows = [Boss, AccountRow, { id: number }, CharacterRow, RecordRow, HiddenRow];
 
 export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows> => [
   activeBosses,
@@ -31,10 +32,16 @@ export const timerStatements = ({ account, timer }: Owner): Statements<TimerRows
     JOIN boss_records r ON r.character_id = c.id
     JOIN bosses b ON b.id = r.boss_id AND b.is_active = 1 AND r.entry_no <= b.entry_slots
     WHERE c.timer_id = ${timer}`,
+  // 가린 보스는 사용 중인 보스로 거르지 않는다. 거르면 가린 보스마다 행을 한 번 더 읽는다. 사이트가 목록에 없는 보스를 무시한다 (H-14).
+  sql`
+    SELECT h.character_id AS characterId, h.boss_id AS bossId
+    FROM characters c
+    JOIN hidden_bosses h ON h.character_id = c.id
+    WHERE c.timer_id = ${timer}`,
 ];
 
 // 로그인하지 않았으면 account가, 아직 타이머가 없으면 timer가 null이다.
-export function toTimerContent([bosses, [account], timers, characters, records]: Results<TimerRows>) {
+export function toTimerContent([bosses, [account], timers, characters, records, hidden]: Results<TimerRows>) {
   return {
     account: account ?? null,
     bosses,
@@ -42,6 +49,7 @@ export function toTimerContent([bosses, [account], timers, characters, records]:
       characters: characters.map((character) => ({
         ...character,
         ...recordsOf(records.filter((record) => record.characterId === character.id)),
+        hiddenBosses: hidden.filter((row) => row.characterId === character.id).map((row) => row.bossId),
       })),
     },
   };
@@ -104,6 +112,31 @@ export async function resetRecord(env: Env, requester: SaveRequester, characterI
   ]);
   // 지울 기록이 이미 없으면 성공이다. 타이머, 캐릭터, 보스, 입장 기록 자리가 없을 때만 거절한다.
   if (deleted.length === 0) await findWhyNotSaved(env, requester, { characterId, bossId, entryNo: entryNo ?? 1 });
+}
+
+// ── 가린 보스 ──
+
+type SavedHidden = { characterId: number; bossId: string; hidden: boolean };
+
+// 가린 보스만 행으로 둔다 (H-13). 이미 그 상태면 바뀐 행이 없어도 성공이다 (H-9).
+// 목록에 없거나 사용하지 않는 보스는 가릴 수 없다 (H-15). 다시 보이기는 그 보스가 빠졌어도 행을 지운다.
+export async function saveHidden(env: Env, requester: SaveRequester, characterId: number, bossId: string, hidden: boolean): Promise<SavedHidden> {
+  const timer = ownerOf(requester).timer;
+  const [changed] = await changeTimer<[object]>(env, requester, [
+    hidden
+      ? sql`
+        INSERT INTO hidden_bosses (character_id, boss_id)
+        SELECT id, ${bossId} FROM characters
+        WHERE id = ${characterId} AND timer_id = ${timer} AND EXISTS (SELECT 1 FROM bosses WHERE id = ${bossId} AND is_active = 1)
+        ON CONFLICT (character_id, boss_id) DO NOTHING
+        RETURNING character_id`
+      : sql`
+        DELETE FROM hidden_bosses
+        WHERE boss_id = ${bossId} AND character_id = (SELECT id FROM characters WHERE id = ${characterId} AND timer_id = ${timer})
+        RETURNING character_id`,
+  ]);
+  if (changed.length === 0) await findWhyNotSaved(env, requester, hidden ? { characterId, bossId } : { characterId });
+  return { characterId, bossId, hidden };
 }
 
 // ── 캐릭터 ──

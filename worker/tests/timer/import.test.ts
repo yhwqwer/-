@@ -24,7 +24,7 @@ describe('기존 기록 옮기기', () => {
     const answer = await importAll(editKey, list);
     expect(answer.content, '옮긴 응답이 불러오기와 다르다: 화면이 두 가지 모양을 다뤄야 한다').toEqual((await send('GET /timer', { editKey })).content);
     expect(answer.content.timer.characters, '기록이 빠졌다: 지금 쓰는 유저의 기록을 잃는다').toEqual(
-      list.map((character) => ({ id: expect.any(Number), ...character, extraRecords: {} })),
+      list.map((character) => ({ id: expect.any(Number), ...character, extraRecords: {}, hiddenBosses: [] })),
     );
   });
 
