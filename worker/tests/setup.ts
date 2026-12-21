@@ -9,6 +9,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[]; // vitest.config.ts에서 넣는다
+      SITE_BOSS_IMAGES: string[]; // vitest.config.ts에서 넣는다
+      SITE_ITEM_IMAGES: string[]; // vitest.config.ts에서 넣는다
     }
   }
 }

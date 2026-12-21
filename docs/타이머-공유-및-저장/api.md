@@ -1,8 +1,8 @@
 # API와 사이트 주소 설계
 
-> 상태: 초안 v17 (2026-12-20)
-> 기준: [요구사항 초안 v49](multi-device-requirements.md), [DB 스키마 초안 v19](db-schema.md)
-> T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
+> 상태: 초안 v24 (2026-12-22)
+> 기준: [요구사항 초안 v52](multi-device-requirements.md), [DB 스키마 초안 v25](db-schema.md), [보스 기록 개선 요구사항](../보스-기록-개선/boss-record-requirements.md) 초안 v11, [보스 카드 가리기 요구사항](../보스-카드-가리기/hide-cards-requirements.md) 초안 v3, [기간제 아이템 요구사항](../기간제-아이템/expiring-items-requirements.md) 초안 v5
+> T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다. B-2 같은 표시는 보스 기록 개선, H-1은 보스 카드 가리기, I-1은 기간제 아이템 요구사항의 항목이다.
 
 ## 1. 공통 약속
 
@@ -39,6 +39,7 @@
 | 403 | `invite_invalid` | 쓸 수 없는 초대 링크다. |
 | 409 | `character_gone` | 다른 기기에서 캐릭터를 지웠다. |
 | 409 | `boss_gone` | 보스가 목록에서 빠졌다. |
+| 409 | `item_gone` | 아이템 칸이나 기간 선택지가 목록에서 빠졌다. |
 | 409 | `too_many_characters` | 합치면 캐릭터가 24개를 넘는다. `deleteCount`에 지워야 하는 개수를 넣는다. `POST /account/merge`에서만 쓴다. |
 | 410 | `update_required` | 지금은 없앤 버전의 API를 불렀다. |
 | 429 | `too_many_requests` | 짧은 시간에 너무 많이 요청했다. |
@@ -76,8 +77,12 @@
 | `GET /timer` | 누구나 | 내 타이머, 보스 목록, 프로필을 한 번에 불러온다. 아직 타이머가 없는 유저는 보스 목록만 받는다. | T-3, T-8, G-9, U-9 |
 | `POST /timer/new` | 누구나 | 비로그인 타이머를 만들고 수정 키를 받는다. | G-2, 3.2 |
 | `POST /timer/import` | 주인 | 기존 `localStorage` 기록을 옮긴다. 20KB까지 받는다. | G-11 |
-| `POST /timer/record` | 주인 | 격파 시각을 저장한다. | T-6, T-7, T-16 |
-| `POST /timer/record/reset` | 주인 | 보스 기록을 초기화한다. | 7장 |
+| `POST /timer/record` | 주인 | 기록 버튼이나 과거 시간 입력의 시각을 저장한다. | T-6, T-7, T-16, B-3, B-4 |
+| `POST /timer/record/reset` | 주인 | 보스 기록을 초기화한다. 입장 하나만 지우거나 모두 지운다. | 7장, B-3, B-4 |
+| `POST /timer/hidden` | 주인 | 보스 카드나 아이템 칸을 가리거나 다시 보이게 한다. | H-1, H-9, H-15, I-15 |
+| `POST /timer/item/use` | 주인 | 아이템 칸의 자리에 쓴 것과 사용 시각을 저장한다. | I-2, I-3, I-4 |
+| `POST /timer/item/reset` | 주인 | 아이템 칸 자리의 사용 기록을 지운다. | I-4, I-10 |
+| `POST /timer/item/name` | 주인 | 펫 이름을 바꾸거나 지운다. | I-9, I-10 |
 | `POST /timer/character/new` | 주인 | 캐릭터를 추가한다. | T-1 |
 | `POST /timer/character/rename` | 주인 | 닉네임을 바꾼다. | T-15 |
 | `POST /timer/character/delete` | 주인 | 캐릭터와 기록을 지운다. | T-2 |
@@ -97,10 +102,9 @@
 
 | API | 누가 | 하는 일 | 근거 |
 |---|---|---|---|
-| `POST /share` | 계정 | 공유 화면에 보여줄 내용을 받는다. 처음이면 초대 링크를 만든다. | S-1, S-2, S-6, S-15 |
-| `POST /share/rename` | 계정 | 타이머 이름을 바꾼다. | S-15 |
-| `POST /share/new-invite` | 계정 | 초대 링크를 새로 만든다. | S-3 |
-| `POST /share/reset` | 계정 | 공유를 전체 초기화한다. | S-4 |
+| `POST /share` | 계정 | 캐릭터 하나의 공유 화면에 보여줄 내용을 받는다. 처음이면 초대 링크를 만든다. | S-1, S-2, S-6 |
+| `POST /share/new-invite` | 계정 | 그 캐릭터의 초대 링크를 새로 만든다. | S-3 |
+| `POST /share/reset` | 계정 | 그 캐릭터의 공유를 초기화한다. | S-4 |
 | `POST /shared/join` | 누구나 | 초대 링크로 읽기 권한을 얻는다. | S-9 |
 | `GET /shared` | 보는 사람 | 공유받은 타이머 목록 | S-12 |
 | `GET /shared/{타이머 주소}` | 보는 사람 | 공유받은 타이머 하나 | S-10, S-11 |
@@ -113,22 +117,61 @@
 ```json
 {
   "account": { "name": "디스코드 이름", "avatarUrl": "https://…" },
-  "bosses": [{ "id": "zakum", "name": "일반자쿰 🗿", "cooldownMinutes": 1440 }],
+  "bosses": [
+    { "id": "zakum", "name": "일반자쿰 🗿", "cooldownMinutes": 1440, "entrySlots": 2, "buttonText": null, "timeLabel": null, "image": "zakum" },
+    { "id": "pianus", "name": "피아누스 🐟", "cooldownMinutes": 10080, "entrySlots": 1, "buttonText": "⚔️ 피아누스의 비늘 수령 완료", "timeLabel": "수령 시각", "image": "pianus" }
+  ],
+  "items": [
+    {
+      "id": "pet", "name": "펫", "slots": 3, "namedSlots": true, "image": "water",
+      "options": [
+        { "id": "water", "name": "생명의 물", "durationMinutes": 43200, "image": "water" },
+        { "id": "premium-water", "name": "프리미엄 생명의 물", "durationMinutes": 129600, "image": "premium-water" }
+      ]
+    },
+    {
+      "id": "pendant-slot", "name": "펜던트 슬롯 늘리기", "slots": 1, "namedSlots": false, "image": "pendant-slot",
+      "options": [{ "id": "30d", "name": "30일권", "durationMinutes": 43200, "image": "pendant-slot" }]
+    }
+  ],
   "timer": {
     "characters": [
-      { "id": 57, "createRequestId": "0b9e…", "nickname": "달빛궁수", "records": { "zakum": 1797672871000 } }
+      {
+        "id": 57, "createRequestId": "0b9e…", "nickname": "달빛궁수",
+        "records": { "zakum": 1797672871000, "pianus": 1797500000000 },
+        "extraRecords": { "zakum": { "2": 1797680071000 } },
+        "hiddenBosses": ["masu", "toadboss"],
+        "itemSlots": {
+          "pet": {
+            "1": { "name": "흰둥이", "optionId": "premium-water", "usedAt": 1797600000000 },
+            "3": { "name": "까망이", "optionId": null, "usedAt": null }
+          }
+        },
+        "hiddenItems": ["pendant-slot"]
+      }
     ]
   }
 }
 ```
 
 - `cooldownMinutes`는 쿨타임을 분으로 나타낸 값이다. 화면의 "주기: 1일"은 사이트가 이 값으로 만든다.
+- `entrySlots`는 입장 기록을 몇 개까지 두는지다(B-9). 2 이상이면 입장마다 따로 도는 보스다(B-2).
+- `buttonText`와 `timeLabel`은 기록 버튼 문구와 시각 이름이다(B-11, B-12). `null`이면 사이트의 기본값("⚔️ 지금 입장 완료", "입장 시각")을 쓴다.
+- `image`는 보스 그림의 이름이다(B-14). 사이트는 `img/bosses/{image}.png`를 사이트 맨 위 주소 기준으로 불러온다. `null`이면 그림 대신 이름 끝의 이모지를 보여준다(B-15). 사이트는 영문 소문자, 숫자, `-`로만 된 이름만 쓰고, 다른 글자가 있으면 `null`처럼 다룬다.
+- `records`는 보스마다 첫 번째 입장 기록의 시각이다. 두 번째부터는 `extraRecords`에 몇 번째 입장인지를 키로 담는다. 기록이 없는 입장은 빠진다. `entrySlots`를 넘는 입장 기록은 보내지 않는다(B-10).
+- 첫 번째 입장을 `records`에 그대로 두고 나머지만 `extraRecords`로 더한 것은, 응답에 값을 더하기만 해서 API 버전을 올리지 않으려는 것이다(1장 "API 버전"). 예전에 열어 둔 탭은 `extraRecords`를 모른 채 첫 번째 입장 기록만 보여준다.
+- `hiddenBosses`는 그 캐릭터가 가린 보스의 id 목록이다(H-1). 없으면 빈 목록이다. 목록에서 빠진 보스의 id도 올 수 있으며, 사이트는 보스 목록에 없는 id를 무시한다(H-14). 예전에 열어 둔 탭은 이 값을 몰라 모든 카드를 보여준다.
+- `items`는 사용 중인 아이템 칸의 목록이고, 순서대로 보여준다(I-11). `slots`는 자리 수, `namedSlots`는 자리마다 이름을 붙일 수 있는지다(I-9). `options`는 사용 중인 기간 선택지이고, `durationMinutes`는 기간을 분으로 나타낸 값이다. `image`는 보스 그림과 같은 규칙으로 `img/items/{image}.png`를 불러온다. 선택지의 `image`가 `null`이면 칸의 그림을 쓴다.
+- `itemSlots`는 아이템 칸 id → 자리 번호 → 그 자리의 이름과 사용 기록이다. 기록도 이름도 없는 자리는 빠진다. 끝나는 시각은 `usedAt`에 그 선택지의 `durationMinutes`를 더해 사이트가 계산한다(I-3).
+- 목록에 없는 아이템 칸이나 선택지의 기록도 올 수 있다(I-13). 사이트는 목록에 없는 칸은 무시하고, 목록에 없는 선택지의 기록은 기록이 없는 자리처럼 보여준다. 이름은 그대로 보여준다.
+- `hiddenItems`는 그 캐릭터가 가린 아이템 칸의 id 목록이다(I-15). `hiddenBosses`와 같은 규칙이다.
+- 예전에 열어 둔 탭은 `items`, `itemSlots`, `hiddenItems`를 몰라 아이템 칸을 보여주지 않는다. 예전 펫 카드도 보스 목록에서 빠져 보이지 않는다. 새로고침하면 보인다.
 - 비로그인이면 `account`가 `null`이다. 계정에 아직 타이머가 없으면 `timer`가 `null`이다.
 - **AT와 수정 키가 모두 없으면** 처음 온 유저로 보고 `account`와 `timer`를 `null`로 준다. 사이트는 저장하지 않은 첫 캐릭터를 보여준다(T-18).
 - **AT나 수정 키가 있는데 맞지 않으면** 빈 타이머로 답하지 않고 거절한다(`login_expired`, `no_permission`). 빈 타이머를 보여주면 유저가 기록이 모두 사라진 줄 알 수 있기 때문이다.
 - `id`는 DB가 발급한 번호다. 이미 저장된 캐릭터를 바꾸거나 지울 때는 이 번호를 `characterId`로 보낸다.
 - `createRequestId`는 캐릭터를 추가한 응답을 받지 못했을 때, 최신 내용에 그 캐릭터가 있는지 찾는 데 쓴다.
-- `GET /shared/{타이머 주소}`는 `account` 대신 타이머 이름(`name`)을 주고, 캐릭터의 `createRequestId`는 빼고 준다. 주인의 디스코드 정보는 넣지 않는다(비목표).
+- `GET /shared/{타이머 주소}`는 `account` 대신 이름(`name`)을 주고, `timer.characters`에는 공유한 캐릭터 하나만 넣는다. 이름은 그 캐릭터의 닉네임이다(S-15). 캐릭터의 `createRequestId`는 빼고 준다. `hiddenBosses`, `items`, `itemSlots`, `hiddenItems`는 그대로 준다(H-11, I-19). 주인의 디스코드 정보는 넣지 않는다(비목표).
 - 주인이 자기 주소나 초대 링크를 열면 `{ "mine": true }`만 준다. 사이트는 내 타이머를 연다(S-14).
 
 ### 저장
@@ -137,16 +180,26 @@
 |---|---|---|
 | `POST /timer/new` | `createRequestId`, `indexedDbError`(선택) | `editKey`. 그 ID의 타이머가 계정으로 옮겨졌으면 `no_permission`으로 거절한다 |
 | `POST /timer/import` | `characters` (`GET /timer`와 같은 모양이고 `id`는 없다) | `GET /timer`와 같은 내용 |
-| `POST /timer/record` | `characterId`, `bossId`, `clearedAt`(선택) | `characterId`, 저장된 `clearedAt` |
-| `POST /timer/record/reset` | `characterId`, `bossId` | 없음 |
+| `POST /timer/record` | `characterId`, `bossId`, `entryNo`(선택), `clearedAt`(선택) | `characterId`, `entryNo`, 저장된 `clearedAt` |
+| `POST /timer/record/reset` | `characterId`, `bossId`, `entryNo`(선택) | 없음 |
+| `POST /timer/hidden` | `characterId`, `bossId` 또는 `itemId`, `hidden`(`true`면 가리기, `false`면 다시 보이기) | `characterId`, 보낸 `bossId` 또는 `itemId`, 저장된 `hidden` |
+| `POST /timer/item/use` | `characterId`, `itemId`, `slotNo`, `optionId`, `usedAt`(선택) | `characterId`, `itemId`, `slotNo`, `optionId`, 저장된 `usedAt` |
+| `POST /timer/item/reset` | `characterId`, `itemId`, `slotNo` | 없음 |
+| `POST /timer/item/name` | `characterId`, `itemId`, `slotNo`, `name`(빈 글자면 이름을 지운다) | `characterId`, `itemId`, `slotNo`, 저장된 `name`(지웠으면 `null`) |
 | `POST /timer/character/new` | `createRequestId`, `nickname` | `characterId`, 저장된 `nickname` |
 | `POST /timer/character/rename` | `characterId`, `nickname` | `characterId`, 저장된 `nickname` |
 | `POST /timer/character/delete` | `characterId` | 없음 |
 
 - `indexedDbError`는 브라우저에서 IndexedDB를 쓰지 못했을 때의 오류 이름이다. 통계에만 쓰므로 모양이 틀려도 거절하지 않고 버린다.
-- `clearedAt`이 없으면 "격파 완료"로 보고 서버 시각을 쓴다(T-7).
+- `clearedAt`이 없으면 기록 버튼으로 보고 서버 시각을 쓴다(T-7).
+- `entryNo`는 몇 번째 입장 기록인지다. `POST /timer/record`에서 없으면 첫 번째 입장이다. `POST /timer/record/reset`에서 없으면 그 보스의 입장 기록을 모두 지운다(B-4). 입장 기록 수를 넘어 숨긴 기록은 지우지 않는다(B-10). 예전에 열어 둔 탭은 `entryNo`를 보내지 않으므로 지금처럼 동작한다. 그래서 예전 탭의 초기화는 그 탭에 보이지 않는 두 번째부터의 입장 기록도 지운다. 이 동작은 그대로 둔다.
+- `entryNo`가 1보다 작거나 그 보스의 `entrySlots`보다 크면 `invalid_input`으로 거절하고 `field`는 `entryNo`다(B-10).
+- `POST /timer/hidden`은 이미 그 상태여도 성공이다(H-9). 가리려는 보스가 목록에 없거나 사용하지 않는 보스면 `boss_gone`이다(H-15). 다시 보이기는 보스가 목록에서 빠졌어도 성공이다. `hidden`이 `true`나 `false`가 아니면 `invalid_input`이고 `field`는 `hidden`이다. `bossId`와 `itemId` 중 정확히 하나를 보낸다. 둘 다 보내거나 둘 다 없으면 `invalid_input`이고 `field`는 `bossId`다. 아이템 칸을 가릴 때 사용하지 않는 칸이면 `item_gone`이다.
+- `POST /timer/item/use`는 `usedAt`이 없으면 서버 시각을 쓴다. 미래 시각이나 그 선택지의 기간이 이미 지난 시각이면 `invalid_input`이고 `field`는 `usedAt`이다(I-4, T-16). 아이템 칸이나 선택지가 목록에 없거나 사용하지 않는 것이면 `item_gone`이다. `slotNo`가 1보다 작거나 그 칸의 `slots`보다 크면 `invalid_input`이고 `field`는 `slotNo`다. 같은 자리에 다시 쓰면 덮어쓰고, 이름은 그대로 둔다.
+- `POST /timer/item/reset`은 기록이 없어도 성공이다(3.3). 사용하지 않는 칸이어도 지운다. 이름은 남긴다(I-10).
+- `POST /timer/item/name`은 앞뒤 공백을 빼고 저장한다. 닉네임보다 길면 `invalid_input`이고 `field`는 `name`이다(I-10). `namedSlots`가 아닌 칸이면 `invalid_input`이고 `field`는 `itemId`다. 사용하지 않는 칸이면 `item_gone`이다. 같은 이름을 다시 보내도 성공이다.
 - `POST /timer/character/new`는 내 타이머에 같은 `createRequestId`의 캐릭터가 이미 있으면 새로 만들지 않고 닉네임만 보낸 값으로 저장한다(3.2). `createRequestId`가 UUID v4가 아니면 거절한다. 캐릭터가 이미 최대 개수면 `invalid_input`으로 거절하고 `field`는 `characters`다. 사이트는 응답의 `characterId`를 다음 요청부터 쓴다.
-- `POST /timer/import`는 미래 시각, 깨진 기록, 목록에 없는 보스의 기록을 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).
+- `POST /timer/import`는 `records`만 받아 첫 번째 입장 기록으로 옮긴다. 예전 사이트의 기록은 보스마다 하나이기 때문이다(B-7). 미래 시각, 깨진 기록, 목록에 없는 보스의 기록은 건너뛰고 나머지를 옮긴다. 긴 닉네임은 앞부분만 옮긴다(G-11). `hiddenBosses`는 받지 않는다. 예전 사이트에는 가리기가 없다(H-18). 예전 펫 카드(`pet1`~`pet3`, `premiumpet1`~`premiumpet3`)의 기록은 펫 칸의 자리로 옮긴다. 같은 번호에 둘 다 있으면 사용 시각이 늦은 쪽을 옮긴다(I-21, I-22). `itemSlots`와 `hiddenItems`는 받지 않는다. 캐릭터가 최대 개수를 넘으면 하나도 옮기지 않고 거절한다. 보낸 캐릭터가 하나라도 내 타이머에 있으면 이미 옮긴 것으로 보고, 바꾸지 않은 채 지금 내용을 준다(3.2).
 - `characterId`로 보냈는데 내 타이머에 그 캐릭터가 없으면 `character_gone`이다(T-12). 다른 유저의 캐릭터여도 똑같이 답한다. 이미 지운 캐릭터를 다시 지우는 요청은 성공이다(3.3).
 - 로그인했지만 타이머가 없는 계정은 첫 캐릭터를 추가할 때 서버가 타이머를 함께 만든다. 계정마다 하나만 생기도록 DB가 막는다.
 
@@ -156,13 +209,16 @@
 |---|---|---|
 | `POST /login` | `code`, `editKey`(선택), `guestKey`(선택) | `token`, `GET /timer`의 내용, `askMerge` |
 | `POST /account/merge` | `editKey`, `merge`(`true`면 합치기, `false`면 지우기) | `GET /timer`와 같은 내용 |
-| `POST /share`, `/share/rename`, `/share/new-invite`, `/share/reset` | `/share/rename`만 `name` | `name`, `inviteUrl`, `viewerCount` |
+| `POST /share`, `/share/new-invite`, `/share/reset` | `characterId`(선택) | `characterId`, `name`, `inviteUrl`, `viewerCount` |
 | `POST /shared/join` | `inviteCode` | `address`와 `GET /shared/{타이머 주소}`의 내용 |
-| `GET /shared` | 없음 | `address`, `name`의 목록 |
+| `GET /shared` | 없음 | `address`, `name`(닉네임)의 목록. 공유받은 캐릭터마다 하나다. |
 | `POST /shared/remove` | `address` | 없음 |
 
-- `/share`로 시작하는 넷은 아직 공유하지 않은 타이머에 보내도 된다. 먼저 초대 링크와 타이머 이름을 만든 뒤 처리한다.
-- `POST /share`는 캐릭터가 하나도 없으면 '닉네임' 캐릭터를 함께 만든다(S-1). 사이트는 그 뒤에 타이머를 다시 불러온다.
+- `/share`로 시작하는 셋은 아직 공유하지 않은 캐릭터에 보내도 된다. 먼저 타이머 주소와 초대 링크를 만든 뒤 처리한다.
+- `characterId`를 보내지 않으면 첫 캐릭터가 대상이다. 캐릭터가 하나도 없으면 '닉네임' 캐릭터를 함께 만든다(S-1). 사이트는 그 뒤에 타이머를 다시 불러온다.
+- 내 캐릭터가 아니거나 이미 지운 캐릭터면 `character_gone`이다.
+- `name`은 그 캐릭터의 닉네임이다. `viewerCount`는 그 캐릭터를 볼 수 있는 사람 수다.
+- 타이머 이름을 바꾸던 `POST /share/rename`은 없앴다. 공유한 사람이 없을 때 없앴으므로 예전 버전으로 남겨 두지 않는다.
 - 읽기 키는 브라우저가 초대 링크로 처음 들어가기 전에 UUID v4로 만든다. `/shared`로 시작하는 요청에 AT와 읽기 키가 모두 없으면 `no_permission`이다.
 - 타이머 주소와 초대 값은 영문자와 숫자 22자다. 모양이 틀리면 없는 값과 똑같이 답한다.
 - 목록에서 이미 지운 타이머를 다시 지우는 요청은 성공이다.

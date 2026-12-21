@@ -3,19 +3,19 @@
 
 import {
   ACCOUNT_MODALS, accountFailedNotice, deleteAccountQuestion, deleteQuestion, deletionUnsureNotice, importFirstNotice, logOutEverywhereQuestion, loginFailedNotice, newCharacterQuestion, notEditableNotice, ownerChangedNotice, rejectedNotice,
-  firstMadeNotice, selectedGoneNotice, startNewQuestion, storageFullNotice, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
+  entryChoice, firstMadeNotice, itemTimeQuestion, selectedGoneNotice, startNewQuestion, storageFullNotice, target, timeQuestion, unconfirmedNotice, updateRequiredNotice, wrongInput,
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
-import { cardId } from './screen-state.js';
+import { cardId, hiddenBossesOf, hiddenItemsOf, itemCardId, itemSlotId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
 import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
-import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, findWrongTime } from './timer-rules.js';
+import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, entrySlotsOf, entryTimesOf, entryToFill, findWrongTime, itemSlotOf, slotLabelOf } from './timer-rules.js';
 
 export function createUserActions({
   state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, now, newId,
-  askNickname, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage, requestIds, inquiryWidget,
+  askNickname, askItemName, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage, requestIds, inquiryWidget,
 }) {
   let loading = null;
   let shownOwner = null; // 화면에 보여주는 타이머의 주인. 공유받은 타이머면 보는 사람 (readWho)
@@ -45,6 +45,7 @@ export function createUserActions({
     state.clear();
     state.messages.clear();
     state.postponedMerge = null;
+    state.hiding = false;
     state.mode = 'loading';
     lateNotices = [];
     draw();
@@ -151,16 +152,16 @@ export function createUserActions({
     if (before && !before.unsaved && state.selected?.id !== before.id) modal.tell(selectedGoneNotice(before, state.selected));
   }
 
-  function showLoaded({ account, bosses, timer }) {
-    showLatest({ account, bosses, characters: timer?.characters ?? [] });
+  function showLoaded({ account, bosses, items, timer }) {
+    showLatest({ account, bosses, items, characters: timer?.characters ?? [] });
     if (storage.readMergeCount() === null) state.postponedMerge = null; // 다른 탭에서 골랐을 수 있다
     state.mode = 'ready';
     storage.saveCopy(state.copy);
   }
 
-  function showShared({ address, name, bosses, timer }) {
+  function showShared({ address, name, bosses, items, timer }) {
     if (state.page.kind === 'invite') goTo({ kind: 'shared', address });
-    showLatest({ name, bosses, characters: timer.characters });
+    showLatest({ name, bosses, items, characters: timer.characters });
     state.mode = 'view_only';
     storage.saveSharedCopy(address, state.copy);
   }
@@ -262,14 +263,20 @@ export function createUserActions({
   }
 
   // 보스 카드의 저장. 끝날 때까지 그 카드의 버튼을 누를 수 없게 한다.
-  async function saveOnCard(character, boss, send) {
-    const card = cardId(character.id, boss.id);
-    if (state.mode !== 'ready' || state.saving.has(card) || state.savingFirst) return;
+  // entryNo: 저장하는 입장 번호. 모두 초기화면 null, 가리기나 다시 보이기면 'hidden'
+  // what: 무엇을 저장하는지 (notices.js의 target)
+  const saveOnCard = (character, boss, entryNo, what, send) => saveOnPart(character, cardId(character.id, boss.id), entryNo, what, send);
 
-    state.saving.add(card);
+  // 카드나 아이템 칸 자리(part)의 저장. 끝날 때까지 그곳의 버튼을 누를 수 없게 한다. saving: state.saving에 둘 값
+  async function saveOnPart(character, card, saving, what, send) {
+    if (state.mode !== 'ready' || state.saving.has(card) || state.savingFirst) return;
+    // 가림 설정 모드에서는 기록하거나 초기화하지 않는다 (docs/보스-카드-가리기 H-3). 아이템 칸도 같다.
+    if (state.hiding && saving !== 'hidden') return;
+
+    state.saving.set(card, saving);
     state.messages.delete(card);
     draw();
-    await save(character.id, target.record(character, boss), send, (notice) => {
+    await save(character.id, what, send, (notice) => {
       // 다른 캐릭터나 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
       if (state.selected?.id === character.id && isTabVisible()) state.messages.set(card, notice);
       else modal.tell(notice);
@@ -278,10 +285,28 @@ export function createUserActions({
     draw();
   }
 
-  const recordBoss = (character, boss, clearedAt) => saveOnCard(character, boss, async (server) => {
-    const { server: ready, id } = character.unsaved ? await createCharacter(server, character.nickname) : { server, id: character.id };
-    const saved = await ready.saveRecord(id, boss.id, clearedAt);
-    state.confirmRecord(id, boss.id, saved.clearedAt);
+  // 저장하지 않은 첫 캐릭터면 먼저 서버에 만든다 (T-18). 그 캐릭터의 ID와 이어서 요청을 보낼 server를 준다.
+  const saveFirst = (server, character) => (character.unsaved ? createCharacter(server, character.nickname) : { server, id: character.id });
+
+  const recordBoss = (character, boss, entryNo, clearedAt) => saveOnCard(character, boss, entryNo, target.record(character, boss, entryNo), async (server) => {
+    const { server: ready, id } = await saveFirst(server, character);
+    const saved = await ready.saveRecord(id, boss.id, entryNo, clearedAt);
+    state.confirmRecord(id, boss.id, entryNo, saved.clearedAt);
+  });
+
+  // 기간제 아이템 칸 자리의 저장 (docs/기간제-아이템). 아직 저장하지 않은 첫 캐릭터면 먼저 만든다 (T-18).
+  // 칸을 가리는 동안에는 그 칸의 자리를 저장하지 않는다. 보스 카드에서 가리기와 기록이 서로 막는 것과 같다.
+  async function saveOnSlot(character, item, slotNo, what, send) {
+    if (state.saving.has(itemCardId(character.id, item.id))) return;
+    await saveOnPart(character, itemSlotId(character.id, item.id, slotNo), slotNo, what, async (server) => {
+      const { server: ready, id } = await saveFirst(server, character);
+      await send(ready, id);
+    });
+  }
+
+  const useItem = (character, item, slotNo, option, usedAt) => saveOnSlot(character, item, slotNo, target.itemUse(character, slotLabelOf(item, slotNo), option), async (server, id) => {
+    const saved = await server.useItem(id, item.id, slotNo, option.id, usedAt);
+    state.confirmItemSlot(id, item.id, slotNo, { optionId: saved.optionId, usedAt: saved.usedAt });
   });
 
   // 묻는 창에 답한 뒤에 부른다. 창을 열어 둔 사이에 타이머가 바뀌었거나 서버와 끊겼으면 알린다.
@@ -634,26 +659,116 @@ export function createUserActions({
       });
     },
 
-    // 시각을 보내지 않으면 서버 시각으로 저장한다 (T-7).
-    recordNow: (boss) => recordBoss(useSelected(), boss),
+    // 시각을 보내지 않으면 서버 시각으로 저장한다 (T-7). entryNo: 몇 번째 입장 기록인지 (B-3)
+    recordNow: (boss, entryNo = 1) => recordBoss(useSelected(), boss, entryNo),
 
+    // 입장마다 따로 도는 보스는 몇 번째 입장 기록에 넣을지도 고른다 (B-4).
     async recordAt(boss) {
       const owner = shownOwner;
       const character = useSelected();
-      const clearedAt = await modal.askTime(timeQuestion(boss.name), now());
-      if (clearedAt === null || !isStillEditable(owner)) return;
+      const times = entryTimesOf(character, boss);
+      const entries = entrySlotsOf(boss) > 1 ? times.map((_, i) => entryChoice(i + 1)) : [];
+      const answer = await modal.askTime(timeQuestion(boss), now(), { entries, entryNo: entryToFill(times, boss.cooldownMinutes, now()) });
+      if (answer === null || !isStillEditable(owner)) return;
       // 창을 열어 둔 사이에 다른 탭이나 기기에서 캐릭터를 만들었으면, '닉네임' 캐릭터를 또 만들지 않는다.
       if (character.unsaved && !state.selected.unsaved) return modal.tell(firstMadeNotice);
-      const wrong = findWrongTime(clearedAt, boss.cooldownMinutes, now());
+      const wrong = findWrongTime(answer.time, boss.cooldownMinutes, now());
       if (wrong) return modal.tell({ kind: `wrong_time_${wrong}`, ...wrongInput[wrong] });
-      return recordBoss(character, boss, clearedAt);
+      return recordBoss(character, boss, answer.entryNo, answer.time);
     },
 
-    resetRecord(boss) {
+    // 가림 설정 모드를 켜고 끈다 (docs/보스-카드-가리기 H-2, H-4). 공유받은 타이머에서는 켜지 않는다 (H-11).
+    // 수정할 수 없는 동안에는 켜지 않는다. 켜 두면 다시 연결된 뒤에 갑자기 기록 버튼이 듣지 않는다.
+    toggleHiding() {
+      if (!isMine() || (!state.hiding && state.mode !== 'ready')) return;
+      state.hiding = !state.hiding;
+      draw();
+    },
+    showHiding() {
+      if (!isMine() || state.mode !== 'ready' || state.hiding) return;
+      state.hiding = true;
+      draw();
+    },
+
+    // 가림 설정 모드에서 카드를 누르면 가리거나 다시 보이게 한다 (H-3). 서버가 확인한 뒤에 바꾼다 (H-7).
+    toggleHidden(boss) {
+      if (!state.hiding || !isMine()) return;
       const character = useSelected();
-      return saveOnCard(character, boss, async (server) => {
-        await server.resetRecord(character.id, boss.id);
-        state.confirmRecord(character.id, boss.id, null);
+      const hidden = !hiddenBossesOf(character).includes(boss.id);
+      return saveOnCard(character, boss, 'hidden', target.hidden(character, boss, hidden), async (server) => {
+        const { server: ready, id } = await saveFirst(server, character);
+        const saved = await ready.saveHidden(id, boss.id, hidden);
+        state.confirmHidden(id, boss.id, saved.hidden);
+      });
+    },
+
+    // 아이템 칸도 같다. 펫 칸은 한 번에 가린다 (docs/기간제-아이템 I-15).
+    toggleHiddenItem(item) {
+      if (!state.hiding || !isMine()) return;
+      const character = useSelected();
+      // 자리를 저장하는 동안에는 가리지 않는다.
+      if (Array.from({ length: item.slots }, (_, i) => itemSlotId(character.id, item.id, i + 1)).some((id) => state.saving.has(id))) return;
+      const hidden = !hiddenItemsOf(character).includes(item.id);
+      return saveOnPart(character, itemCardId(character.id, item.id), 'hidden', target.hidden(character, item, hidden), async (server) => {
+        const { server: ready, id } = await saveFirst(server, character);
+        const saved = await ready.saveHiddenItem(id, item.id, hidden);
+        state.confirmHiddenItem(id, item.id, saved.hidden);
+      });
+    },
+
+    // ── 기간제 아이템 (docs/기간제-아이템) ──
+
+    // 기간 버튼 하나로 지금 시각에 쓴 것으로 기록한다 (I-2).
+    useItemNow: (item, slotNo, option) => useItem(useSelected(), item, slotNo, option),
+
+    // 무엇을 썼는지와 시각을 고른다 (I-4).
+    async useItemAt(item, slotNo) {
+      const owner = shownOwner;
+      const character = useSelected();
+      const { option } = itemSlotOf(character, item, slotNo);
+      const chosen = option ? item.options.indexOf(option) + 1 : 1;
+      const answer = await modal.askTime(itemTimeQuestion(slotLabelOf(item, slotNo)), now(), { entries: item.options.map(({ name }) => name), entryNo: chosen });
+      if (answer === null || !isStillEditable(owner)) return;
+      if (character.unsaved && !state.selected.unsaved) return modal.tell(firstMadeNotice);
+      const picked = item.options[answer.entryNo - 1];
+      const wrong = findWrongTime(answer.time, picked.durationMinutes, now());
+      const reason = wrong === 'future' ? 'future' : 'expired';
+      if (wrong) return modal.tell({ kind: `wrong_time_${reason}`, ...wrongInput[reason] });
+      return useItem(character, item, slotNo, picked, answer.time);
+    },
+
+    // 기록만 지우고 이름은 남긴다 (I-4, I-10).
+    resetItem(item, slotNo) {
+      const character = useSelected();
+      return saveOnSlot(character, item, slotNo, target.itemUse(character, slotLabelOf(item, slotNo), null), async (server, id) => {
+        await server.resetItem(id, item.id, slotNo);
+        state.confirmItemSlot(id, item.id, slotNo, { optionId: null, usedAt: null });
+      });
+    },
+
+    // 펫 이름 (I-9, I-10). 비우면 이름을 지우고 자리 번호로 보인다.
+    async renameItemSlot(item, slotNo) {
+      if (state.mode !== 'ready' || !state.selected) return;
+      const character = useSelected();
+      const label = slotLabelOf(item, slotNo);
+      const before = itemSlotOf(character, item, slotNo).name ?? '';
+      const answer = askItemName(label, before);
+      if (answer === null || answer === undefined) return;
+      const name = answer.trim();
+      if (name === before) return;
+      if (countLetters(name) > MAX_NICKNAME_LENGTH) return modal.tell({ kind: 'wrong_name', ...wrongInput.name });
+      return saveOnSlot(character, item, slotNo, target.itemName(character, label), async (server, id) => {
+        const saved = await server.nameItemSlot(id, item.id, slotNo, name);
+        state.confirmItemSlot(id, item.id, slotNo, { name: saved.name });
+      });
+    },
+
+    // entryNo가 null이면 그 보스의 입장 기록을 모두 지운다 (B-3, B-4).
+    resetRecord(boss, entryNo = null) {
+      const character = useSelected();
+      return saveOnCard(character, boss, entryNo, target.record(character, boss, entryNo), async (server) => {
+        await server.resetRecord(character.id, boss.id, entryNo);
+        state.confirmRecord(character.id, boss.id, entryNo, null);
       });
     },
   };

@@ -104,8 +104,17 @@ export function createServerApi({ address, fetch, storage }) {
 
         loadTimer: () => own(request(sender, 'GET', '/timer')),
         importCharacters: (characters) => own(save(sender, '/timer/import', { characters })),
-        saveRecord: (characterId, bossId, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, clearedAt })),
-        resetRecord: (characterId, bossId) => own(save(sender, '/timer/record/reset', { characterId, bossId })),
+        // clearedAt이 없으면 서버 시각으로 저장한다 (T-7).
+        saveRecord: (characterId, bossId, entryNo, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, entryNo, clearedAt })),
+        // entryNo가 null이면 그 보스의 입장 기록을 모두 지운다 (B-4).
+        resetRecord: (characterId, bossId, entryNo) => own(save(sender, '/timer/record/reset', { characterId, bossId, entryNo: entryNo ?? undefined })),
+        // hidden이 true면 가리고, false면 다시 보이게 한다 (docs/보스-카드-가리기 H-1).
+        saveHidden: (characterId, bossId, hidden) => own(save(sender, '/timer/hidden', { characterId, bossId, hidden })),
+        saveHiddenItem: (characterId, itemId, hidden) => own(save(sender, '/timer/hidden', { characterId, itemId, hidden })),
+        // 기간제 아이템 (docs/기간제-아이템). usedAt이 없으면 서버 시각으로 저장한다. name이 빈 글자면 이름을 지운다.
+        useItem: (characterId, itemId, slotNo, optionId, usedAt) => own(save(sender, '/timer/item/use', { characterId, itemId, slotNo, optionId, usedAt })),
+        resetItem: (characterId, itemId, slotNo) => own(save(sender, '/timer/item/reset', { characterId, itemId, slotNo })),
+        nameItemSlot: (characterId, itemId, slotNo, name) => own(save(sender, '/timer/item/name', { characterId, itemId, slotNo, name })),
         createCharacter: (createRequestId, nickname) => own(save(sender, '/timer/character/new', { createRequestId, nickname })),
         renameCharacter: (characterId, nickname) => own(save(sender, '/timer/character/rename', { characterId, nickname })),
         deleteCharacter: (characterId) => own(save(sender, '/timer/character/delete', { characterId })),
@@ -114,11 +123,11 @@ export function createServerApi({ address, fetch, storage }) {
         logOutEverywhere: () => own(endLogins(sender, '/account/logout-all', { mustBeSure: false })),
         deleteAccount: () => own(endLogins(sender, '/account/delete', { mustBeSure: true })),
 
-        // 넷 모두 지금의 공유 내용(name, inviteUrl, viewerCount)을 준다.
-        openShare: () => own(save(sender, '/share')),
-        renameTimer: (name) => own(save(sender, '/share/rename', { name })),
-        makeNewInvite: () => own(save(sender, '/share/new-invite')),
-        resetShare: () => own(save(sender, '/share/reset')),
+        // 셋 모두 그 캐릭터의 공유 내용(characterId, name, inviteUrl, viewerCount)을 준다.
+        // characterId가 null이면 서버가 첫 캐릭터를 고른다 (S-1).
+        openShare: (characterId) => own(save(sender, '/share', { characterId })),
+        makeNewInvite: (characterId) => own(save(sender, '/share/new-invite', { characterId })),
+        resetShare: (characterId) => own(save(sender, '/share/reset', { characterId })),
 
         // guestKey: 로그인하지 않았을 때 쓸 읽기 키
         joinTimer: (inviteCode, guestKey) => view(save({ ...viewer, guestKey }, '/shared/join', { inviteCode })),

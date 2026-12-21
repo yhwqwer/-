@@ -113,6 +113,8 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
     window, document: window.document, server, clock, repeating, settle, pass, stored,
     // 브라우저에 둔 사본의 캐릭터. 사본이 없으면 null
     copiedCharacters: () => JSON.parse(window.localStorage.getItem(COPY))?.characters ?? null,
+    // 브라우저에 둔 사본을 바꾼다. 예전 사이트가 적은 사본을 흉내 낼 때 쓴다.
+    changeCopy: (change) => window.localStorage.setItem(COPY, JSON.stringify(change(JSON.parse(window.localStorage.getItem(COPY))))),
     editKey: () => window.localStorage.getItem(EDIT_KEY), // 이 브라우저의 수정 키. 없으면 null
     guestKey: () => window.localStorage.getItem(GUEST_KEY), // 로그인하지 않고 공유받을 때 쓰는 읽기 키. 없으면 null
     // 다른 탭에서 로그인하거나(code), 로그아웃한(null) 것처럼 저장 공간을 바꾼다.
@@ -161,6 +163,12 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
       await site.rename();
       window.prompt = ask;
     },
+    // 아이템 칸 자리의 이름을 바꾼다. 묻는 창에 name을 넣는다. null이면 취소한다.
+    async renameItemTo(itemId, slotNo, name) {
+      window.prompt = () => name;
+      await site.renameItemSlot(itemId, slotNo);
+      window.prompt = ask;
+    },
     reopen: (options) => openSite(t, { storage: stored(), clock, server, ask, database, beforeRun, ...options }),
     // 저장 공간에 다른 탭이 적은 값을 아직 모르는 탭을 하나 더 연다.
     openOtherTab: (options) => openSite(t, { storage, clock, server, ask, database, ...options }),
@@ -173,7 +181,10 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
 // 화면 구조에 기대는 부분은 여기에만 둔다. 구조가 바뀌면 이 함수만 고친다.
 function makeUi(document, settle) {
   const card = (bossId) => [...document.querySelectorAll('.boss-card')].find((element) => element.dataset.boss === bossId);
+  const entryRow = (bossId, entryNo) => card(bossId).querySelector(`.entry[data-entry="${entryNo}"]`);
   const tabs = () => [...document.querySelectorAll('.char-tab:not(.char-add)')];
+  const itemCard = (itemId) => [...document.querySelectorAll('.item-card')].find((element) => element.dataset.item === itemId);
+  const itemSlot = (itemId, slotNo) => itemCard(itemId).querySelector(`.item-slot[data-slot="${slotNo}"]`);
   const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
   const click = async (button) => {
     button.click();
@@ -206,12 +217,26 @@ function makeUi(document, settle) {
     rename: () => click(document.getElementById('change-nickname')), // 새 닉네임은 ask로 정한다
     askDelete: () => click(document.getElementById('delete-character')),
 
-    bosses: () => [...document.querySelectorAll('.boss-card')].map((element) => element.dataset.boss),
+    // 화면에 보이는 보스 카드. 가린 카드는 가림 설정 모드에서만 보인다.
+    bosses: () => [...document.querySelectorAll('.boss-card')].filter(isVisible).map((element) => element.dataset.boss),
+    // 가림 설정 모드 (docs/보스-카드-가리기)
+    canHide: () => isVisible(document.getElementById('toggle-hiding')) && !document.getElementById('toggle-hiding').disabled,
+    toggleHiding: () => click(document.getElementById('toggle-hiding')),
+    isHidingOn: () => document.getElementById('toggle-hiding').getAttribute('aria-pressed') === 'true',
+    pressCard: (bossId) => click(card(bossId)),
+    // 흐리게 보이는 가린 카드
+    fadedBosses: () => [...document.querySelectorAll('.boss-card.is-hidden')].filter(isVisible).map((element) => element.dataset.boss),
+    isCardSaving: (bossId) => card(bossId).getAttribute('aria-busy') === 'true',
+    // 맨 아래의 "가린 항목 n개". 보스와 아이템 칸을 함께 센다. 보이지 않으면 null
+    hiddenCount: () => (isVisible(document.querySelector('.hidden-count')) ? Number(document.querySelector('.hidden-count').dataset.count) : null),
+    pressHiddenCount: () => click(document.querySelector('.hidden-count')),
+    // 모든 구역이 비었을 때의 "어라... 아무 것도 안보이네요" (docs/기간제-아이템 I-17)
+    isAllHiddenShown: () => isVisible(document.querySelector('.nothing-shown')),
     recordNow: (bossId) => click(card(bossId).querySelector('.btn-primary')),
     askRecordAt: (bossId) => click(card(bossId).querySelector('.btn-manual')),
     // 열린 창에서 시각을 고른다. time이 null이면 입력란을 비운다. chooseTime은 저장까지 누른다.
     typeTime(time) {
-      const input = modal().querySelector('input');
+      const input = modal().querySelector('input[type="datetime-local"]');
       input.value = time === null ? '' : toLocalText(time);
       for (const type of ['input', 'change']) input.dispatchEvent(new document.defaultView.Event(type));
       return settle();
@@ -225,10 +250,51 @@ function makeUi(document, settle) {
       if (modal()) await this.chooseTime(time); // 저장하는 중이면 창이 열리지 않는다
     },
     reset: (bossId) => click(card(bossId).querySelector('.btn-reset')),
+    // respawn은 요일을 뺀 입장 가능 시각이다. 요일은 weekdayOf로 본다.
     recordOf: (bossId) => {
-      const [clear, respawn] = [...card(bossId).querySelectorAll('.time-value')].map((element) => element.textContent);
-      return clear === '-' ? null : { clear, respawn };
+      const clear = card(bossId).querySelector('.clear-time').textContent;
+      if (clear === '-') return null;
+      const respawn = card(bossId).querySelector('.respawn-time').cloneNode(true);
+      respawn.querySelector('.respawn-day')?.remove();
+      return { clear, respawn: respawn.textContent.replace(/\s+/g, ' ') };
     },
+    // 입장마다 따로 도는 보스 (docs/보스-기록-개선). 입장 번호는 1부터다.
+    recordEntry: (bossId, entryNo) => click(entryRow(bossId, entryNo).querySelector('.entry-record')),
+    resetEntry: (bossId, entryNo) => click(entryRow(bossId, entryNo).querySelector('.entry-reset')),
+    canRecordEntry: (bossId, entryNo) => isVisible(entryRow(bossId, entryNo).querySelector('.entry-record')) && !entryRow(bossId, entryNo).querySelector('.entry-record').disabled,
+    isEntrySaving: (bossId, entryNo) => entryRow(bossId, entryNo).getAttribute('aria-busy') === 'true',
+    // 입장 기록마다 { clear, respawn, timeLeft }. 기록이 없으면 null. respawn은 요일을 뺀 입장 가능 시각이다.
+    entriesOf: (bossId) => [...card(bossId).querySelectorAll('.entry')].map((row) => {
+      if (row.classList.contains('empty')) return null;
+      const respawn = row.querySelector('.entry-respawn').cloneNode(true);
+      respawn.querySelector('.respawn-day')?.remove();
+      return { clear: row.querySelector('.entry-clear').textContent.match(/\d\d\/\d\d \d\d:\d\d/)?.[0], respawn: respawn.textContent.replace(/\s+/g, ' '), timeLeft: row.querySelector('.entry-left').textContent };
+    }),
+    // 남은 입장 횟수와 지금 들어갈 수 있는지. kind: idle(기록 없음), ready(모두), some(일부), waiting(남은 입장 없음)
+    // next: 남은 입장이 없을 때 보이는 다음 입장의 시:분. weekday: 그 요일. 없으면 null
+    entrySummary: (bossId) => {
+      const summary = card(bossId).querySelector('.entry-summary');
+      return { free: Number(card(bossId).dataset.free), kind: summary.dataset.kind, next: summary.textContent.match(/\d\d:\d\d/)?.[0] ?? null, weekday: summary.querySelector('.respawn-day')?.textContent ?? null };
+    },
+    // 과거 시간 입력 창에서 고를 수 있는 입장 번호와 골라 둔 입장 번호. 고르는 칸이 없으면 []와 null
+    entryChoices: () => [...modal().querySelectorAll('input[type="radio"]')].map((radio) => Number(radio.value)),
+    chosenEntry: () => Number(modal().querySelector('input[type="radio"]:checked')?.value) || null,
+    chooseEntry(entryNo) {
+      for (const radio of modal().querySelectorAll('input[type="radio"]')) radio.checked = Number(radio.value) === entryNo;
+    },
+    // 기록 버튼의 글자와 기록한 시각 앞에 붙는 말 (B-11, B-12)
+    recordLabel: (bossId) => card(bossId).querySelector('.btn-primary').textContent,
+    timeLabel: (bossId) => (card(bossId).querySelector('.clear-line')?.firstChild ?? card(bossId).querySelector('.entry-clear')).textContent.replace(/ [\d/: -]*$/, '').trim(),
+    // 보스 카드의 이름과 그림 (B-13~B-15). image: 불러오는 그림의 주소. emoji: 그림 대신 보이는 이모지. 없으면 null
+    bossName: (bossId) => card(bossId).querySelector('.boss-name').textContent,
+    bossArt: (bossId) => {
+      const art = card(bossId).querySelector('.boss-art');
+      return { image: art?.querySelector('img')?.src ?? null, emoji: art?.querySelector('.boss-emoji')?.textContent ?? null };
+    },
+    // 보스 카드의 그림을 불러오지 못한 것처럼 한다. jsdom은 그림을 받지 않는다.
+    failImage: (bossId) => card(bossId).querySelector('.boss-art img').dispatchEvent(new document.defaultView.Event('error')),
+    // 입장 가능 시각에 붙은 요일. 붙지 않았으면 null
+    weekdayOf: (bossId) => card(bossId).querySelector('.respawn-day')?.textContent ?? null,
     timeLeft: (bossId) => card(bossId).querySelector('.timer-display').textContent,
     isReady: (bossId) => card(bossId).querySelector('.timer-display').classList.contains('ready'),
     canRecord: (bossId) => isVisible(card(bossId)?.querySelector('.btn-primary')) && !card(bossId).querySelector('.btn-primary').disabled,
@@ -267,16 +333,22 @@ function makeUi(document, settle) {
     },
     canShare: () => isVisible(document.getElementById('open-share')) && !document.getElementById('open-share').disabled,
     askShare: () => click(document.getElementById('open-share')),
-    // 공유 모달에 보이는 내용
-    shown: () => ({ name: modal().querySelector('input').value, link: modal().querySelector('.share-link').value }),
-    typeTimerName(name) {
-      const input = modal().querySelector('input');
-      if (input.disabled) return; // 누를 수 없는 입력란에는 쓸 수 없다
-      input.value = name;
-      input.dispatchEvent(new document.defaultView.Event('input'));
+    // 공유 모달에 보이는 내용. character: 고른 캐릭터의 닉네임
+    shown() {
+      const select = modal().querySelector('.share-character');
+      return { character: select.selectedOptions[0]?.textContent ?? null, link: modal().querySelector('.share-link').value };
     },
-    canSaveTimerName: () => !modal().querySelector('.share-save-name').disabled,
-    saveTimerName: () => click(modal().querySelector('.share-save-name')),
+    // 공유 모달에서 고를 수 있는 캐릭터의 닉네임
+    shareChoices: () => [...modal().querySelector('.share-character').options].map(({ textContent }) => textContent),
+    canChooseShared: () => !modal().querySelector('.share-character').disabled,
+    // 공유 모달에서 닉네임으로 캐릭터를 고른다. 누를 수 없으면 아무것도 하지 않는다.
+    async chooseShared(nickname) {
+      const select = modal().querySelector('.share-character');
+      if (select.disabled) return;
+      select.value = [...select.options].find(({ textContent }) => textContent === nickname).value;
+      select.dispatchEvent(new document.defaultView.Event('change'));
+      await settle();
+    },
     copyInvite: () => click(modal().querySelector('.share-copy')),
     makeNewInvite: () => click(modal().querySelector('.share-new-invite')),
     resetShare: () => click(modal().querySelector('.share-reset')),
@@ -310,6 +382,55 @@ function makeUi(document, settle) {
       return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
     },
     isSaving: (bossId) => card(bossId).querySelector('.btn-primary').getAttribute('aria-busy') === 'true',
+    // ── 기간제 아이템 (docs/기간제-아이템). 자리 번호는 1부터다 ──
+    isItemSectionVisible: () => isVisible(document.getElementById('item-list')),
+    isItemSectionBelowBosses: () => Boolean(document.getElementById('boss-list').compareDocumentPosition(document.getElementById('item-list')) & document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING),
+    // 화면에 보이는 아이템 칸. 가린 칸은 가림 설정 모드에서만 보인다.
+    items: () => [...document.querySelectorAll('.item-card')].filter(isVisible).map((element) => element.dataset.item),
+    pressItemCard: (itemId) => click(itemCard(itemId)),
+    fadedItems: () => [...document.querySelectorAll('.item-card.is-hidden')].filter(isVisible).map((element) => element.dataset.item),
+    isItemCardSaving: (itemId) => itemCard(itemId).getAttribute('aria-busy') === 'true',
+    itemCardMessageOf(itemId) {
+      const message = itemCard(itemId).querySelector(':scope > .save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
+    // 기간 버튼에 있는 선택지 id. 예: ['water', 'premium-water']
+    itemOptions: (itemId, slotNo = 1) => [...itemSlot(itemId, slotNo).querySelectorAll('.item-use')].map((button) => button.dataset.option),
+    useItem: (itemId, slotNo, optionId) => click(itemSlot(itemId, slotNo).querySelector(`.item-use[data-option="${optionId}"]`)),
+    askUseItemAt: (itemId, slotNo) => click(itemSlot(itemId, slotNo).querySelector('.item-use-at')),
+    resetItem: (itemId, slotNo) => click(itemSlot(itemId, slotNo).querySelector('.item-reset')),
+    renameItemSlot: (itemId, slotNo) => click(itemSlot(itemId, slotNo).querySelector('.item-slot-name')), // 새 이름은 ask로 정한다
+    canRenameItemSlot: (itemId, slotNo) => isVisible(itemSlot(itemId, slotNo).querySelector('.item-slot-name')) && !itemSlot(itemId, slotNo).querySelector('.item-slot-name').disabled,
+    // 기록 버튼, 과거 시간 입력, 기록 지우기 중 누를 수 있는 것이 있는지
+    canUseItem: (itemId, slotNo) => [...itemSlot(itemId, slotNo).querySelectorAll('.item-use, .item-use-at, .item-reset')].some((button) => isVisible(button) && !button.disabled),
+    isItemSlotSaving: (itemId, slotNo) => itemSlot(itemId, slotNo).getAttribute('aria-busy') === 'true',
+    // 자리에 보이는 것. name: 이름(없으면 null)   label: 이름이 있을 자리에 보이는 글자   used: 쓴 것   ends: 끝나는 시각(요일 빼고)
+    // left: 남은 시간   stage: empty(기록 없음), ok, soon(7일 안), urgent(1시간 안), over(끝남)
+    itemSlotOf(itemId, slotNo) {
+      const slot = itemSlot(itemId, slotNo);
+      const nameButton = slot.querySelector('.item-slot-name');
+      const label = nameButton ? nameButton.cloneNode(true) : null;
+      label?.querySelector('.item-pen')?.remove();
+      const ends = slot.querySelector('.item-ends').cloneNode(true);
+      ends.querySelector('.item-day')?.remove();
+      return {
+        name: nameButton && !nameButton.classList.contains('unnamed') ? label.textContent : null,
+        label: label?.textContent ?? null,
+        used: slot.querySelector('.item-used').textContent,
+        ends: ends.textContent.replace(/\s+/g, ' ').trim(),
+        weekday: slot.querySelector('.item-day')?.textContent ?? null,
+        left: slot.querySelector('.item-left').textContent,
+        stage: slot.dataset.stage,
+      };
+    },
+    itemMessageOf(itemId, slotNo) {
+      const message = itemSlot(itemId, slotNo).querySelector('.save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
+    // 칸과 기간 버튼에 쓰는 그림의 주소
+    itemImages: (itemId) => [...itemCard(itemId).querySelectorAll('img')].map((image) => image.src),
+    // 과거 시간 입력 창에서 고를 수 있는 것의 글자
+    modalChoices: () => [...modal().querySelectorAll('.entry-pick-item')].map((label) => label.textContent),
     // 문의 (docs/문의/screen-design.md)
     toggleInquiry: () => click(document.getElementById('open-inquiry')),
     isInquiryOpen: () => isVisible(document.getElementById('inquiry-panel')),

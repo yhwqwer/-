@@ -96,16 +96,26 @@ export function createModal({ document }) {
       return await answered === true ? input.value.trim() : null;
     },
 
-    // 시각을 묻는다. 처음에는 time을 채워 둔다. 고르지 않으면 null이다.
+    // 시각을 묻는다. 처음에는 time을 채워 둔다. 고르지 않으면 null이고, 고르면 { time, entryNo }다.
     // 날짜 선택 창은 값을 하나 바꿀 때마다 change를 보내 언제 다 골랐는지 알 수 없다. 그래서 버튼을 눌러야 저장한다.
-    async askTime({ yes, ...question }, time) {
+    // entries: 입장마다 따로 도는 보스면 고를 입장의 이름. 처음에는 entryNo번째를 골라 둔다 (B-4).
+    async askTime({ yes, ...question }, time, { entries = [], entryNo = 1 } = {}) {
       const input = makeElement(document, 'input', 'modal-input');
       input.type = 'datetime-local';
       input.value = toLocalText(time);
+      const choices = entries.map((label, i) => {
+        const radio = makeElement(document, 'input', '');
+        radio.type = 'radio';
+        radio.name = 'entry';
+        radio.value = String(i + 1);
+        radio.checked = i + 1 === entryNo;
+        return makeElement(document, 'label', 'entry-pick-item', radio, label);
+      });
+      const picker = choices.length > 1 ? [makeElement(document, 'div', 'entry-pick', ...choices)] : [];
       const answered = open(question, [
         { label: yes, className: 'btn-primary', value: true },
         { label: '취소', className: 'btn-reset', value: false },
-      ], { content: [input] });
+      ], { content: [...picker, input] });
       try {
         input.showPicker(); // 날짜 선택 창을 바로 연다
       } catch {
@@ -113,7 +123,9 @@ export function createModal({ document }) {
       }
       if (await answered !== true) return null;
       const chosen = new Date(input.value).getTime();
-      return Number.isNaN(chosen) ? null : chosen; // 입력란을 비웠으면 고르지 않은 것이다
+      if (Number.isNaN(chosen)) return null; // 입력란을 비웠으면 고르지 않은 것이다
+      const picked = choices.find((choice) => choice.querySelector('input').checked);
+      return { time: chosen, entryNo: picked ? Number(picked.querySelector('input').value) : 1 };
     },
 
     // 버튼을 눌러야만 닫힌다.

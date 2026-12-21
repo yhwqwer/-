@@ -10,16 +10,19 @@ const rightBody = (characterId: number, guestEditKey: string): Record<string, ob
   'POST /timer/import': [{ characters: [{ ...newCharacter(), records: {} }] }],
   'POST /timer/record': [{ characterId, bossId: 'zakum' }],
   'POST /timer/record/reset': [{ characterId, bossId: 'zakum' }],
+  'POST /timer/hidden': [{ characterId, bossId: 'zakum', hidden: true }, { characterId, bossId: 'zakum', hidden: false }, { characterId, itemId: 'pet', hidden: true }, { characterId, itemId: 'pet', hidden: false }],
+  'POST /timer/item/use': [{ characterId, itemId: 'pet', slotNo: 1, optionId: 'water' }],
+  'POST /timer/item/reset': [{ characterId, itemId: 'pet', slotNo: 1 }],
+  'POST /timer/item/name': [{ characterId, itemId: 'pet', slotNo: 1, name: '흰둥이' }, { characterId, itemId: 'pet', slotNo: 1, name: '' }],
   'POST /timer/character/new': [newCharacter()],
   'POST /timer/character/rename': [{ characterId, nickname: '바꿈' }],
   'POST /timer/character/delete': [{ characterId }],
   'POST /account/merge': [{ editKey: guestEditKey, merge: true }, { editKey: guestEditKey, merge: false }],
   'POST /account/logout-all': [{}],
   'POST /account/delete': [{}],
-  'POST /share': [{}],
-  'POST /share/rename': [{ name: '공대' }],
-  'POST /share/new-invite': [{}],
-  'POST /share/reset': [{}],
+  'POST /share': [{}, { characterId }],
+  'POST /share/new-invite': [{}, { characterId }],
+  'POST /share/reset': [{}, { characterId }],
   'POST /shared/join': [{ inviteCode: 'A'.repeat(22) }],
   'POST /shared/remove': [{ address: 'A'.repeat(22) }],
   'POST /inquiry': [{ requestId: crypto.randomUUID(), text: '문의' }],
@@ -35,6 +38,7 @@ describe('누가 보냈는지 확인', () => {
     const editKey = await createTimer();
     const characterId = await createCharacter(editKey);
     await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
+    await send('POST /timer/item/name', { editKey, body: { characterId, itemId: 'pet', slotNo: 1, name: '흰둥이' } });
     const before = await savedData();
 
     expect(routesToCheck.length).toBeGreaterThan(0);
@@ -62,7 +66,7 @@ describe('누가 보냈는지 확인', () => {
     const characterId = (await loadCharacters(other))[0]!.id;
     const before = await savedData();
 
-    for (const route of ['POST /timer/record', 'POST /timer/record/reset', 'POST /timer/character/rename']) {
+    for (const route of ['POST /timer/record', 'POST /timer/record/reset', 'POST /timer/hidden', 'POST /timer/character/rename']) {
       const body = rightBody(characterId, '')[route]?.[0];
       expect((await send(route, { token: me.token, body })).code, `${route}: 번호만 알면 남의 기록을 바꿀 수 있다`).toBe('character_gone');
     }

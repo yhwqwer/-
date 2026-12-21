@@ -7,6 +7,7 @@ const STATUS = {
   invite_invalid: 403,
   character_gone: 409,
   boss_gone: 409,
+  item_gone: 409, // 아이템 칸이나 기간 선택지가 목록에서 빠졌다 (docs/기간제-아이템)
   too_many_characters: 409,
   too_many_requests: 429,
   too_many_inquiries: 429,

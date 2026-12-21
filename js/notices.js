@@ -1,6 +1,6 @@
 // 유저에게 알리는 문구.
 
-import { MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, MAX_TIMER_NAME_LENGTH, countToDelete } from './timer-rules.js';
+import { DEFAULT_TIME_LABEL, MAX_CHARACTERS, MAX_INQUIRY_LENGTH, MAX_NICKNAME_LENGTH, countToDelete, entrySlotsOf } from './timer-rules.js';
 
 // 브라우저에 필요한 값을 적지 못했을 때. 이 사이트의 데이터를 지우면 비로그인 타이머를 되찾을 수 없어서 함께 알린다.
 const STORAGE_FULL = {
@@ -12,6 +12,7 @@ const STORAGE_FULL = {
 const REJECTED = {
   character_gone: { title: '이미 지워진 캐릭터예요', text: '다른 기기에서 지운 캐릭터라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   boss_gone: { title: '목록에서 빠진 보스예요', text: '지금은 기록할 수 없는 보스라 저장하지 않았어요. 최신 내용을 불러올게요.' },
+  item_gone: { title: '목록에서 빠진 아이템이에요', text: '지금은 기록할 수 없는 아이템이라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   no_permission: { title: '수정할 수 없는 타이머예요', text: '이 브라우저에 수정 권한이 없어 저장하지 않았어요. 최신 내용을 불러올게요.' },
   too_many_requests: { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌러서 저장하지 않았어요.' },
   login_expired: { title: '로그인이 풀렸어요', text: '저장하지 않았어요. 다시 로그인해 주세요.' },
@@ -30,20 +31,38 @@ const UNKNOWN_REASON = { title: '저장하지 못했어요', text: '최신 내�
 export const storageFullNotice = { kind: 'storage_full', ...STORAGE_FULL };
 
 export const wrongInput = {
-  future: { title: '미래 시각은 넣을 수 없어요', text: '보스를 잡은 시각을 다시 골라 주세요.' },
+  future: { title: '미래 시각은 넣을 수 없어요', text: '시각을 다시 골라 주세요.' },
   cooldown_over: { title: '쿨타임이 이미 지난 시각이에요', text: '지금 입장할 수 있는 보스라 기록하지 않아도 돼요.' },
   nickname: { title: '닉네임이 너무 길어요', text: `닉네임은 ${MAX_NICKNAME_LENGTH}자까지 쓸 수 있어요.` },
   characters: { title: '캐릭터를 더 추가할 수 없어요', text: `캐릭터는 ${MAX_CHARACTERS}개까지 추가할 수 있어요.` },
   clearedAt: { title: '저장할 수 없는 시각이에요', text: '미래 시각이거나 쿨타임이 이미 지난 시각이에요.' },
+  // 패치로 입장 기록 수가 줄었다 (B-10).
+  entryNo: { title: '기록할 수 없는 입장이에요', text: '보스 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
+  // 기간제 아이템 (docs/기간제-아이템)
+  expired: { title: '기간이 이미 끝났을 시각이에요', text: '그 시각에 썼다면 이미 끝났어요. 시각을 다시 골라 주세요.' },
+  usedAt: { title: '저장할 수 없는 시각이에요', text: '미래 시각이거나 기간이 이미 끝났을 시각이에요.' },
+  name: { title: '이름이 너무 길어요', text: `이름은 ${MAX_NICKNAME_LENGTH}자까지 쓸 수 있어요.` },
+  slotNo: { title: '기록할 수 없는 자리예요', text: '아이템 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
+  itemId: { title: '이름을 붙일 수 없는 아이템이에요', text: '아이템 목록이 바뀌었어요. 최신 내용을 불러올게요.' },
 };
 
 // 무엇을 저장하려던 것인지. 안내를 볼 때는 다른 캐릭터나 탭을 보고 있을 수 있어서 함께 적는다.
 export const target = {
-  record: ({ nickname }, boss) => `'${nickname}'의 ${boss.name} 기록`,
+  // 입장마다 따로 도는 보스는 몇 번째 입장인지도 적는다 (B-6). entryNo가 null이면 모두 초기화다.
+  record: ({ nickname }, boss, entryNo) => `'${nickname}'의 ${boss.name} ${entrySlotsOf(boss) > 1 && entryNo !== null ? `${ordinal(entryNo)} 입장 ` : ''}기록`,
   newCharacter: (nickname) => `'${nickname}' 캐릭터 추가`,
   nickname: (before, after) => `'${before}'의 닉네임을 '${after}'로 바꾸기`,
   deletion: ({ nickname }) => `'${nickname}' 캐릭터 지우기`,
+  // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8). part: 보스나 아이템 칸 (docs/기간제-아이템 I-15)
+  hidden: ({ nickname }, part, hidden) => `'${nickname}'의 ${part.name} ${hidden ? '가리기' : '다시 보이기'}`,
+  // 기간제 아이템 (I-19). slot: 자리의 이름. 예: 펫 2번. option이 null이면 기록 지우기다.
+  itemUse: ({ nickname }, slot, option) => `'${nickname}'의 ${slot} ${option ? `${option.name} 기록` : '기록 지우기'}`,
+  itemName: ({ nickname }, slot) => `'${nickname}'의 ${slot} 이름 변경`,
 };
+
+// 맨 아래의 가린 항목 안내 (docs/보스-카드-가리기 H-4, docs/기간제-아이템 I-17, I-18)
+export const hiddenCountText = (count) => `가린 항목 ${count}개`;
+export const nothingShownText = '어라... 아무 것도 안보이네요';
 
 // code: 서버가 준 거절 이유. field: 입력값이 잘못됐을 때 어느 값인지. what: target의 글자
 export function rejectedNotice({ code, field }, what) {
@@ -92,8 +111,8 @@ export const newCharacterQuestion = {
   yes: '추가',
 };
 
-export function deleteQuestion({ nickname, records }) {
-  const count = Object.keys(records).length;
+export function deleteQuestion({ nickname, records, extraRecords = {} }) {
+  const count = Object.keys(records).length + Object.values(extraRecords).reduce((sum, entries) => sum + Object.keys(entries).length, 0);
   return {
     kind: 'delete_character',
     title: `'${nickname}' 캐릭터를 지울까요?`,
@@ -102,7 +121,17 @@ export function deleteQuestion({ nickname, records }) {
   };
 }
 
-export const timeQuestion = (bossName) => ({ kind: 'record_at', title: bossName, text: '보스를 잡은 시각을 골라 주세요.', yes: '저장' });
+// 시각 이름에 맞춰 묻는다. 예: 입장 시각을 골라 주세요.
+export const timeQuestion = (boss) => ({ kind: 'record_at', title: boss.name, text: `${boss.timeLabel ?? DEFAULT_TIME_LABEL}을 골라 주세요.`, yes: '저장' });
+
+// 과거 시간 입력에서 고르는 입장. 예: 첫 번째 입장
+export const entryChoice = (entryNo) => `${ordinal(entryNo)} 입장`;
+
+// 아이템 칸 자리의 과거 시간 입력 (I-4). 무엇을 썼는지도 고른다.
+export const itemTimeQuestion = (slot) => ({ kind: 'item_at', title: slot, text: '쓴 것과 사용 시각을 골라 주세요.', yes: '저장' });
+
+const ORDINALS = ['첫', '두', '세', '네', '다섯'];
+const ordinal = (number) => (ORDINALS[number - 1] ? `${ORDINALS[number - 1]} 번째` : `${number}번째`);
 
 export const startNewQuestion = {
   kind: 'start_new',
@@ -165,7 +194,12 @@ export function mergeQuestion({ guest, account, toDelete }) {
 }
 
 // 합치기나 탈퇴처럼 계정을 바꾸는 요청이 실패했을 때
-const ACCOUNT_FAILED = { login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' }, too_many_requests: TRY_LATER, storage_full: STORAGE_FULL };
+const ACCOUNT_FAILED = {
+  login_expired: { title: '로그인이 풀렸어요', text: '다시 로그인한 뒤에 해 주세요.' },
+  character_gone: { title: REJECTED.character_gone.title, text: '다른 기기에서 지운 캐릭터라 공유하지 않았어요. 최신 내용을 불러올게요.' },
+  too_many_requests: TRY_LATER,
+  storage_full: STORAGE_FULL,
+};
 export const accountFailedNotice = ({ code }) => ({
   kind: code ?? 'unconfirmed',
   ...(ACCOUNT_FAILED[code] ?? { title: '처리됐는지 확인하지 못했어요', text: '잠시 뒤 다시 해 주세요.' }),
@@ -201,12 +235,12 @@ export const deleteAccountQuestion = {
 export const shareNotice = {
   kind: 'share',
   title: '🔗 타이머 공유',
-  text: '초대 링크를 받은 사람은 볼 수만 있어요. 모든 캐릭터가 보여요.',
-  nameLabel: `공대원에게 보이는 이름 (${MAX_TIMER_NAME_LENGTH}자까지)`,
+  text: '초대 링크를 받은 사람은 볼 수만 있어요. 고른 캐릭터만 보여요.',
+  characterLabel: '공유할 캐릭터',
   linkLabel: '초대 링크',
 };
 
-// 새로 만들기와 전체 초기화의 차이를 버튼 옆에 적는다 (S-5). count: 이미 들어온 사람 수
+// 새로 만들기와 초기화의 차이를 버튼 옆에 적는다 (S-5). count: 이미 들어온 사람 수
 export const shareNotes = (count) => ({
   newInvite: `예전 링크만 막혀요. ${count > 0 ? `이미 들어온 ${count}명은 계속 볼 수 있어요.` : '아직 들어온 사람은 없어요.'}`,
   reset: count > 0 ? `예전 링크도 막히고, 이미 들어온 ${count}명도 더 이상 볼 수 없어요.` : '예전 링크가 막히고, 들어온 사람이 있으면 그 사람도 볼 수 없어요.',
@@ -217,7 +251,7 @@ export const resetShareQuestion = (count) => ({
   count,
   title: `${count}명이 더 이상 볼 수 없게 돼요`,
   text: '예전 링크도 모두 막혀요. 다시 보여주려면 새 초대 링크를 보내야 해요.',
-  yes: '공유 전체 초기화',
+  yes: '공유 초기화',
 });
 
 // 초대 링크가 바뀌었는지 알 수 없어서 공유 모달을 닫고 알린다.
@@ -261,10 +295,10 @@ export function statusNotice({ mode, page, loggedIn, hasContent, loadedAt, saved
         title: '이 타이머를 볼 권한이 없어요',
         todo: '공유한 사람에게 초대 링크를 다시 받아 주세요.',
         ...(loggedIn
-          ? { text: '다른 계정으로 로그인했거나, 공유가 초기화됐을 수 있어요.', buttons: [OPEN_LIST] }
+          ? { text: '다른 계정으로 로그인했거나, 공유가 초기화됐거나 캐릭터가 지워졌을 수 있어요.', buttons: [OPEN_LIST] }
           : {
             text: '전에는 보였다면 이런 이유일 수 있어요.',
-            reasons: ['처음 들어왔을 때와 다른 브라우저나 앱으로 열었어요', '브라우저의 저장 데이터가 지워졌어요', '공유한 사람이 공유를 초기화했어요'],
+            reasons: ['처음 들어왔을 때와 다른 브라우저나 앱으로 열었어요', '브라우저의 저장 데이터가 지워졌어요', '공유한 사람이 공유를 초기화했거나 캐릭터를 지웠어요'],
             note: '로그인해 두면 앞의 두 가지 이유로는 사라지지 않아요.',
             buttons: [LOG_IN, OPEN_LIST],
           }),

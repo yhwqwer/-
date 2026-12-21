@@ -9,6 +9,7 @@ on:
       - index.html
       - css/**
       - js/**
+      - public/**
       - tests/**
       - worker/**
       - package.json

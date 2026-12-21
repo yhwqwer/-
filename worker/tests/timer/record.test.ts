@@ -2,12 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { NOW, cooldownOf, createCharacter, createTimer, loadCharacters, newCharacter, runSql, savedData, send } from '../server';
 
 describe('보스 기록 저장', () => {
-  test('102, 107: 격파를 서버 시각으로 저장한다', async () => {
+  test('102, 107: 기록 버튼은 서버 시각으로 저장한다', async () => {
     const editKey = await createTimer();
     const characterId = await createCharacter(editKey);
     const answer = await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
 
-    expect(answer.content, '응답의 시각이 서버 시각이 아니다: 시계가 틀린 기기의 시각이 저장되면 남은 시간이 틀린다').toEqual({ characterId, clearedAt: NOW });
+    expect(answer.content, '응답의 시각이 서버 시각이 아니다: 시계가 틀린 기기의 시각이 저장되면 남은 시간이 틀린다').toEqual({ characterId, entryNo: 1, clearedAt: NOW });
     expect((await loadCharacters(editKey))[0]?.records).toEqual({ zakum: NOW });
   });
 
@@ -17,7 +17,7 @@ describe('보스 기록 저장', () => {
     await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum' } });
     const answer = await send('POST /timer/record', { editKey, body: { characterId, bossId: 'zakum', clearedAt: NOW - 5000 } });
 
-    expect(answer.content).toEqual({ characterId, clearedAt: NOW - 5000 });
+    expect(answer.content).toEqual({ characterId, entryNo: 1, clearedAt: NOW - 5000 });
     expect((await loadCharacters(editKey))[0]?.records).toEqual({ zakum: NOW - 5000 });
   });
 
@@ -57,7 +57,7 @@ describe('보스 기록 저장', () => {
       expect(await save(clearedAt), `${clearedAt}을 받았다: 잘못된 시각이 저장되면 남은 시간이 틀린다`).toMatchObject({ code: 'invalid_input', field: 'clearedAt' });
     }
     expect(await savedData()).toEqual(before);
-    for (const clearedAt of [NOW, NOW - cooldown + 1]) expect((await save(clearedAt)).content).toEqual({ characterId, clearedAt });
+    for (const clearedAt of [NOW, NOW - cooldown + 1]) expect((await save(clearedAt)).content).toEqual({ characterId, entryNo: 1, clearedAt });
   });
 
   test('121: 같은 기록을 여러 번 저장하거나 초기화해도 결과가 같다', async () => {
@@ -76,8 +76,8 @@ describe('보스 목록', () => {
   // 서버를 쓰기 전의 사이트가 유저의 브라우저에 쓰던 보스 id. 바꾸지 않는다.
   const OLD_BOSS_IDS = [
     'papulatus', 'pianus', 'crimsonwood', 'spookyworld', 'zakum', 'bergamot', 'dunas', 'nibelung', 'masu',
-    'bluemushmom', 'toadboss', 'pet1', 'pet2', 'pet3', 'premiumpet1', 'premiumpet2', 'premiumpet3',
-  ];
+    'bluemushmom', 'toadboss',
+  ];  // 예전 펫 카드(pet1~3, premiumpet1~3)는 펫 칸으로 옮긴다 (기간제 아이템 801, 814)
 
   test('141: 지금까지 쓰던 보스의 id가 모두 DB에 있다', async () => {
     const { content } = await send('GET /timer');

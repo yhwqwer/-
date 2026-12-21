@@ -115,11 +115,12 @@ h1 {
     width: auto;
     flex-shrink: 0;
 }
+/* 모든 줄의 높이를 가장 높은 카드(입장 기록이 둘인 카드)에 맞춘다. 남는 공간은 버튼 위에 생긴다 */
 #boss-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-auto-rows: 1fr;
     gap: 14px;
-    align-items: start;
     width: 100%;
     min-width: 0;
 }
@@ -138,16 +139,129 @@ h1 {
     display: flex;
     flex-direction: column;
 }
+/* 가림 설정 모드 (docs/보스-카드-가리기). 카드 전체를 눌러 가리거나 다시 보이게 하므로 카드 안의 버튼은 눌리지 않는다.
+   아이템 칸도 같다 (docs/기간제-아이템 I-15) */
+.boss-card.is-hiding,
+.item-card.is-hiding {
+    position: relative;
+    cursor: pointer;
+    border-color: #ffb74d;
+}
+.boss-card.is-hiding .btn-group,
+.boss-card.is-hiding .entry-record,
+.boss-card.is-hiding .entry-reset,
+.item-card.is-hiding .item-slot-name,
+.item-card.is-hiding .item-tools,
+.item-card.is-hiding .item-buttons {
+    pointer-events: none;
+}
+.boss-card.is-hiding:hover,
+.item-card.is-hiding:hover {
+    background: #222;
+}
+.boss-card.is-hiding:focus-visible,
+.item-card.is-hiding:focus-visible {
+    outline: 2px solid #ffb74d;
+    outline-offset: 2px;
+}
+/* 가린 카드는 흐리게 보인다 */
+.boss-card.is-hidden,
+.item-card.is-hidden {
+    opacity: 0.35;
+    border-color: #444;
+    border-style: dashed;
+}
+.boss-card.is-hiding[aria-busy="true"]::after,
+.item-card.is-hiding[aria-busy="true"]::after {
+    content: '⏳';
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    font-size: 18px;
+}
+.hidden-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+}
+/* 모든 구역이 비었을 때 (docs/기간제-아이템 I-17) */
+.nothing-shown {
+    text-align: center;
+    padding: 50px 10px 20px;
+}
+.nothing-eyes {
+    display: block;
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 12px;
+    font-size: 72px;
+    line-height: 88px;
+}
+.nothing-text {
+    font-size: 34px;
+    font-weight: 900;
+    color: #fff;
+}
+@media (max-width: 640px) {
+    .nothing-text {
+        font-size: 26px;
+    }
+}
+.hidden-count {
+    width: auto;
+    background: #2a2a2a;
+    color: #ddd;
+    border: 1px solid #555;
+    padding: 6px 14px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.hidden-count:hover:not(:disabled) {
+    border-color: #ffb74d;
+}
+.hidden-count:disabled {
+    cursor: default;
+    opacity: 1;
+}
 .boss-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: 12px;
+    margin-bottom: 8px;
+    min-width: 0;
+}
+/* 이름보다 그림으로 보스를 찾을 수 있게 그림을 크게 둔다 (B-13). 상자 없이 카드 바탕에 둔다 */
+.boss-art {
+    flex: none;
+    width: 84px;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.boss-art img {
+    max-width: 100%;
+    max-height: 100%;
+    /* 어두운 그림이 카드 바탕에 묻히지 않게 둘레를 살짝 밝힌다 */
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45));
+}
+.boss-emoji {
+    font-size: 34px;
+    line-height: 1;
+}
+.boss-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
     min-width: 0;
 }
 .boss-name {
-    font-size: 17px;
+    max-width: 100%;
+    font-size: 16px;
     font-weight: bold;
     color: #ffffff;
     min-width: 0;
@@ -166,39 +280,225 @@ h1 {
     white-space: nowrap;
     flex-shrink: 0;
 }
+/* 격파 시각 < 남은 시간 < 입장 가능 순으로 크게. 상자 없이 카드 바탕에 바로 쓴다 */
 .time-info {
-    font-size: 12px;
-    color: #bbb;
-    margin-bottom: 10px;
-    line-height: 1.5;
-    background: #141414;
-    border: 1px solid #282828;
-    padding: 8px 12px;
-    border-radius: 6px;
+    padding: 2px 2px 0;
+    margin-bottom: 12px;
     min-width: 0;
+    font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
-.time-value {
+.clear-line {
+    font-size: 12px;
+    color: #9e9e9e;
+    margin-bottom: 10px;
+}
+.clear-time {
+    color: #cfcfcf;
+    font-weight: 600;
+}
+.respawn-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9e9e9e;
+}
+.respawn-time {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.15;
     color: #ffffff;
-    font-weight: 700;
+}
+.respawn-day {
+    color: #ffb74d;
 }
 .timer-display {
-    font-size: 16px;
-    font-weight: bold;
-    text-align: center;
-    padding: 10px;
-    background: #141414;
-    border: 1px solid #333;
-    border-radius: 8px;
-    margin-bottom: 12px;
+    font-size: 17px;
+    font-weight: 700;
+    margin-top: 3px;
+    min-height: 1.5em; /* 기록이 없어 비어 있어도 줄 높이를 지켜, 옆 카드와 버튼 높이를 맞춘다 */
     color: #66bb6a;
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
+.time-info.ready .respawn-time,
 .timer-display.ready {
     color: #ff5252;
-    background: #2a1515;
-    border-color: #6b2626;
+}
+.timer-display.ready::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5252;
+    margin-right: 6px;
+    vertical-align: 2px;
+}
+.time-info.idle .respawn-time {
+    color: #6f6f6f;
+}
+
+/* 입장마다 따로 도는 보스 (docs/보스-기록-개선). 입장 기록마다 한 줄이고, 상자 없이 카드 바탕에 바로 쓴다 */
+.entry-summary {
+    font-size: 17px;
+    font-weight: 700;
+    min-height: 1.5em;
+    margin: 1px 0 6px;
+    color: #66bb6a;
+}
+.entry-summary.ready {
+    color: #ff5252;
+}
+.entry-next {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.15;
+    color: #ffffff;
+    margin-left: 2px;
+}
+.entry-next-day {
+    font-size: 15px;
+    margin-left: 4px;
+}
+.entry-summary.ready::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5252;
+    margin-right: 6px;
+    vertical-align: 2px;
+}
+.entry-summary.some {
+    color: #ffb74d;
+}
+.entry-summary.idle {
+    color: #6f6f6f;
+}
+.entries {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.entry {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 7px 0;
+}
+.entry-body {
+    flex: 1;
+    min-width: 0;
+}
+.entry-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+.entry-clear {
+    font-size: 12px;
+    color: #9e9e9e;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.entry-respawn,
+.entry-left {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.entry-respawn {
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: #ffffff;
+}
+.entry-left {
+    font-size: 13px;
+    font-weight: 700;
+    min-height: 1.5em;
+    color: #66bb6a;
+}
+.entry.ready .entry-respawn,
+.entry.ready .entry-left {
+    color: #ff5252;
+}
+.entry.empty .entry-respawn {
+    color: #6f6f6f;
+}
+/* 입장마다 두는 기록 버튼. 글자 없는 주황색 원이고, 아래에 그림자를 깔아 눌리는 버튼처럼 보이게 한다 */
+.entry-record {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    margin-top: 18px;
+    padding: 0;
+    border-radius: 50%;
+    background: linear-gradient(#ffb547, #ff9800);
+    box-shadow: 0 3px 0 #a35f00, 0 4px 8px rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s ease-out, box-shadow 0.12s ease-out, background 0.12s;
+}
+.entry-icon {
+    font-size: 13px;
+    line-height: 1;
+}
+/* 마우스를 올리거나 키보드로 고르면 커지고 주황 빛이 퍼진다 */
+.entry-record:not(:disabled):is(:hover, :focus-visible) {
+    outline: none;
+    background: linear-gradient(#ffd08a, #ffa31a);
+    transform: translateY(-2px) scale(1.12);
+    box-shadow: 0 5px 0 #a35f00, 0 0 0 4px rgba(255, 152, 0, 0.3), 0 0 18px rgba(255, 152, 0, 0.65);
+}
+.entry-record:not(:disabled):active {
+    opacity: 1;
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #a35f00, 0 0 0 3px rgba(255, 152, 0, 0.35);
+}
+.entry-record:disabled {
+    opacity: 0.4;
+}
+/* 어느 줄에 기록되는지 보이게, 그 줄의 시각을 주황으로 바꾼다 */
+.entry:has(.entry-record:not(:disabled):is(:hover, :focus-visible)) .entry-respawn {
+    color: #ffb74d;
+}
+.entry:has(.entry-record:not(:disabled):is(:hover, :focus-visible)) .entry-clear {
+    color: #ffcf87;
+}
+.entry-reset {
+    width: auto;
+    flex-shrink: 0;
+    padding: 3px 6px;
+    border: 1px solid #444;
+    border-radius: 5px;
+    background: #2a2a2a;
+    color: #aaa;
+    font-size: 10px;
+    line-height: 1;
+}
+.entry-reset:disabled {
+    opacity: 0.35;
+}
+/* 저장하는 동안 그 줄에 보이는 . . . */
+.loading-dots {
+    color: #9e9e9e;
+    letter-spacing: 3px;
+}
+.loading-dots span {
+    animation: loading-blink 1.2s infinite both;
+}
+.loading-dots span:nth-child(2) {
+    animation-delay: 0.2s;
+}
+.loading-dots span:nth-child(3) {
+    animation-delay: 0.4s;
+}
+@keyframes loading-blink {
+    0%, 80%, 100% { opacity: 0.2; }
+    40% { opacity: 1; }
 }
 .btn-group {
     display: flex;
@@ -384,6 +684,37 @@ button:disabled {
     background: #141414;
     border: 1px solid #444;
     border-radius: 6px;
+}
+
+/* 과거 시간 입력에서 몇 번째 입장에 넣을지 고른다 */
+.entry-pick {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.entry-pick-item {
+    flex: 1;
+    padding: 8px 4px;
+    font-size: 13px;
+    text-align: center;
+    color: #ccc;
+    background: #141414;
+    border: 1px solid #444;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.entry-pick-item input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.entry-pick-item:has(input:checked) {
+    color: #ffcf87;
+    background: #211b10;
+    border-color: #ff9800;
+}
+.entry-pick-item:has(input:focus-visible) {
+    outline: 2px solid #ffb74d;
 }
 
 .modal-close {
@@ -658,6 +989,10 @@ button:disabled {
 .btn-float:hover {
     background: #ffe0b2;
 }
+/* 가림 설정 모드가 켜져 있다 */
+.btn-float.is-on {
+    background: #ffb74d;
+}
 /* 뒤의 카드가 비치면 알아보기 어려우므로 투명하게 하지 않는다 */
 .btn-float:disabled {
     opacity: 1;
@@ -873,15 +1208,10 @@ button:disabled {
 .share-content .modal-input {
     margin-bottom: 0;
 }
-.share-name-row,
 .timer-row {
     display: flex;
     gap: 6px;
 }
-.share-name-row .modal-input {
-    min-width: 0;
-}
-.share-save-name,
 .timer-leave {
     width: auto;
     flex-shrink: 0;
@@ -912,4 +1242,263 @@ footer {
     font-size: 11px;
     color: #777;
     overflow-wrap: anywhere;
+}
+
+/* ── 기간제 아이템 구역 (docs/기간제-아이템). 보스 카드 아래에 있다 (I-14) ── */
+.item-section {
+    width: 100%;
+    margin-top: 26px;
+}
+.section-title {
+    margin: 0 0 10px;
+    font-size: 17px;
+    font-weight: 800;
+    color: #ffffff;
+}
+#item-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+}
+@media (min-width: 1020px) {
+    #item-list {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+.item-card {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    min-width: 0;
+}
+/* 자리가 여럿인 칸(펫)은 카드 두 개 폭이다 */
+@media (min-width: 641px) {
+    .item-card.wide {
+        grid-column: span 2;
+    }
+}
+.item-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+.item-art {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.item-art img {
+    max-width: 36px;
+    max-height: 36px;
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45));
+}
+.item-name {
+    font-size: 16px;
+    font-weight: 800;
+    color: #ffffff;
+}
+.item-sub {
+    font-size: 12px;
+    color: #8a8a8a;
+}
+.item-slots {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.item-slot {
+    padding: 9px 0;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+}
+.item-slot + .item-slot {
+    border-top: 1px solid #262626;
+}
+.item-who {
+    min-width: 0;
+}
+/* 펫 이름. 눌러서 바꾼다 (I-9). 이름이 없으면 자리 번호가 흐리게 보인다 */
+.item-slot-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+    background: none;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.item-slot-name.unnamed {
+    color: #bdbdbd;
+}
+.item-slot-name:disabled {
+    opacity: 1;
+}
+.item-pen {
+    font-size: 11px;
+    opacity: 0.55;
+}
+.item-slot-name:hover .item-pen {
+    opacity: 1;
+}
+.item-used {
+    font-size: 12px;
+    color: #9e9e9e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.item-used img {
+    width: 14px;
+    height: 14px;
+    vertical-align: -2px;
+    margin-right: 3px;
+}
+/* 끝나는 날(또는 기록 없음)과 같은 줄의 오른쪽 끝에 과거 시간 입력과 지우기 */
+.item-time-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.item-ends {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 19px;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+.item-day {
+    color: #ffb74d;
+    font-size: 15px;
+}
+.item-tools {
+    margin-left: auto;
+    display: flex;
+    gap: 5px;
+    flex: none;
+}
+.item-tools[hidden] {
+    display: none;
+}
+.item-tool {
+    width: auto;
+    padding: 4px 7px;
+    border: 1px solid #444;
+    border-radius: 6px;
+    background: #2a2a2a;
+    color: #aaaaaa;
+    font-size: 11px;
+    line-height: 1;
+}
+.item-left {
+    min-height: 1.4em;
+    font-size: 13px;
+    font-weight: 700;
+    color: #66bb6a;
+    white-space: nowrap;
+}
+/* 7일 안: 주황 (I-6)   1시간 안: 빨강, 초까지 (I-5)   끝남: 줄 그은 날짜와 빨강 글자 */
+.item-slot[data-stage="soon"] .item-left {
+    color: #ffb74d;
+}
+.item-slot[data-stage="soon"] .item-left::before {
+    content: '⚠ ';
+}
+.item-slot[data-stage="urgent"] .item-left {
+    color: #ff5252;
+}
+.item-slot[data-stage="urgent"] .item-left::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5252;
+    margin-right: 6px;
+    vertical-align: 1px;
+    animation: item-blink 1s steps(2) infinite;
+}
+@keyframes item-blink {
+    50% { opacity: 0.2; }
+}
+.item-slot[data-stage="over"] .item-ends {
+    color: #6f6f6f;
+    text-decoration: line-through;
+}
+.item-slot[data-stage="over"] .item-left {
+    color: #ff5252;
+}
+.item-slot[data-stage="empty"] .item-ends {
+    color: #6f6f6f;
+    font-size: 16px;
+}
+/* 기간 버튼: 그림과 기간. 한 번 누르면 바로 기록한다 (I-2) */
+.item-buttons {
+    display: flex;
+    gap: 6px;
+    margin-top: 7px;
+    flex-wrap: wrap;
+}
+.item-buttons[hidden] {
+    display: none;
+}
+.item-use {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+    background: linear-gradient(#ffb547, #ff9800);
+    color: #121212;
+    box-shadow: 0 3px 0 #a35f00;
+}
+.item-use img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+.item-use.premium {
+    background: linear-gradient(#b39ddb, #7e57c2);
+    color: #ffffff;
+    box-shadow: 0 3px 0 #4527a0;
+}
+.item-slot .save-message {
+    margin: 8px 0 0;
+}
+/* 넓은 칸(펫): 자리마다 가로 한 줄. 이름 | 끝나는 날 + 🕒✕ | 기간 버튼 */
+@media (min-width: 641px) {
+    .item-card.wide .item-slot {
+        display: grid;
+        grid-template-columns: minmax(90px, 1fr) minmax(170px, 1.6fr) auto;
+        align-items: center;
+        gap: 4px 18px;
+    }
+    .item-card.wide .item-buttons {
+        margin-top: 0;
+        justify-content: flex-end;
+    }
+    .item-card.wide .save-message {
+        grid-column: 1 / -1;
+    }
 }

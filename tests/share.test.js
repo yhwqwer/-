@@ -1,7 +1,6 @@
 // 공유하기와 공유받은 타이머를 확인한다. 번호는 docs/타이머-공유-및-저장/test-scenarios.md와 같다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_TIMER_NAME_LENGTH } from '../js/timer-rules.js';
 import { down, hold, lost, reject, silent } from './fake-server.js';
 import { FIRST, HOUR, SITE, createClock, fillStorage, loggedInAs, openSite, startServer } from './open-site.js';
 
@@ -26,8 +25,9 @@ function emptyAccount() {
   server.accounts.set('me', { name: '유저', avatarUrl: null, version: 1, characters: [] });
   return server;
 }
-async function openShareModal(t, options) {
-  const { clock, server, share } = startShared();
+// shared: 공유해 둘 내용 (server.addShare의 options)
+async function openShareModal(t, { shared, ...options } = {}) {
+  const { clock, server, share } = startShared(shared);
   const copied = [];
   const beforeRun = (window) => { window.navigator.clipboard = { writeText: async (text) => copied.push(text) }; };
   const site = await openSite(t, { clock, server, storage: loggedInAs('owner'), beforeRun, ...options });
@@ -37,12 +37,11 @@ async function openShareModal(t, options) {
 
 // ── 공유받기 ──
 
-test('301: 로그인하지 않아도 초대 링크로 모든 캐릭터를 보고, 수정하는 버튼은 없다', async (t) => {
+test('301, 327: 로그인하지 않아도 초대 링크로 공유한 캐릭터를 보고, 수정하는 버튼은 없다', async (t) => {
   const { site, server } = await join(t, { nicknames: ['달빛궁수', '힐러순이'] });
   assert.equal(site.mode(), 'view_only');
-  assert.equal(site.sharedName(), '수요 공대');
-  assert.deepEqual(site.nicknames(), ['달빛궁수', '힐러순이']);
-  await site.select(1);
+  assert.equal(site.sharedName(), '달빛궁수');
+  assert.deepEqual(site.nicknames(), ['달빛궁수'], `공유하지 않은 캐릭터가 보임: ${LEAK}`);
   assert.ok(site.recordOf('zakum'));
   const before = site.timeLeft('zakum');
   await site.pass(HOUR);
@@ -50,18 +49,11 @@ test('301: 로그인하지 않아도 초대 링크로 모든 캐릭터를 보고
 
   assert.deepEqual([site.canAdd(), site.canEditCharacters(), site.canRecord('zakum'), site.canShare()], [false, false, false, false], `수정하는 버튼이 보임: ${VIEW_ONLY}`);
 
-  server.accounts.get('owner').characters.push({ id: 999, createRequestId: 'x', nickname: '나중에', records: {} });
+  const owner = server.accounts.get('owner');
+  owner.characters.push({ id: 999, createRequestId: 'x', nickname: '나중에', records: {} });
+  owner.characters[0].nickname = '바꾼 닉네임';
   await site.returnToTab();
-  assert.deepEqual(site.nicknames(), ['달빛궁수', '힐러순이', '나중에']);
-  assert.equal(site.selectedNickname(), '힐러순이', '다시 불러오면서 보던 캐릭터가 바뀜');
-});
-
-test('313: 캐릭터가 없는 타이머를 공유받으면, 저장할 수 없는 첫 캐릭터 대신 안내를 보여준다', async (t) => {
-  const { site } = await join(t, { nicknames: [] });
-  assert.equal(site.mode(), 'view_only');
-  assert.deepEqual(site.nicknames(), []);
-  assert.deepEqual(site.bosses(), []);
-  assert.equal(site.hasStatusNotice(), true, '빈 화면만 보여 캐릭터가 없는 것인지 고장인지 알 수 없음');
+  assert.deepEqual([site.nicknames(), site.sharedName()], [['바꾼 닉네임'], '바꾼 닉네임'], '닉네임을 바꾸면 공유받은 사람에게도 바뀌어야 한다 (S-15)');
 });
 
 test('305, 328: 들어오면 주소가 타이머 주소로 바뀌고, 그 주소만으로 다시 열 수 있다', async (t) => {
@@ -71,7 +63,7 @@ test('305, 328: 들어오면 주소가 타이머 주소로 바뀌고, 그 주소
   assert.ok(!JSON.stringify(site.stored()).includes(share.inviteCode), '초대 링크가 저장 공간에 남음');
 
   const again = await site.reopen({ address: site.address() });
-  assert.deepEqual([again.mode(), again.sharedName()], ['view_only', '수요 공대']);
+  assert.deepEqual([again.mode(), again.sharedName()], ['view_only', '달빛궁수']);
   assert.equal(server.sent('POST /shared/join').length, 1);
 });
 
@@ -126,16 +118,17 @@ test('337: 초대 링크가 요청 수 제한에 걸리면 서버 장애가 아�
   assert.equal(site.mode(), 'view_only');
 });
 
-test('340: 공유받은 타이머에서 보던 캐릭터가 지워지면 알린다', async (t) => {
+test('313, 340: 보던 캐릭터를 주인이 지우면 사본 대신 권한 오류 화면을 보여준다', async (t) => {
   const { site, server } = await join(t, { nicknames: ['달빛궁수', '힐러순이'] });
+  const address = site.address();
   const owner = server.accounts.get('owner');
-  for (const left of [1, 0]) {
-    owner.characters = owner.characters.slice(1);
-    await site.returnToTab();
-    assert.equal(site.modalKind(), 'selected_gone', '말없이 다른 캐릭터의 시간이 보임');
-    await site.accept();
-    assert.equal(site.nicknames().length, left);
-  }
+  owner.characters = owner.characters.slice(1);
+  await site.returnToTab();
+  assert.equal(site.mode(), 'not_shared');
+  assert.deepEqual([site.nicknames(), site.sharedName()], [[], null], `지운 캐릭터의 기록이 남아 있음: ${LEAK}`);
+  server.planAll(down);
+  const offline = await site.reopen({ address });
+  assert.deepEqual(offline.nicknames(), [], `지운 사본이 다시 보임: ${LEAK}`);
 });
 
 test('136: 공유받은 타이머는 사본이 있어도 응답이 올 때까지 로딩을 보여준다', async (t) => {
@@ -154,7 +147,7 @@ test('316: 서버와 연결하지 못하면 공유받은 타이머의 사본을 
   const { site, server } = await join(t);
   server.planAll(down);
   const again = await site.reopen({ address: site.address() });
-  assert.deepEqual([again.mode(), again.sharedName(), again.nicknames()], ['offline', '수요 공대', ['달빛궁수']]);
+  assert.deepEqual([again.mode(), again.sharedName(), again.nicknames()], ['offline', '달빛궁수', ['달빛궁수']]);
   server.planAll(null);
   await again.connect();
   assert.equal(again.mode(), 'view_only');
@@ -176,7 +169,7 @@ test('308: 공유가 초기화되면 사본 대신 권한 오류 화면을 보�
 test('304, 326: 볼 수 없는 이유마다 다른 안내가 나오고, 주소는 그대로다', async (t) => {
   const { clock, server, share } = startShared();
   const open = (address, code) => openSite(t, { clock, server, address, storage: code ? loggedInAs(code) : {} });
-  server.addShare('stranger');
+  server.addShare('stranger', { nicknames: ['남의 캐릭터'] });
   const shared = `timer/?id=${share.address}`;
   const invalid = `invite/?code=${'A'.repeat(22)}`;
   const guest = await open(shared);
@@ -188,7 +181,7 @@ test('304, 326: 볼 수 없는 이유마다 다른 안내가 나오고, 주소�
   assert.deepEqual([guest, account, invite].map((site) => site.statusActions()), [['log_in', 'open_list'], ['open_list'], ['open_list']]);
   assert.deepEqual([guest, account, invite].map((site) => site.address()), [shared, shared, invalid]);
   for (const site of [guest, account, invite]) {
-    assert.ok(!site.document.body.textContent.includes('수요 공대'), `타이머 이름이 보임: ${LEAK}`);
+    assert.ok(!site.document.body.textContent.includes('달빛궁수'), `닉네임이 보임: ${LEAK}`);
     assert.deepEqual(site.nicknames(), []);
   }
 });
@@ -256,7 +249,7 @@ test('309: 초대 링크로 들어온 뒤 로그인하면 읽기 권한이 계�
   await site.logInFromList();
   await site.accept();
   const back = await site.returnFromDiscord({ code: 'viewer' });
-  assert.deepEqual([back.mode(), back.sharedName()], ['view_only', '수요 공대']);
+  assert.deepEqual([back.mode(), back.sharedName()], ['view_only', '달빛궁수']);
   assert.deepEqual([...share.viewers], ['viewer']);
   assert.equal(back.guestKey(), null);
 });
@@ -310,7 +303,7 @@ test('공유받은 타이머에서 로그인해도 서버를 쓰기 전의 기�
   await site.askList();
   await site.logInFromList();
   await site.accept();
-  assert.equal(site.sharedName(), '수요 공대');
+  assert.equal(site.sharedName(), '달빛궁수');
   await site.returnFromDiscord({ code: 'me' });
   assert.deepEqual(server.accounts.get('me').characters.map(({ nickname }) => nickname), ['예전 캐릭터']);
 });
@@ -364,7 +357,7 @@ test('221: 로그아웃하면 공유받은 타이머의 사본도 지운다', as
 test('공유를 누르면 초대 링크가 나오고 복사할 수 있다', async (t) => {
   const { site, share, copied } = await openShareModal(t);
   const link = `${SITE}invite/?code=${share.inviteCode}`;
-  assert.deepEqual(site.shown(), { name: '수요 공대', link });
+  assert.deepEqual(site.shown(), { character: '달빛궁수', link });
   await site.copyInvite();
   assert.deepEqual(copied, [link]);
   assert.ok(!site.modalText().includes(share.address) && !site.shown().link.includes(share.address), '초대 링크가 아닌 타이머 주소를 보여주면, 받은 사람이 열 수 없다 (S-8)');
@@ -384,6 +377,13 @@ test('318: 캐릭터를 저장하지 않고 공유하면, 만들어진 첫 캐�
   await site.recordNow('zakum');
   assert.deepEqual(site.nicknames(), [FIRST]);
   assert.deepEqual(characters.map(({ nickname, records }) => [nickname, Object.keys(records)]), [[FIRST, ['zakum']]]);
+});
+
+test('318: 공유하며 만든 첫 캐릭터를 다시 불러오지 못해도, 공유 모달에서 그 캐릭터가 골라져 있다', async (t) => {
+  const site = await openSite(t, { storage: loggedInAs('me'), server: emptyAccount() });
+  site.server.plan('GET /timer', down);
+  await site.askShare();
+  assert.deepEqual([site.modalKind(), site.shareChoices(), site.shown().character], ['share', [FIRST], FIRST], '어느 캐릭터의 링크인지 알 수 없음');
 });
 
 test('318: 첫 캐릭터를 만든 응답을 받지 못해도 하나만 생긴다', async (t) => {
@@ -448,20 +448,32 @@ test('323: 들어온 사람이 있으면 인원수를 알리고 물은 뒤에 �
   assert.deepEqual([site.modalKind(), server.sent('POST /share/reset').length], ['share', 2]);
 });
 
-test('327: 빈 이름과 긴 이름은 저장할 수 없고, 바꾼 이름은 그대로 남는다', async (t) => {
-  const { site, share } = await openShareModal(t);
-  for (const name of ['', '   ', '가'.repeat(MAX_TIMER_NAME_LENGTH + 1)]) {
-    site.typeTimerName(name);
-    assert.equal(site.canSaveTimerName(), false, name);
-  }
-  site.typeTimerName('🍁'.repeat(MAX_TIMER_NAME_LENGTH));
-  assert.equal(site.canSaveTimerName(), true);
-  site.typeTimerName('금요 공대');
-  await site.saveTimerName();
-  assert.equal(share.name, '금요 공대');
+test('341: 보고 있는 캐릭터를 고른 채로 열고, 다른 캐릭터를 고르면 그 캐릭터의 링크를 보여준다', async (t) => {
+  const { site, server, share } = await openShareModal(t, { shared: { nicknames: ['달빛궁수', '힐러순이'] } });
+  assert.deepEqual([site.shareChoices(), site.shown().character], [['달빛궁수', '힐러순이'], '달빛궁수']);
   await site.pressEscape();
+  await site.select(1);
   await site.askShare();
-  assert.equal(site.shown().name, '금요 공대');
+  const second = [...server.shares.values()].find(({ inviteCode }) => inviteCode !== share.inviteCode);
+  assert.deepEqual(site.shown(), { character: '힐러순이', link: `${SITE}invite/?code=${second.inviteCode}` }, '보고 있지 않은 캐릭터를 공유하게 됨');
+
+  share.viewers.add('a');
+  await site.chooseShared('달빛궁수');
+  assert.deepEqual(site.shown(), { character: '달빛궁수', link: `${SITE}invite/?code=${share.inviteCode}` });
+  await site.resetShare();
+  assert.equal(site.modalCount(), 1, '고른 캐릭터에 들어온 사람 수가 아님');
+  await site.cancel();
+  assert.equal(second.viewers.size, 0);
+});
+
+test('343: 공유 모달에서 다른 탭이 지운 캐릭터를 고르면 알리고 최신 내용을 불러온다', async (t) => {
+  const { site, server } = await openShareModal(t, { shared: { nicknames: ['달빛궁수', '힐러순이'] } });
+  const owner = server.accounts.get('owner');
+  owner.characters = owner.characters.slice(0, 1);
+  await site.chooseShared('힐러순이');
+  assert.equal(site.modalKind(), 'character_gone');
+  await site.accept();
+  assert.deepEqual([site.modalKind(), site.nicknames()], [null, ['달빛궁수']]);
 });
 
 test('003: 공유, 목록, 합치기도 서버가 확인하기 전에는 화면을 바꾸지 않고, 다시 눌러도 요청은 하나다', async (t) => {
@@ -469,14 +481,11 @@ test('003: 공유, 목록, 합치기도 서버가 확인하기 전에는 화면�
   // open: 누르기 직전의 사이트   act: 한 번 누르기   shown: 서버가 확인한 뒤에만 바뀌어야 하는 화면   isBusy: 기다리는 중이 보이는지
   const cases = [
     {
-      route: 'POST /share/rename',
-      open: async () => (await openShareModal(t)).site,
-      async act(site) {
-        site.typeTimerName('금요 공대');
-        await site.saveTimerName();
-      },
-      shown: (site) => site.shareMessage() === 'saved',
-      isBusy: (site) => isSaving(site) && !site.canSaveTimerName(),
+      route: 'POST /share',
+      open: async () => (await openShareModal(t, { shared: { nicknames: ['달빛궁수', '힐러순이'] } })).site,
+      act: (site) => site.chooseShared('힐러순이'),
+      shown: (site) => site.shown().link,
+      isBusy: (site) => isSaving(site) && !site.canChooseShared(),
     },
     { route: 'POST /share/new-invite', open: async () => (await openShareModal(t)).site, act: (site) => site.makeNewInvite(), shown: (site) => site.shown().link, isBusy: isSaving },
     { route: 'POST /share/reset', open: async () => (await openShareModal(t)).site, act: (site) => site.resetShare(), shown: (site) => site.shown().link, isBusy: isSaving },
@@ -509,6 +518,7 @@ test('003: 공유, 목록, 합치기도 서버가 확인하기 전에는 화면�
   ];
   for (const { route, open, act, shown, isBusy } of cases) {
     const site = await open();
+    const sentBefore = site.server.sent(route).length;
     const before = shown(site);
     const late = hold();
     site.server.plan(route, late);
@@ -521,7 +531,7 @@ test('003: 공유, 목록, 합치기도 서버가 확인하기 전에는 화면�
     await site.settle();
     assert.notDeepEqual(shown(site), before, `${route}: 서버가 확인했는데 화면이 바뀌지 않음`);
     assert.equal(isBusy(site), false, route);
-    assert.equal(site.server.sent(route).length, 1, `${route}: 기다리는 동안 다시 눌러 요청을 두 번 보냄: 같은 일이 두 번 처리되는 것을 막기 위한 규칙`);
+    assert.equal(site.server.sent(route).length - sentBefore, 1, `${route}: 기다리는 동안 다시 눌러 요청을 두 번 보냄: 같은 일이 두 번 처리되는 것을 막기 위한 규칙`);
   }
 });
 
@@ -590,19 +600,22 @@ test('331: 공유 모달을 열어 둔 사이에 다른 탭에서 계정을 바�
 
 // ── 타이머 목록 ──
 
-test('타이머 목록은 공유받은 적이 있을 때만 보이고, 고른 타이머를 연다', async (t) => {
+test('342: 타이머 목록은 공유받은 적이 있을 때만 보이고, 캐릭터마다 따로 나오며, 고른 캐릭터를 연다', async (t) => {
   const { clock, server, share } = startShared();
-  const other = server.addShare('other', { name: '토요 공대', nicknames: ['다른 캐릭터'] });
+  const other = server.addShare('other', { nicknames: ['다른 캐릭터'] });
+  const more = server.shareMore('owner', '힐러순이');
   const mine = await openSite(t, { clock, server });
   assert.equal(mine.canOpenList(), false);
 
   const first = await mine.reopen({ address: `invite/?code=${share.inviteCode}` });
   const second = await first.reopen({ address: `invite/?code=${other.inviteCode}` });
-  await second.askList();
-  assert.deepEqual(second.listed(), ['수요 공대', '토요 공대']);
-  await second.openListed('수요 공대');
-  const opened = await second.follow();
-  assert.equal(opened.sharedName(), '수요 공대');
+  const third = await second.reopen({ address: `invite/?code=${more.inviteCode}` });
+  assert.deepEqual(third.nicknames(), ['힐러순이']);
+  await third.askList();
+  assert.deepEqual(third.listed(), ['달빛궁수', '다른 캐릭터', '힐러순이']);
+  await third.openListed('달빛궁수');
+  const opened = await third.follow();
+  assert.deepEqual([opened.sharedName(), opened.nicknames()], ['달빛궁수', ['달빛궁수']]);
   await opened.askList();
   await opened.openMine();
   const back = await opened.follow();
@@ -652,7 +665,7 @@ test('332: 저장하는 중에 다른 타이머를 고르면, 저장이 끝난 �
   server.plan('POST /timer/record', slow);
   await site.recordNow('zakum');
   await site.askList();
-  await site.openListed('수요 공대');
+  await site.openListed('달빛궁수');
   assert.equal(site.sentTo(), null, '페이지를 먼저 옮기면, 차례를 기다리던 저장이 사라진다');
   slow.release();
   await site.settle();
@@ -661,12 +674,12 @@ test('332: 저장하는 중에 다른 타이머를 고르면, 저장이 끝난 �
 
 test('325: 보고 있지 않은 타이머를 지우면 목록에 머무른다', async (t) => {
   const { site, server } = await join(t);
-  const other = server.addShare('other', { name: '토요 공대' });
+  const other = server.addShare('other', { nicknames: ['토요 공대'] });
   other.viewers.add(site.guestKey());
   await site.askList();
   await site.leaveListed(1);
   await site.accept();
-  assert.deepEqual([site.modalKind(), site.listed(), site.sentTo()], ['timer_list', ['수요 공대'], null]);
+  assert.deepEqual([site.modalKind(), site.listed(), site.sentTo()], ['timer_list', ['달빛궁수'], null]);
 });
 
 test('목록을 불러오지 못하면 빈 목록을 보여주지 않고 알린다', async (t) => {

@@ -2,12 +2,12 @@
 //   saved  서버가 확인해 준 내용. 브라우저에도 사본으로 남긴다.
 //   early  서버가 확인하기 전에 먼저 보여주는 변경 (3.3). 저장에 실패하면 빼기만 하면 원래대로 돌아간다.
 
-import { FIRST_NICKNAME } from './timer-rules.js';
+import { FIRST_NICKNAME, usableItems } from './timer-rules.js';
 
 // 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
-const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, unsaved: true };
+const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, hiddenItems: [], unsaved: true };
 
-const EMPTY = { loadedAt: null, account: null, bosses: [], characters: [] }; // 공유받은 타이머면 name도 있다
+const EMPTY = { loadedAt: null, account: null, bosses: [], items: [], characters: [] }; // 공유받은 타이머면 name도 있다
 
 export function createScreenState() {
   let saved = EMPTY;
@@ -43,20 +43,23 @@ export function createScreenState() {
     // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   storage_full: 브라우저의 저장 공간이 부족함   storage_blocked: 브라우저가 저장을 막음   too_many_requests: 너무 많이 요청함   update_required: 새로고침 필요
     mode: 'loading',
     adding: false, // 캐릭터를 추가하고 서버의 확인을 기다리는 중
-    saving: new Set(), // 저장을 기다리는 보스 카드 (cardId)
-    messages: new Map(), // 보스 카드(cardId)에 보여줄 안내
+    saving: new Map(), // 저장을 기다리는 보스 카드 (cardId) → 저장하는 입장 번호. 모두 초기화면 null. 아이템 칸의 자리(itemSlotId)도 있다
+    messages: new Map(), // 보스 카드(cardId)나 아이템 칸의 자리(itemSlotId)에 보여줄 안내
     loggedIn: false,
     hasSharedTimers: false, // 공유받은 타이머가 있을 수 있는지
     waitingFor: null, // 'share'(공유 모달)나 'list'(타이머 목록)를 열려고 서버의 답을 기다리는 중
     accountBusy: false, // 로그인하러 가거나, 기록을 합치거나, 탈퇴하는 중. 로그인 버튼과 계정 메뉴를 누를 수 없다.
     hasGuestTimer: false, // 로그인하면서 옮길 타이머가 있는지
     postponedMerge: null, // 합치기를 미뤄 두고 캐릭터를 지우는 중이면 이 브라우저의 캐릭터 수 (5.3)
+    hiding: false, // 가림 설정 모드를 켰는지. 저장하지 않고 이 탭에서만 켠다 (docs/보스-카드-가리기 H-2).
 
     get hasContent() { return saved.loadedAt !== null; },
     get loadedAt() { return saved.loadedAt; },
     get account() { return saved.account ?? null; }, // 디스코드 이름과 사진
     get sharedName() { return saved.name ?? null; }, // 공유받은 타이머의 이름
     get bosses() { return state.selected ? saved.bosses : []; },
+    // 기간제 아이템 칸 (docs/기간제-아이템). 예전에 적은 사본에는 없다.
+    get items() { return state.selected ? usableItems(saved.items) : []; },
     // 저장된 캐릭터가 없으면 아직 저장하지 않은 첫 캐릭터(unsaved) 하나다.
     get characters() { return characters(); },
     get savedCount() { return characters().filter(({ unsaved }) => !unsaved).length; },
@@ -92,13 +95,39 @@ export function createScreenState() {
 
     // ── 서버가 저장을 확인해 준 뒤에 부른다. 저장한 항목만 바꾼다 (T-14). ──
 
-    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {} }] }),
+    confirmNewCharacter: (character) => state.load({ ...saved, characters: [...saved.characters, { ...character, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, hiddenItems: [] }] }),
     confirmNickname: (id, nickname) => changeCharacter(id, (character) => ({ ...character, nickname })),
     confirmDelete: (id) => state.load({ ...saved, characters: saved.characters.filter((character) => character.id !== id) }),
-    // clearedAt이 null이면 기록을 지운다.
-    confirmRecord: (id, bossId, clearedAt) => changeCharacter(id, (character) => {
-      const { [bossId]: _, ...others } = character.records;
-      return { ...character, records: clearedAt === null ? others : { ...others, [bossId]: clearedAt } };
+    confirmHidden: (id, bossId, hidden) => changeCharacter(id, (character) => {
+      const others = hiddenBossesOf(character).filter((hiddenId) => hiddenId !== bossId);
+      return { ...character, hiddenBosses: hidden ? [...others, bossId] : others };
+    }),
+    confirmHiddenItem: (id, itemId, hidden) => changeCharacter(id, (character) => {
+      const others = hiddenItemsOf(character).filter((hiddenId) => hiddenId !== itemId);
+      return { ...character, hiddenItems: hidden ? [...others, itemId] : others };
+    }),
+    // clearedAt이 null이면 기록을 지운다. entryNo가 null이면 그 보스의 입장 기록을 모두 지운다.
+    // 첫 번째 입장 기록은 records에, 두 번째부터는 extraRecords에 둔다. 서버가 주는 모양과 같다.
+    confirmRecord: (id, bossId, entryNo, clearedAt) => changeCharacter(id, (character) => {
+      const { [bossId]: first, ...records } = character.records;
+      const { [bossId]: extra = {}, ...extraRecords } = character.extraRecords ?? {};
+      const entries = entryNo === null ? {} : { 1: first, ...extra }; // 입장 번호 → 시각
+      if (entryNo !== null) entries[entryNo] = clearedAt ?? undefined;
+      const { 1: newFirst, ...rest } = entries;
+      const newExtra = Object.fromEntries(Object.entries(rest).filter(([, time]) => time !== undefined));
+      return {
+        ...character,
+        records: newFirst === undefined ? records : { ...records, [bossId]: newFirst },
+        extraRecords: Object.keys(newExtra).length === 0 ? extraRecords : { ...extraRecords, [bossId]: newExtra },
+      };
+    }),
+    // 아이템 칸 자리의 바뀐 값만 바꾼다. change: { optionId, usedAt } 또는 { name }. 기록도 이름도 없으면 자리를 뺀다. 서버가 주는 모양과 같다.
+    confirmItemSlot: (id, itemId, slotNo, change) => changeCharacter(id, (character) => {
+      const { [itemId]: slots = {}, ...itemSlots } = character.itemSlots ?? {};
+      const { [slotNo]: slot = { name: null, optionId: null, usedAt: null }, ...others } = slots;
+      const next = { ...slot, ...change };
+      const kept = next.name === null && next.usedAt === null ? others : { ...others, [slotNo]: next };
+      return { ...character, itemSlots: Object.keys(kept).length === 0 ? itemSlots : { ...itemSlots, [itemId]: kept } };
     }),
   };
 
@@ -106,3 +135,15 @@ export function createScreenState() {
 }
 
 export const cardId = (characterId, bossId) => `${characterId}/${bossId}`;
+export const itemSlotId = (characterId, itemId, slotNo) => `${characterId}/item/${itemId}/${slotNo}`;
+// 아이템 칸 전체. 가리기를 저장할 때 쓴다.
+export const itemCardId = (characterId, itemId) => `${characterId}/item/${itemId}`;
+
+// 캐릭터가 가린 보스의 id. 예전 사본이나 서버가 주지 않았으면 가린 보스가 없다.
+// 보스 목록에 없는 id도 그대로 둔다. 그 보스가 다시 들어오면 가린 그대로다 (H-14).
+export const hiddenBossesOf = (character) => (Array.isArray(character?.hiddenBosses) ? character.hiddenBosses : []);
+// 캐릭터가 가린 아이템 칸의 id. 가린 보스와 같다 (docs/기간제-아이템 I-15).
+export const hiddenItemsOf = (character) => (Array.isArray(character?.hiddenItems) ? character.hiddenItems : []);
+
+// 화면을 가림 설정 모드로 보여주는지. 수정할 수 있는 내 타이머에서만 그렇다.
+export const showsHiding = ({ hiding, page, mode }) => hiding && page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
