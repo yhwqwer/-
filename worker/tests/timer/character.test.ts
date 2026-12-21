@@ -71,9 +71,20 @@ describe('캐릭터', () => {
     // 남의 createRequestId를 알아내 새 캐릭터처럼 보내도 마찬가지다.
     const [{ createRequestId } = newCharacter()] = await loadCharacters(other);
     const stolen = { createRequestId, nickname: '바꿈' };
-    await send('POST /timer/character/new', { editKey: mine, body: stolen });
-    await send('POST /timer/import', { editKey: mine, body: { characters: [{ ...newCharacter(), records: {} }, { ...stolen, records: { pianus: NOW } }] } });
+    const answers = [
+      await send('POST /timer/character/new', { editKey: mine, body: stolen }),
+      await send('POST /timer/import', { editKey: mine, body: { characters: [{ ...newCharacter(), records: {} }, { ...stolen, records: { pianus: NOW } }] } }),
+    ];
     expect(await savedData(), '남의 캐릭터가 바뀌었다: 자기 타이머만 고칠 수 있어야 한다').toEqual(before);
+    // 응답 어디에든 남의 캐릭터 번호나 닉네임이 들어 있는지 본다.
+    const leaks = (value: unknown): boolean => {
+      if (Array.isArray(value)) return value.some(leaks);
+      if (value === null || typeof value !== 'object') return value === '남의 캐릭터';
+      return Object.entries(value).some(([key, inner]) => (['id', 'characterId'].includes(key) && inner === characterId) || leaks(inner));
+    };
+    for (const { content } of answers) {
+      expect(leaks(content), '응답에 남의 캐릭터가 들어 있다: 남의 createRequestId만 알아도 그 캐릭터의 닉네임과 기록을 볼 수 있게 된다').toBe(false);
+    }
   });
 
   test('154: 잘못된 이름과 번호를 거절한다', async () => {

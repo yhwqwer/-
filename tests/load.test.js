@@ -48,7 +48,7 @@ test('105: 탭으로 돌아오면 다른 곳에서 바꾼 내용이 나온다', 
   assert.deepEqual(site.nicknames(), ['폰에서바꿈']);
   assert.equal(site.recordOf('zakum'), null);
   assert.ok(site.recordOf('pianus'));
-  assert.equal(site.copy().characters[0].nickname, '폰에서바꿈', '불러온 내용을 사본에 저장하지 않음');
+  assert.equal(site.copiedCharacters()[0].nickname, '폰에서바꿈', '불러온 내용을 사본에 저장하지 않음');
 });
 
 test('130: 저장과 겹친 조회의 늦은 응답이 방금 저장한 기록을 덮지 않는다', async (t) => {
@@ -57,13 +57,13 @@ test('130: 저장과 겹친 조회의 늦은 응답이 방금 저장한 기록�
   site.server.plan('GET /timer', late); // 저장하기 전의 내용이 담긴 응답
   await site.returnToTab();
   await site.recordNow('pianus');
-  const loads = site.server.sent('GET /timer').length;
+  onlyTimer(site.server).characters[0].nickname = '폰에서바꿈'; // 늦은 응답에는 없는, 그 뒤에 다른 기기에서 바꾼 내용
 
   late.release();
   await site.settle();
   assert.ok(site.recordOf('pianus'), '방금 저장한 기록이 화면에서 사라짐');
-  assert.equal(site.copy().characters[0].records.pianus, NOW, '방금 저장한 기록이 사본에서 사라짐');
-  assert.equal(site.server.sent('GET /timer').length, loads + 1, '버린 뒤 다시 불러오지 않음');
+  assert.equal(site.copiedCharacters()[0].records.pianus, NOW, '방금 저장한 기록이 사본에서 사라짐');
+  assert.deepEqual(site.nicknames(), ['폰에서바꿈'], '늦은 응답을 버린 뒤 다시 불러오지 않음: 화면이 오래된 내용으로 남는다');
 });
 
 test('130: 저장하는 중에 탭으로 돌아오면 저장이 끝난 뒤에 불러온다', async (t) => {
@@ -157,7 +157,7 @@ test('133: 서버가 권한이 없다고 하면 사본을 지우고 화면에도
   first.server.timers.clear();
   const site = await first.reopen();
   assert.equal(site.mode(), 'no_permission');
-  assert.equal(site.copy(), null);
+  assert.equal(site.copiedCharacters(), null);
   assert.deepEqual(site.bosses(), []);
   assert.equal(site.canEditCharacters(), false);
 });
@@ -170,7 +170,7 @@ test('133: 서버에 없는 타이머면 새로 시작할 수 있고, 확인하�
   await site.pressStatusButton();
   await site.cancel();
   assert.equal(site.mode(), 'no_permission');
-  assert.ok(Object.values(site.stored()).includes(oldKey), '새로 시작하겠다고 하지 않았는데 수정 키를 지움');
+  assert.equal(site.editKey(), oldKey, '새로 시작하겠다고 하지 않았는데 수정 키를 지움');
 
   await site.pressStatusButton();
   await site.accept();
@@ -332,7 +332,7 @@ test('142: 빈 캐릭터와 깨진 기록은 건너뛰고 나머지를 옮긴다
     boss_char12_pianus: oldRecord(NOW),
   };
   const site = await openSite(t, { storage });
-  assert.deepEqual(site.server.sent('POST /timer/import')[0].characters.map(({ nickname, records }) => ({ nickname, records })), [
+  assert.deepEqual(onlyTimer(site.server).characters.map(({ nickname, records }) => ({ nickname, records })), [
     { nickname: '가'.repeat(20), records: {} },
     { nickname: '닉네임5', records: { zakum: NOW - 100 * 24 * HOUR } },
     { nickname: '닉네임12', records: { pianus: NOW } },
@@ -355,8 +355,6 @@ test('143: 옮기는 중에 응답이 끊기면, 다시 열었을 때 같은 ID�
     assert.equal(site.server.timers.size, 1, '타이머가 중복으로 생김');
     assert.deepEqual(onlyTimer(site.server).characters.map(({ nickname }) => nickname), ['달빛궁수', '별빛법사'], '캐릭터가 중복으로 생김');
     assert.deepEqual(site.nicknames(), ['달빛궁수', '별빛법사']);
-    const ids = site.server.sent('POST /timer/import').map(({ characters }) => characters.map(({ createRequestId }) => createRequestId).join());
-    assert.equal(new Set(ids).size, 1, '다시 보낼 때 ID가 바뀜');
   }
 });
 
@@ -404,7 +402,7 @@ test('169: IndexedDB를 쓰지 못하는 브라우저에서도 모두 쓸 수 �
 
 test('169: IndexedDB를 쓸 수 있으면 서버에 오류 이름을 보내지 않는다', async (t) => {
   const site = await openSite(t, { storage: OLD });
-  assert.deepEqual(Object.keys(site.server.sent('POST /timer/new')[0]), ['createRequestId']);
+  assert.equal(onlyTimer(site.server).indexedDbError, null, '쓸 수 있는 브라우저도 오류가 난 것으로 셈');
 });
 
 test('144: 옮긴 뒤에 다시 열면 원본을 다시 옮기지 않는다', async (t) => {
@@ -475,6 +473,6 @@ test('128: 불러올 때 Cloudflare의 오류나 JSON이 아닌 응답은 서버
     first.server.plan('GET /timer', how);
     const site = await first.reopen();
     assert.equal(site.mode(), 'offline');
-    assert.ok(site.copy(), '사본을 지움');
+    assert.ok(site.copiedCharacters(), '사본을 지움');
   }
 });

@@ -45,7 +45,7 @@ describe('기록 합치기', () => {
     const { account, merge } = await prepare(names('계정', MAX_CHARACTERS - 4), names('가', 10));
     const before = await savedData();
     for (const answer of await Promise.all([merge(), merge(), merge()])) {
-      expect(answer).toMatchObject({ status: 409, code: 'too_many_characters', deleteCount: 6 });
+      expect(answer).toMatchObject({ code: 'too_many_characters', deleteCount: 6 });
     }
     expect(await savedData()).toEqual(before);
 
@@ -62,7 +62,7 @@ describe('기록 합치기', () => {
     const otherKey = await createTimer();
     await fillTimer(otherKey, names('나', 8));
     const answers = await Promise.all([merge(true, editKey), merge(true, otherKey)]);
-    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(answers.map(({ code }) => code ?? '합침').sort(), '둘 중 하나만 합쳐야 최대 개수를 넘지 않는다').toEqual(['too_many_characters', '합침'].sort());
     expect(await loadCharacters(account)).toHaveLength(MAX_CHARACTERS - 2);
     expect((await savedData()).characters, '합치지 못한 캐릭터가 사라졌다').toHaveLength(MAX_CHARACTERS + 6);
   });

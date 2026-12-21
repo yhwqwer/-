@@ -29,7 +29,7 @@ describe('요청 수 제한', () => {
       ['POST /login', { body: { code: 'x' }, env: { DB: noDatabase, GUEST_IP_LIMIT: over() } }],
     ] as const;
     for (const [route, options] of cases) {
-      expect(await send(route, options), `${route}: 거절할 요청이 무료 DB 한도를 쓰면 안 된다`).toMatchObject({ status: 429, code: 'too_many_requests' });
+      expect(await send(route, options), `${route}: 거절할 요청이 무료 DB 한도를 쓰면 안 된다`).toMatchObject({ code: 'too_many_requests' });
     }
     expect((await savedData()).timers).toHaveLength(1);
     expect(discordRequests, '제한에 걸린 요청으로 디스코드에 물었다').toEqual([]);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH } from '../js/timer-rules.js';
 import { BOSSES, answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { FIRST, HOUR, MINUTE, NOW, openSite, shownTime } from './open-site.js';
+import { FIRST, HOUR, MINUTE, NOW, createClock, openSite, shownTime, startServer } from './open-site.js';
 
 const timerOf = (server) => {
   assert.equal(server.timers.size, 1, '타이머가 하나가 아님: 첫 번째 타이머의 기록을 잃는 것을 막기 위한 규칙');
@@ -129,15 +129,15 @@ test('167: 두 탭에서 첫 기록을 함께 남겨도 타이머는 하나만 �
 
 // ── 캐릭터 추가하기 ──
 
-test('102: 처음 저장할 때 타이머를 만들고, 수정 키는 브라우저에만 둔다', async (t) => {
-  const site = await openSite(t);
+test('102, 107: 처음 저장할 때 타이머를 만들고, 수정 키는 브라우저에만 둔다. 격파 시각은 서버의 시각이다', async (t) => {
+  // 기기의 시계가 서버보다 5분 늦다.
+  const site = await openSite(t, { server: startServer(createClock()), clock: { now: NOW - 5 * MINUTE } });
   await site.recordNow('zakum');
-  assert.deepEqual(site.server.saves().map(({ route }) => route), ['POST /timer/new', 'POST /timer/character/new', 'POST /timer/record']);
-  assert.equal(site.server.sent('POST /timer/record')[0].clearedAt, undefined, '격파 완료의 시각을 서버가 아니라 기기의 시계로 정함');
+  assert.deepEqual(savedCharacters(site.server), [{ nickname: FIRST, records: { zakum: NOW } }], '격파 시각을 서버가 아니라 기기의 시계로 정함: 시계가 틀린 기기에서 입장 시각이 어긋나는 것을 막기 위한 규칙');
   assert.ok(site.server.saves().every(({ keepalive }) => keepalive), '저장하는 중에 페이지를 닫으면 요청이 취소됨');
 
   const [editKey] = site.server.timers.keys();
-  assert.ok(Object.values(site.stored()).includes(editKey), '수정 키를 저장하지 않음: 다시 열면 타이머를 잃는다');
+  assert.equal(site.editKey(), editKey, '수정 키를 저장하지 않음: 다시 열면 타이머를 잃는다');
   assert.ok(!site.document.documentElement.outerHTML.includes(editKey) && !site.window.location.href.includes(editKey), '수정 키가 화면이나 주소에 드러남');
 });
 
@@ -168,7 +168,7 @@ test('103: 서버가 확인하기 전에는 추가한 캐릭터를 보여주지 
   late.release();
   await site.settle();
   assert.deepEqual(site.nicknames(), ['달빛궁수', '별빛법사']);
-  assert.deepEqual(site.copy().characters.map(({ nickname }) => nickname), ['달빛궁수', '별빛법사'], '저장된 캐릭터가 사본에 없음');
+  assert.deepEqual(site.copiedCharacters().map(({ nickname }) => nickname), ['달빛궁수', '별빛법사'], '저장된 캐릭터가 사본에 없음');
   assert.equal(site.canAdd(), true);
 });
 
@@ -271,7 +271,6 @@ test('003: 서버가 확인하기 전에는 기록을 바꾸지 않고, 다시 �
     const site = await openSaved(t);
     site.clock.now += HOUR;
     const before = site.recordOf('zakum');
-    const label = site.recordLabel('zakum');
     const late = hold();
     site.server.plan(route, late);
     await act(site);
@@ -279,17 +278,17 @@ test('003: 서버가 확인하기 전에는 기록을 바꾸지 않고, 다시 �
 
     assert.deepEqual(site.recordOf('zakum'), before, '저장되기 전에 화면이 바뀜: 저장에 실패한 기록을 저장된 줄 아는 것을 막기 위한 규칙');
     assert.equal(site.canRecord('zakum'), false, '기다리는 동안 다시 누를 수 있음');
-    assert.notEqual(site.recordLabel('zakum'), label, '저장하는 중인 것을 알 수 없음');
+    assert.equal(site.isSaving('zakum'), true, '저장하는 중인 것을 알 수 없음');
     assert.equal(site.canRecord('pianus'), true, '다른 보스까지 누를 수 없음');
-    assert.equal(site.copy().characters[0].records.zakum, NOW);
+    assert.equal(site.copiedCharacters()[0].records.zakum, NOW);
 
     late.release();
     await site.settle();
     assert.equal(site.server.sent(route).length, 1, '요청을 두 번 보냄');
     assert.equal(site.recordOf('zakum')?.clear ?? null, expected && shownTime(expected));
-    assert.equal(site.copy().characters[0].records.zakum ?? null, expected, '저장된 내용이 사본에 없음');
+    assert.equal(site.copiedCharacters()[0].records.zakum ?? null, expected, '저장된 내용이 사본에 없음');
     assert.equal(site.canRecord('zakum'), true);
-    assert.equal(site.recordLabel('zakum'), label);
+    assert.equal(site.isSaving('zakum'), false);
   }
 });
 
@@ -351,10 +350,10 @@ test('113: 닉네임 변경과 지우기는 화면에 바로 반영하고, 사�
   site.server.plan('POST /timer/character/rename', lateName);
   await site.rename();
   assert.deepEqual(site.nicknames(), ['별빛법사']);
-  assert.equal(site.copy().characters[0].nickname, '달빛궁수', '확인되지 않은 닉네임이 사본에 남음');
+  assert.equal(site.copiedCharacters()[0].nickname, '달빛궁수', '확인되지 않은 닉네임이 사본에 남음');
   lateName.release();
   await site.settle();
-  assert.equal(site.copy().characters[0].nickname, '별빛법사');
+  assert.equal(site.copiedCharacters()[0].nickname, '별빛법사');
   assert.equal(timerOf(site.server).characters[0].nickname, '별빛법사');
 
   const lateDelete = hold();
@@ -362,10 +361,10 @@ test('113: 닉네임 변경과 지우기는 화면에 바로 반영하고, 사�
   await site.askDelete();
   await site.accept();
   assert.ok(!site.nicknames().includes('별빛법사'));
-  assert.equal(site.copy().characters.length, 1, '확인되지 않았는데 사본에서 지움');
+  assert.equal(site.copiedCharacters().length, 1, '확인되지 않았는데 사본에서 지움');
   lateDelete.release();
   await site.settle();
-  assert.deepEqual(site.copy().characters, []);
+  assert.deepEqual(site.copiedCharacters(), []);
   assert.deepEqual(timerOf(site.server).characters, []);
   assert.deepEqual(site.nicknames(), [FIRST]);
   assert.equal(site.recordOf('zakum'), null, '지운 캐릭터의 기록이 남음');

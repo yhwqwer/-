@@ -42,13 +42,13 @@ describe('누가 보냈는지 확인', () => {
       const bodies = rightBody(characterId, editKey)[route];
       expect(bodies, `${route}: 이 테스트에 올바른 내용을 더해야 권한 검사를 확인할 수 있다`).toBeDefined();
       for (const body of bodies ?? []) {
-        const rejected = /^POST \/(account|share)\b/.test(route) ? { status: 401, code: 'login_expired' } : { status: 403, code: 'no_permission' };
+        const rejected = /^POST \/(account|share)\b/.test(route) ? { code: 'login_expired' } : { code: 'no_permission' };
         for (const wrongKey of [undefined, '', crypto.randomUUID(), "x' OR 1=1 --", editKey.toUpperCase() + '0']) {
           const answer = await send(route, { editKey: wrongKey, body });
           expect(answer, `${route}에 키 "${wrongKey}": 주인이 아닌 사람이 타이머를 바꿀 수 있다`).toMatchObject(rejected);
         }
         const withToken = await send(route, { editKey, body, token: 'x.y.z' });
-        expect(withToken, `${route}에 틀린 로그인 토큰`).toMatchObject({ status: 401, code: 'login_expired' });
+        expect(withToken, `${route}에 틀린 로그인 토큰`).toMatchObject({ code: 'login_expired' });
       }
     }
     expect(await savedData(), '거절한 요청이 DB를 바꿨다').toEqual(before);

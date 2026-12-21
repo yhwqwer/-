@@ -63,6 +63,7 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
   function showButtons(card, { saving, savingFirst, mode, page, unsaved }) {
     card.buttons.hidden = page.kind !== 'mine' || (mode !== 'ready' && mode !== 'loading');
     card.recordNow.textContent = saving ? '⏳ 저장 중...' : '⚔️ 지금 격파 완료';
+    card.recordNow.setAttribute('aria-busy', String(saving));
     for (const button of [card.recordNow, card.recordAt, card.reset]) button.disabled = saving || savingFirst || mode !== 'ready';
     if (unsaved) card.reset.disabled = true; // 서버에 없어서 지울 기록이 없다
   }

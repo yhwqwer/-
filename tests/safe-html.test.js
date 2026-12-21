@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { BOSSES } from './fake-server.js';
-import { NOW, createClock, openSite, startServer } from './open-site.js';
+import { NOW, createClock, loggedInAs, openSite, startServer, usingTimer } from './open-site.js';
 
 const root = new URL('../', import.meta.url);
 const sourceFiles = [
@@ -111,7 +111,7 @@ test('001: 서버에서 불러온 닉네임이 글자로만 보인다', async (t
   const server = startServer(createClock());
   const characters = ATTACKS.map((nickname, i) => ({ id: i + 1, createRequestId: crypto.randomUUID(), nickname, records: { zakum: NOW } }));
   server.timers.set('수정 키', { characters });
-  const site = await openAndWatch(t, { server, storage: { 'bossTimer.editKey': '수정 키' } });
+  const site = await openAndWatch(t, { server, storage: usingTimer('수정 키') });
 
   for (const [i, attack] of ATTACKS.entries()) {
     await site.select(i);
@@ -141,7 +141,7 @@ test('001: 디스코드 이름과 프로필 사진 주소가 글자로만 들어
   for (const attack of ATTACKS) {
     const server = startServer(createClock());
     server.accounts.set('me', { name: attack, avatarUrl: attack, version: 1, characters: [] });
-    const site = await openAndWatch(t, { server, storage: { 'bossTimer.login': JSON.stringify({ id: 'id', token: 'me/1' }) } });
+    const site = await openAndWatch(t, { server, storage: loggedInAs('me') });
     await site.openProfile();
     assertShown(site, attack);
     assertSafe(site);

@@ -20,6 +20,7 @@ export function createShareBar({ document, onShare, onOpenList }) {
     button.hidden = !isShown;
     button.disabled = isDisabled;
     button.classList.toggle('is-waiting', isWaiting);
+    button.setAttribute('aria-busy', String(isWaiting));
     button.title = name;
     button.setAttribute('aria-label', name);
   }
@@ -76,10 +77,12 @@ export function createShareModals({ document, modal }) {
         try {
           await copy(share.inviteUrl);
           message.textContent = '초대 링크를 복사했어요. 보여줄 사람에게 보내 주세요.';
+          message.dataset.kind = 'copied';
         } catch {
           linkInput.focus();
           linkInput.select();
           message.textContent = '복사하지 못했어요. 위의 링크를 직접 복사해 주세요.';
+          message.dataset.kind = 'copy_failed';
         }
       });
       copyButton.autofocus = true; // 이름 입력란이 먼저 선택되면 폰에서 키보드가 올라온다
@@ -113,6 +116,7 @@ export function createShareModals({ document, modal }) {
       async function run(change, done) {
         const controls = [nameInput, saveName, copyButton, inviteButton, resetButton];
         message.textContent = '⏳ 저장 중...';
+        message.dataset.kind = 'saving';
         for (const control of controls) control.disabled = true;
         const { content: changed, mustClose } = await change();
         for (const control of controls) control.disabled = false;
@@ -122,6 +126,7 @@ export function createShareModals({ document, modal }) {
         }
         const isSame = !changed || (changed.inviteUrl === share.inviteUrl && changed.name === share.name);
         message.textContent = isSame ? '' : done;
+        message.dataset.kind = isSame ? '' : 'saved';
         if (changed) share = changed;
         show();
       }

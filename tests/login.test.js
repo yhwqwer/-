@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_CHARACTERS } from '../js/timer-rules.js';
 import { answer, down, hold, lost, reject, silent } from './fake-server.js';
-import { FIRST, NOW, SITE, fillStorage, openSite } from './open-site.js';
+import { FIRST, HOUR, NOW, SITE, fillStorage, openSite } from './open-site.js';
 
 const LOST = '로그인하지 않고 쓰던 기록을 잃는 것을 막기 위한 규칙';
-const EDIT_KEY = 'bossTimer.editKey';
 
 const makeCharacters = (count, name, firstId) => Array.from({ length: count }, (_, i) => (
   { id: firstId + i, createRequestId: crypto.randomUUID(), nickname: `${name}${i + 1}`, records: { zakum: NOW } }
@@ -41,7 +40,7 @@ test('201: 처음 로그인하면 이 브라우저의 타이머가 묻지 않고
   assert.deepEqual(site.nicknames(), ['달빛궁수'], LOST);
   assert.ok(site.recordOf('zakum'), LOST);
   assert.equal(site.canRecord('zakum'), true);
-  assert.equal(site.stored()[EDIT_KEY], undefined, '옮긴 뒤에도 수정 키가 남음: 로그인이 풀렸을 때 예전 기록이 나와 알아차리기 어려운 것을 막기 위한 규칙');
+  assert.equal(site.editKey(), null, '옮긴 뒤에도 수정 키가 남음: 로그인이 풀렸을 때 예전 기록이 나와 알아차리기 어려운 것을 막기 위한 규칙');
 
   const again = await site.reopen();
   assert.deepEqual(again.nicknames(), ['달빛궁수']);
@@ -58,14 +57,14 @@ test('211, 214: identify만 요청하고, 돌아온 state가 다르면 로그인
   assert.equal(sent.searchParams.get('scope'), 'identify');
   assert.equal(sent.searchParams.get('redirect_uri'), SITE);
 
-  const before = first.stored();
+  const before = first.editKey();
   for (const state of ['남의 state', '']) {
     const site = await first.returnFromDiscord({ code: 'other', state });
     assert.deepEqual(site.server.sent('POST /login'), [], '다른 사람이 만든 링크로 로그인됨: 남의 계정에 내 기록을 남기게 하는 공격(CSRF)을 막기 위한 규칙');
     assert.equal(site.modalKind(), 'login');
     assert.equal(site.window.location.href, SITE, '코드가 주소에 남음');
     assert.deepEqual(site.nicknames(), ['달빛궁수']);
-    assert.equal(site.stored()[EDIT_KEY], before[EDIT_KEY]);
+    assert.equal(site.editKey(), before);
     // 로그인을 시작하지 않은 브라우저에서 남이 만든 링크를 열 때
     assert.deepEqual((await site.reopen({ address: '?code=other' })).server.sent('POST /login'), []);
   }
@@ -92,12 +91,12 @@ test('207: 로그인하는 동안 로딩 화면을 보여주고, 탭으로 돌�
   await first.start('달빛궁수');
   const late = hold();
   first.server.plan('POST /login', late);
-  const loads = first.server.sent('GET /timer').length;
   const site = await first.logIn('me');
   assert.equal(site.isMoving(), true);
   assert.equal(site.canEditCharacters(), false);
   await site.returnToTab();
-  assert.equal(site.server.sent('GET /timer').length, loads, '옮기는 중인 수정 키로 불러옴: 타이머가 없다고 잘못 알리는 것을 막기 위한 규칙');
+  assert.equal(site.mode(), 'logging_in', '옮기는 중인 수정 키로 불러옴: 타이머가 없다고 잘못 알리는 것을 막기 위한 규칙');
+  assert.ok(site.copiedCharacters(), '옮기는 중에 사본을 지움');
 
   late.release();
   await site.settle();
@@ -118,7 +117,7 @@ test('208, 219: 로그인하지 못하면 다시 보내지 않고 로그인 모�
     assert.equal(site.server.sent('POST /login').length, 1, '자동으로 다시 보냄: 디스코드의 코드는 한 번만 쓸 수 있음');
     assert.equal(site.modalKind(), 'login');
     assert.equal(site.loginFailure(), kind);
-    assert.equal(site.stored()[EDIT_KEY], first.stored()[EDIT_KEY], LOST);
+    assert.equal(site.editKey(), first.editKey(), LOST);
     assert.deepEqual(site.nicknames(), ['달빛궁수']);
     await site.pressEscape();
     assert.equal(site.canRecord('zakum'), true, '로그인하지 못했는데 계속 쓸 수 없음');
@@ -134,7 +133,7 @@ test('204: 옮겼지만 응답을 받지 못했으면, 다시 로그인했을 �
   await failed.pressEscape();
   const site = await failed.logIn('me');
   assert.deepEqual(site.nicknames(), ['달빛궁수'], LOST);
-  assert.equal(site.stored()[EDIT_KEY], undefined);
+  assert.equal(site.editKey(), null);
 });
 
 test('241: 한쪽에만 캐릭터가 있으면 묻지 않는다', async (t) => {
@@ -159,7 +158,7 @@ test('202, 242: 양쪽에 캐릭터가 있으면 고를 때까지 묻고, 고르
     await site.pressOutside();
     await site.pressEscape();
     assert.equal(site.modalKind(), 'merge', '고르지 않았는데 닫힘');
-    assert.ok(site.stored()[EDIT_KEY], LOST);
+    assert.ok(site.editKey(), LOST);
     assert.equal(guestTimer(site.server).characters.length, 1);
     assert.equal(site.server.accounts.get('me').characters.length, 2);
   }
@@ -187,8 +186,8 @@ test('203: 합치면 양쪽의 캐릭터가 모두 나오고, 다시 열어도 �
   assert.equal(site.modalKind(), null);
   assert.equal(site.nicknames().length, MAX_CHARACTERS);
   assert.ok(site.nicknames().includes('브라우저1'), LOST);
-  assert.equal(site.stored()[EDIT_KEY], undefined);
-  assert.equal(site.copy().characters.length, MAX_CHARACTERS);
+  assert.equal(site.editKey(), null);
+  assert.equal(site.copiedCharacters().length, MAX_CHARACTERS);
   assert.equal((await site.reopen()).modalKind(), null);
 });
 
@@ -202,6 +201,48 @@ test('210: 합치지 않으면 이 브라우저의 기록을 지우고, 로그�
   assert.equal(site.mode(), 'ready');
 });
 
+test('144, 210: 예전 형식 기록이 있는 브라우저에서 로그인한 뒤 로그아웃하거나 로그인이 풀려도, 예전 기록을 다시 옮기지 않는다', async (t) => {
+  const AGAIN = '브라우저에 남겨 둔 예전 형식 기록을 다시 옮김: 합치지 않기로 한 캐릭터가 되살아나거나, 계정으로 옮긴 캐릭터가 두 벌 생기는 것을 막기 위한 규칙';
+  // 서버를 쓰기 전의 사이트가 쓰던 이름이다. 바뀌면 안 되므로 코드에서 가져오지 않고 직접 적는다.
+  const old = {
+    nick_char1: '달빛궁수',
+    boss_char1_zakum: JSON.stringify({ clearTime: NOW - HOUR, respawnTime: NOW + 23 * HOUR }),
+    nick_char3: '별빛법사',
+  };
+  const choices = [
+    { how: '합치지 않기', account: 1, choose: (site) => site.dropMerge(), inAccount: ['계정1'] },
+    { how: '계정으로 옮기기', account: 0, choose: async () => {}, inAccount: ['달빛궁수', '별빛법사'] },
+  ];
+  for (const { how, account, choose, inAccount } of choices) {
+    for (const leave of ['로그아웃', '로그인이 풀림']) {
+      const what = `${how} → ${leave}`;
+      const imported = await openSite(t, { storage: old });
+      assert.deepEqual(imported.nicknames(), ['달빛궁수', '별빛법사'], what);
+      imported.server.accounts.set('me', accountWith(account));
+      const site = await imported.logIn('me');
+      await choose(site);
+      assert.deepEqual(site.nicknames(), inAccount, what);
+
+      let last = site;
+      if (leave === '로그아웃') {
+        await site.logOut();
+      } else {
+        site.server.accounts.get('me').version += 1; // 다른 기기에서 "모든 기기에서 로그아웃"을 눌렀다
+        const expired = await site.reopen();
+        assert.equal(expired.mode(), 'login_expired', what);
+        assert.deepEqual(expired.nicknames(), [], `${what}: ${AGAIN}`);
+        await expired.pressStatusButton(1); // 로그아웃
+        last = expired;
+      }
+      const reopened = await last.reopen();
+      assert.deepEqual(reopened.nicknames(), [FIRST], `${what}: ${AGAIN}`);
+      assert.equal(reopened.server.sent('POST /timer/import').length, 1, `${what}: ${AGAIN}`);
+      assert.deepEqual(reopened.server.accounts.get('me').characters.map(({ nickname }) => nickname), inAccount, `${what}: 계정의 기록이 바뀜`);
+      for (const [key, value] of Object.entries(old)) assert.equal(reopened.stored()[key], value, `${what}: 브라우저의 원본(${key})이 바뀜: 기존 유저의 기록이 사라지는 것을 막기 위한 규칙`);
+    }
+  }
+});
+
 test('합치지 못하면 이유를 알리며 다시 묻고, 수정 키를 지우지 않는다', async (t) => {
   for (const how of [[down, down], [reject('too_many_requests')]]) {
     const site = await logInWith(t, { guest: 1, account: 1 });
@@ -209,7 +250,7 @@ test('합치지 못하면 이유를 알리며 다시 묻고, 수정 키를 지�
     await site.accept();
     assert.equal(site.modalKind(), 'merge');
     assert.ok(site.loginFailure(), '왜 다시 묻는지 알 수 없음');
-    assert.ok(site.stored()[EDIT_KEY], LOST);
+    assert.ok(site.editKey(), LOST);
     await site.accept();
     assert.deepEqual(site.nicknames(), ['계정1', '브라우저1']);
   }
@@ -221,21 +262,22 @@ test('247: 합치면 최대 개수를 넘을 때, 지울 때마다 남은 개수
   const site = await first.reopen();
   assert.equal(site.modalKind(), 'merge_too_many', '다시 열었더니 합치지 않은 것을 알 수 없음');
   assert.equal(site.canMerge(), false);
-  assert.ok(site.modalText().includes('2개를 지우면'), '몇 개를 지워야 하는지 알 수 없음');
+  assert.equal(site.modalCount(), 2, '몇 개를 지워야 하는지 알 수 없음');
   await site.accept(); // 캐릭터 지우러 가기
   assert.equal(site.modalKind(), null);
-  assert.ok(site.statusText().includes('2개를 더'));
+  assert.equal(site.statusCount(), 2);
 
   await site.askDelete();
   await site.accept();
-  assert.ok(site.statusText().includes('1개를 더'));
-  assert.equal(site.statusButtons(), 1, '다 지우지 않았는데 합칠 수 있음');
+  assert.equal(site.statusCount(), 1, '지울 때마다 남은 개수가 줄지 않음');
+  assert.deepEqual(site.statusActions(), ['choose_merge'], '다 지우지 않았는데 합칠 수 있음');
   await site.askDelete();
   await site.accept();
-  assert.equal(site.statusButtons(), 2);
+  assert.equal(site.statusCount(), null);
+  assert.deepEqual(site.statusActions(), ['merge', 'choose_merge'], '다 지웠는데 합칠 수 없음');
   await site.pressStatusButton(); // 합치기
   assert.equal(site.nicknames().length, MAX_CHARACTERS);
-  assert.equal(site.statusButtons(), 0);
+  assert.deepEqual(site.statusActions(), []);
   assert.equal(site.server.timers.size, 0);
 });
 
@@ -244,7 +286,7 @@ test('247: 모달을 띄워 둔 사이에 다른 기기에서 추가해 거절�
   site.server.accounts.get('me').characters.push(...makeCharacters(1, '폰', 2000));
   await site.accept();
   assert.equal(site.modalKind(), 'merge_too_many');
-  assert.ok(site.modalText().includes('1개를 지우면'));
+  assert.equal(site.modalCount(), 1, '서버가 알려준 개수가 아님');
   assert.ok(site.nicknames().includes('폰1'), '최신 내용을 불러오지 않음');
   assert.equal((await site.reopen()).modalKind(), 'merge_too_many');
   assert.equal(site.server.sent('POST /account/merge').length, 1, '거절된 것을 다시 보냄');
@@ -252,7 +294,7 @@ test('247: 모달을 띄워 둔 사이에 다른 기기에서 추가해 거절�
   await site.accept();
   await site.pressStatusButton(); // 미뤄 둔 뒤에도 합치지 않기를 고를 수 있다
   await site.dropMerge();
-  assert.equal(site.statusButtons(), 0);
+  assert.deepEqual(site.statusActions(), []);
   assert.equal(site.server.timers.size, 0);
 });
 
@@ -261,7 +303,7 @@ test('247: 사이트가 센 개수로는 합칠 수 있어도, 서버가 거절�
   site.server.plan('POST /account/merge', reject('too_many_characters', { deleteCount: 5 }));
   await site.accept();
   assert.equal(site.modalKind(), 'merge_too_many');
-  assert.ok(site.modalText().includes('5개를 지우면'));
+  assert.equal(site.modalCount(), 5, '서버가 알려준 개수가 아님');
 });
 
 test('249: 합쳤지만 응답을 받지 못했으면, 이미 합친 캐릭터를 또 세어 지우라고 하지 않는다', async (t) => {
@@ -283,9 +325,9 @@ test('249: 합쳤지만 응답을 받지 못했으면, 이미 합친 캐릭터�
   await closed.accept();
   const reopened = await closed.reopen();
   assert.equal(reopened.modalKind(), null, MISCOUNT);
-  assert.equal(reopened.statusButtons(), 0);
+  assert.deepEqual(reopened.statusActions(), []);
   assert.equal(reopened.nicknames().length, half * 2);
-  assert.equal(reopened.stored()[EDIT_KEY], undefined);
+  assert.equal(reopened.editKey(), null);
 });
 
 test('로그인하는 동안 다른 탭에서 만든 타이머는 로그아웃하면 다시 나온다', async (t) => {
@@ -403,7 +445,7 @@ test('첫 타이머를 만드는 중에 로그인하면, 수정 키를 받은 �
   late.release();
   await site.settle();
   assert.ok(site.sentTo());
-  assert.ok(site.stored()[EDIT_KEY]);
+  assert.ok(site.editKey());
 });
 
 test('209: 로그인 중에는 서버의 데이터로 덮어쓰고, 응답을 받지 못하면 덮어쓰지 않는다', async (t) => {
@@ -412,11 +454,11 @@ test('209: 로그인 중에는 서버의 데이터로 덮어쓰고, 응답을 �
   first.server.planAll(down);
   const site = await first.reopen();
   assert.deepEqual(site.nicknames(), ['계정1']);
-  assert.equal(site.copy().characters[0].nickname, '계정1');
+  assert.equal(site.copiedCharacters()[0].nickname, '계정1');
   site.server.planAll(null);
   await site.returnToTab();
   assert.deepEqual(site.nicknames(), ['폰에서바꿈']);
-  assert.equal(site.copy().characters[0].nickname, '폰에서바꿈');
+  assert.equal(site.copiedCharacters()[0].nickname, '폰에서바꿈');
 });
 
 test('217: 서버가 새 토큰을 주면 바꿔 저장하고, 그 사이에 로그아웃했으면 저장하지 않는다', async (t) => {
@@ -452,7 +494,7 @@ test('로그인이 풀리면 기록을 치우고 알린다. 다시 로그인하�
     }
     assert.equal(first.mode(), 'login_expired', '빈 타이머로 보임: 기록이 모두 사라진 줄 아는 것을 막기 위한 규칙');
     assert.deepEqual(first.nicknames(), []);
-    assert.equal(first.copy(), null);
+    assert.equal(first.copiedCharacters(), null);
     assert.equal((await first.reopen()).mode(), 'login_expired');
 
     assert.deepEqual((await first.logIn('me')).nicknames(), ['계정1']);

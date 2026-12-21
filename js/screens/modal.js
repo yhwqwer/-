@@ -9,7 +9,8 @@ export function createModal({ document }) {
   // buttons의 note: 버튼 위에 적는 설명   icon: 글자 앞에 넣는 그림
   // content 안에 버튼이 있으면 buttons를 비워도 된다.
   // canClose가 false면 버튼을 눌러야만 닫힌다. closable이 true면 ✕와 바깥 누르기로도 닫는다 (S-13).
-  function open({ kind, title, text }, buttons, { canClose = true, closable = false, content = [] } = {}) {
+  // count: 안내에 담긴 수. 화면에는 글자로 보이고, 테스트는 data-count로 읽는다.
+  function open({ kind, title, text, count }, buttons, { canClose = true, closable = false, content = [] } = {}) {
     return new Promise((resolve) => {
       let answer = null;
       const dialog = makeElement(document, 'dialog', 'modal',
@@ -35,6 +36,7 @@ export function createModal({ document }) {
         });
       }
       dialog.dataset.kind = kind;
+      if (count !== undefined) dialog.dataset.count = String(count);
       dialog.addEventListener('close', () => {
         // Esc를 연달아 누르면 브라우저가 cancel 없이 닫을 때가 있다.
         if (answer === null && !canClose) return dialog.showModal();

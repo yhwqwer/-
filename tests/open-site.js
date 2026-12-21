@@ -15,6 +15,18 @@ export const FIRST = '닉네임'; // 저장된 캐릭터가 없을 때 보여주
 export const SITE = 'https://example.test/-/';
 export const NOW = new Date('2026-12-20T12:00:00').getTime();
 
+// 사이트가 브라우저에 적는 값의 이름과 모양은 여기에만 둔다. 바뀌면 여기만 고친다.
+// 서버를 쓰기 전의 기록(nick_char1, boss_char1_zakum)은 바뀌면 안 되는 이름이라 테스트마다 그대로 적는다.
+const EDIT_KEY = 'bossTimer.editKey';
+const GUEST_KEY = 'bossTimer.guestKey';
+const LOGIN = 'bossTimer.login';
+const COPY = 'bossTimer.copy';
+const loginValue = (code) => JSON.stringify({ id: `${code}의 로그인`, token: `${code}/1` });
+// code(가짜 서버의 디스코드 코드)로 이미 로그인해 둔 브라우저에 저장된 값
+export const loggedInAs = (code) => ({ [LOGIN]: loginValue(code) });
+// 이 수정 키의 타이머를 쓰던 브라우저에 저장된 값
+export const usingTimer = (editKey) => ({ [EDIT_KEY]: editKey });
+
 let pages;
 // 폴더 이름 → 페이지. 첫 주소는 빈 글자다.
 async function buildPages() {
@@ -99,7 +111,17 @@ export async function openSite(t, { storage = {}, clock = createClock(), server 
 
   const site = {
     window, document: window.document, server, clock, repeating, settle, pass, stored,
-    copy: () => JSON.parse(window.localStorage.getItem('bossTimer.copy')),
+    // 브라우저에 둔 사본의 캐릭터. 사본이 없으면 null
+    copiedCharacters: () => JSON.parse(window.localStorage.getItem(COPY))?.characters ?? null,
+    editKey: () => window.localStorage.getItem(EDIT_KEY), // 이 브라우저의 수정 키. 없으면 null
+    guestKey: () => window.localStorage.getItem(GUEST_KEY), // 로그인하지 않고 공유받을 때 쓰는 읽기 키. 없으면 null
+    // 다른 탭에서 로그인하거나(code), 로그아웃한(null) 것처럼 저장 공간을 바꾼다.
+    changeLoginInOtherTab(code) {
+      if (code === null) window.localStorage.removeItem(LOGIN);
+      else window.localStorage.setItem(LOGIN, loginValue(code));
+    },
+    // 다른 탭이 읽기 키를 만든 것처럼 저장 공간을 바꾼다.
+    setGuestKeyInOtherTab: (guestKey) => window.localStorage.setItem(GUEST_KEY, guestKey),
     reloads: () => reloads,
     sentTo: () => sentTo, // 디스코드나 다른 타이머로 보낸 주소. 보내지 않았으면 null
     address: () => window.location.href.slice(SITE.length), // 사이트 주소 뒤에 붙는 부분
@@ -213,7 +235,11 @@ function makeUi(document, settle) {
     canEditCharacters: () => ['change-nickname', 'delete-character'].some((id) => isVisible(document.getElementById(id)) && !document.getElementById(id).disabled),
 
     mode: () => document.getElementById('timer-status').dataset.mode,
-    statusButtons: () => [...document.querySelectorAll('.status-button')].length,
+    // 안내에 있는 버튼의 종류 (notices.js의 action). 예: ['merge', 'choose_merge']
+    statusActions: () => [...document.querySelectorAll('.status-button')].map((button) => button.dataset.action),
+    // 안내에 담긴 수. 미뤄 둔 합치기에서는 더 지워야 하는 캐릭터 수다. 없으면 null
+    statusCount: () => numberOf(document.getElementById('timer-status').dataset.count),
+    hasStatusNotice: () => isVisible(document.querySelector('.status-notice')),
     pressStatusButton: (index = 0) => click(document.querySelectorAll('.status-button')[index]), // 다시 시도, 새로 시작하기, 로그인, 합치기
 
     canLogIn: () => isVisible(document.querySelector('.btn-login')),
@@ -245,6 +271,7 @@ function makeUi(document, settle) {
     shown: () => ({ name: modal().querySelector('input').value, link: modal().querySelector('.share-link').value }),
     typeTimerName(name) {
       const input = modal().querySelector('input');
+      if (input.disabled) return; // 누를 수 없는 입력란에는 쓸 수 없다
       input.value = name;
       input.dispatchEvent(new document.defaultView.Event('input'));
     },
@@ -257,6 +284,7 @@ function makeUi(document, settle) {
     // 보고 있는 공유받은 타이머의 이름. 내 타이머면 null
     sharedName: () => (isVisible(document.getElementById('shared-title')) ? document.querySelector('.shared-name').textContent : null),
     canOpenList: () => isVisible(document.getElementById('open-timer-list')),
+    isListBusy: () => document.getElementById('open-timer-list').getAttribute('aria-busy') === 'true', // 목록의 요청을 기다리는 중
     askList: () => click(document.getElementById('open-timer-list')),
     listed: () => [...modal().querySelectorAll('.timer-choice')].slice(1).map((button) => button.title), // 공유받은 타이머의 이름
     openListed: (name) => click([...modal().querySelectorAll('.timer-choice')].find((button) => button.title === name)),
@@ -281,8 +309,12 @@ function makeUi(document, settle) {
       const message = card(bossId).querySelector('.save-message');
       return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
     },
-    recordLabel: (bossId) => card(bossId).querySelector('.btn-primary').textContent,
+    isSaving: (bossId) => card(bossId).querySelector('.btn-primary').getAttribute('aria-busy') === 'true',
     modalKind: () => modal()?.dataset.kind ?? null,
+    // 창에 담긴 수. 합치기에서는 지워야 하는 캐릭터 수, 공유 초기화에서는 볼 수 없게 되는 사람 수다. 없으면 null
+    modalCount: () => numberOf(modal()?.dataset.count),
+    // 공유 모달 아래에 보이는 안내의 종류: 'copied', 'copy_failed', 'saving', 'saved'. 없으면 null
+    shareMessage: () => modal().querySelector('.share-message').dataset.kind || null,
     modalText: () => modal().textContent,
     statusText: () => document.getElementById('timer-status').textContent,
     accept: () => click(modal().querySelector('button')),
@@ -293,6 +325,8 @@ function makeUi(document, settle) {
     },
   };
 }
+
+const numberOf = (text) => (text === undefined ? null : Number(text));
 
 function toLocalText(time) {
   const local = new Date(time);

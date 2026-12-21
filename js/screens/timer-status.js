@@ -18,7 +18,11 @@ export function createTimerStatus({ document, now, actions }) {
       return [makeElement(document, 'div', 'status-loading', dots, '타이머를 불러오고 있어요')];
     }
     if (!notice) return [];
-    const buttons = (notice.buttons ?? []).map(({ label, action }) => makeButton(document, 'btn-manual status-button', label, () => actions[action]()));
+    const buttons = (notice.buttons ?? []).map(({ label, action }) => {
+      const button = makeButton(document, 'btn-manual status-button', label, () => actions[action]());
+      button.dataset.action = action;
+      return button;
+    });
     return [makeElement(document, 'div', 'status-notice',
       makeElement(document, 'div', 'status-title', notice.title),
       ...(notice.todo ? [makeElement(document, 'div', 'status-todo', notice.todo)] : []),
@@ -36,6 +40,8 @@ export function createTimerStatus({ document, now, actions }) {
       if (status === shown) return;
       shown = status;
       container.dataset.mode = state.mode;
+      if (notice?.count === undefined) delete container.dataset.count;
+      else container.dataset.count = String(notice.count);
       container.replaceChildren(...makeContent(state, notice));
     },
   };

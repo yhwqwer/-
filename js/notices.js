@@ -148,6 +148,7 @@ export function mergeQuestion({ guest, account, toDelete }) {
   if (toDelete > 0) {
     return {
       kind: 'merge_too_many',
+      count: toDelete,
       title: '캐릭터가 너무 많아서 합칠 수 없어요',
       text: `${counts}가 있어요. ${toDelete}개를 지우면 합칠 수 있어요.`,
       later: { label: '캐릭터 지우러 가기' },
@@ -213,6 +214,7 @@ export const shareNotes = (count) => ({
 
 export const resetShareQuestion = (count) => ({
   kind: 'reset_share',
+  count,
   title: `${count}명이 더 이상 볼 수 없게 돼요`,
   text: '예전 링크도 모두 막혀요. 다시 보여주려면 새 초대 링크를 보내야 해요.',
   yes: '공유 전체 초기화',
@@ -245,7 +247,7 @@ export const leaveQuestion = ({ name }) => ({
 // 합치기를 미뤄 두고 캐릭터를 지우는 동안 보여준다 (5.3).
 function postponedMergeNotice(guestCount, toDelete) {
   return toDelete > 0
-    ? { title: '아직 기록을 합치지 않았어요', text: `${toDelete}개를 더 지우면 이 브라우저의 캐릭터 ${guestCount}개를 합칠 수 있어요.`, buttons: [CHOOSE_MERGE] }
+    ? { count: toDelete, title: '아직 기록을 합치지 않았어요', text: `${toDelete}개를 더 지우면 이 브라우저의 캐릭터 ${guestCount}개를 합칠 수 있어요.`, buttons: [CHOOSE_MERGE] }
     : { title: '이제 기록을 합칠 수 있어요', text: `이 브라우저의 캐릭터 ${guestCount}개를 계정에 더해요.`, buttons: [MERGE, CHOOSE_MERGE] };
 }
 
