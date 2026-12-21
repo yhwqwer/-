@@ -256,6 +256,21 @@ test('151, 152: 서버에서 바꾼 보스 이름, 순서, 쿨타임이 코드�
   assert.equal(site.repeating.size, 1, '화면을 바꿀 때마다 1초마다 실행하는 타이머가 쌓임');
 });
 
+test('160: 쿨타임이 1일보다 긴 보스만 입장 가능 시각에 요일이 붙는다', async (t) => {
+  const site = await openWithRecord(t);
+  await site.recordNow('pianus');
+  const [, pianus, zakum] = BOSSES;
+  const weekday = (time) => '일월화수목금토'[new Date(time).getDay()];
+
+  assert.equal(site.weekdayOf('zakum'), null, '쿨타임이 1일인 보스에 요일이 붙음');
+  assert.ok(site.weekdayOf('pianus')?.includes(weekday(NOW + pianus.cooldownMinutes * MINUTE)), '1일보다 긴 보스에 맞는 요일이 붙지 않음: 다음 입장이 무슨 요일인지 바로 알 수 없음');
+  assert.equal(site.recordOf('pianus').respawn, shownTime(NOW + pianus.cooldownMinutes * MINUTE), '요일을 붙이면서 입장 가능 시각이 달라짐');
+
+  site.server.setBosses(BOSSES.map((boss) => (boss.id === 'zakum' ? { ...zakum, cooldownMinutes: 24 * 60 + 1 } : boss)));
+  await site.returnToTab();
+  assert.ok(site.weekdayOf('zakum')?.includes(weekday(NOW + (24 * 60 + 1) * MINUTE)), '쿨타임을 1일보다 길게 바꿨는데 요일이 붙지 않음: 코드를 고쳐야 보스 목록 변경이 반영됨');
+});
+
 test('006: 불러올 때 새로고침이 필요하면 안내하고, 다시 보내지 않고, 저장된 값을 지우지 않는다', async (t) => {
   const first = await openWithRecord(t);
   const before = first.stored();

@@ -1,7 +1,7 @@
 # API와 사이트 주소 설계
 
 > 상태: 초안 v17 (2026-12-20)
-> 기준: [요구사항 초안 v49](multi-device-requirements.md), [DB 스키마 초안 v19](db-schema.md)
+> 기준: [요구사항 초안 v50](multi-device-requirements.md), [DB 스키마 초안 v19](db-schema.md)
 > T-1, U-2, "3.2" 같은 표시는 요구사항 문서의 항목과 절 번호다.
 
 ## 1. 공통 약속

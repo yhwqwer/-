@@ -225,10 +225,16 @@ function makeUi(document, settle) {
       if (modal()) await this.chooseTime(time); // 저장하는 중이면 창이 열리지 않는다
     },
     reset: (bossId) => click(card(bossId).querySelector('.btn-reset')),
+    // respawn은 요일을 뺀 입장 가능 시각이다. 요일은 weekdayOf로 본다.
     recordOf: (bossId) => {
-      const [clear, respawn] = [...card(bossId).querySelectorAll('.time-value')].map((element) => element.textContent);
-      return clear === '-' ? null : { clear, respawn };
+      const clear = card(bossId).querySelector('.clear-time').textContent;
+      if (clear === '-') return null;
+      const respawn = card(bossId).querySelector('.respawn-time').cloneNode(true);
+      respawn.querySelector('.respawn-day')?.remove();
+      return { clear, respawn: respawn.textContent.replace(/\s+/g, ' ') };
     },
+    // 입장 가능 시각에 붙은 요일. 붙지 않았으면 null
+    weekdayOf: (bossId) => card(bossId).querySelector('.respawn-day')?.textContent ?? null,
     timeLeft: (bossId) => card(bossId).querySelector('.timer-display').textContent,
     isReady: (bossId) => card(bossId).querySelector('.timer-display').classList.contains('ready'),
     canRecord: (bossId) => isVisible(card(bossId)?.querySelector('.btn-primary')) && !card(bossId).querySelector('.btn-primary').disabled,

@@ -166,39 +166,60 @@ h1 {
     white-space: nowrap;
     flex-shrink: 0;
 }
+/* 격파 시각 < 남은 시간 < 입장 가능 순으로 크게. 상자 없이 카드 바탕에 바로 쓴다 */
 .time-info {
-    font-size: 12px;
-    color: #bbb;
-    margin-bottom: 10px;
-    line-height: 1.5;
-    background: #141414;
-    border: 1px solid #282828;
-    padding: 8px 12px;
-    border-radius: 6px;
+    padding: 2px 2px 0;
+    margin-bottom: 12px;
     min-width: 0;
+    font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
-.time-value {
+.clear-line {
+    font-size: 12px;
+    color: #9e9e9e;
+    margin-bottom: 10px;
+}
+.clear-time {
+    color: #cfcfcf;
+    font-weight: 600;
+}
+.respawn-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9e9e9e;
+}
+.respawn-time {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.15;
     color: #ffffff;
-    font-weight: 700;
+}
+.respawn-day {
+    color: #ffb74d;
 }
 .timer-display {
-    font-size: 16px;
-    font-weight: bold;
-    text-align: center;
-    padding: 10px;
-    background: #141414;
-    border: 1px solid #333;
-    border-radius: 8px;
-    margin-bottom: 12px;
+    font-size: 17px;
+    font-weight: 700;
+    margin-top: 3px;
+    min-height: 1.5em; /* 기록이 없어 비어 있어도 줄 높이를 지켜, 옆 카드와 버튼 높이를 맞춘다 */
     color: #66bb6a;
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
+.time-info.ready .respawn-time,
 .timer-display.ready {
     color: #ff5252;
-    background: #2a1515;
-    border-color: #6b2626;
+}
+.timer-display.ready::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5252;
+    margin-right: 6px;
+    vertical-align: 2px;
+}
+.time-info.idle .respawn-time {
+    color: #6f6f6f;
 }
 .btn-group {
     display: flex;

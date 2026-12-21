@@ -12,9 +12,15 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
   function createCard(boss) {
     const name = makeElement(document, 'span', 'boss-name', boss.name);
     name.title = boss.name;
-    const clear = makeElement(document, 'span', 'time-value');
-    const respawn = makeElement(document, 'span', 'time-value');
+    const clear = makeElement(document, 'span', 'clear-time');
+    const respawn = makeElement(document, 'div', 'respawn-time');
     const display = makeElement(document, 'div', 'timer-display');
+    const when = makeElement(document, 'div', 'time-info',
+      makeElement(document, 'div', 'clear-line', '격파 시각 ', clear),
+      makeElement(document, 'div', 'respawn-label', '입장 가능'),
+      respawn,
+      display,
+    );
     const message = makeElement(document, 'div', 'save-message');
     message.setAttribute('role', 'status');
 
@@ -25,32 +31,33 @@ export function createBossCards({ document, now, onRecordNow, onRecordAt, onRese
 
     const element = makeElement(document, 'div', 'boss-card',
       makeElement(document, 'div', 'boss-header', name, makeElement(document, 'span', 'boss-cycle', `주기: ${formatCooldown(boss.cooldownMinutes)}`)),
-      makeElement(document, 'div', 'time-info', '격파 시각: ', clear, makeElement(document, 'br'), '입장 가능: ', respawn),
-      display,
+      when,
       message,
       buttons,
     );
     element.dataset.boss = boss.id;
-    return { element, clear, respawn, display, message, buttons, recordNow, recordAt, reset, interval: null };
+    return { element, when, clear, respawn, display, message, buttons, recordNow, recordAt, reset, interval: null };
   }
 
   function showRecord(card, boss, clearedAt) {
     clearInterval(card.interval);
     if (clearedAt === undefined) {
+      card.when.className = 'time-info idle';
       card.clear.textContent = '-';
-      card.respawn.textContent = '-';
-      card.display.textContent = '대기 중';
+      card.respawn.textContent = '대기 중';
       card.display.className = 'timer-display';
+      card.display.textContent = '';
       return;
     }
     const respawnTime = respawnTimeOf(clearedAt, boss.cooldownMinutes);
     card.clear.textContent = formatDate(new Date(clearedAt));
-    card.respawn.textContent = formatDate(new Date(respawnTime));
+    card.respawn.replaceChildren(...formatRespawn(document, new Date(respawnTime), showsWeekday(boss)));
 
     function showTimeLeft() {
       const timeLeft = respawnTime - now();
       const ready = timeLeft <= 0;
       if (ready) clearInterval(card.interval);
+      card.when.className = `time-info${ready ? ' ready' : ''}`;
       card.display.className = `timer-display${ready ? ' ready' : ''}`;
       card.display.textContent = ready ? '🚨 입장 가능합니다!' : formatTimeLeft(timeLeft);
     }
@@ -102,7 +109,22 @@ function formatTimeLeft(ms) {
   return `${days > 0 ? `${days}일 ` : ''}${hours}시간 ${minutes}분 ${seconds}초 남음`;
 }
 
+const two = (number) => String(number).padStart(2, '0');
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+// 쿨타임이 1일보다 긴 보스만 입장 가능 시각에 요일을 붙인다 (T-19).
+function showsWeekday(boss) {
+  return boss.cooldownMinutes > 24 * 60;
+}
+
 function formatDate(date) {
-  const two = (number) => String(number).padStart(2, '0');
   return `${two(date.getMonth() + 1)}/${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+// 입장 가능 시각. 요일은 색을 따로 주려고 다른 요소에 넣는다.
+function formatRespawn(document, date, weekday) {
+  const day = `${two(date.getMonth() + 1)}/${two(date.getDate())}`;
+  const time = `${two(date.getHours())}:${two(date.getMinutes())}`;
+  if (!weekday) return [`${day} ${time}`];
+  return [`${day} `, makeElement(document, 'span', 'respawn-day', `(${WEEKDAYS[date.getDay()]})`), ` ${time}`];
 }
