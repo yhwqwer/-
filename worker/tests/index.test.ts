@@ -26,7 +26,10 @@ describe('응답', () => {
     const sized = (size: number) => JSON.stringify({ characters: [], x: '' }).replace('""', `"${'a'.repeat(size - 24)}"`);
     expect(sized(NORMAL_SIZE)).toHaveLength(NORMAL_SIZE);
 
-    expect((await send('POST /timer/import', { editKey, rawBody: sized(IMPORT_SIZE) })).status).toBe(200);
+    const biggest = await send('POST /timer/import', { editKey, rawBody: sized(IMPORT_SIZE) });
+
+    expect(biggest.status).toBe(200);
+
     for (const [route, rawBody] of [
       ['POST /timer/import', sized(IMPORT_SIZE + 1)],
       ['POST /timer/record', sized(NORMAL_SIZE + 1)],
@@ -35,26 +38,40 @@ describe('응답', () => {
       ['POST /timer/record', 'null'],
       ['POST /timer/record', '[]'],
     ] as const) {
-      expect(await send(route, { editKey, rawBody }), `${route} ${rawBody.slice(0, 20)}`).toMatchObject({ code: 'invalid_input', field: 'body' });
+      const answer = await send(route, { editKey, rawBody });
+      expect(answer, `${route} ${rawBody.slice(0, 20)}`).toMatchObject({ code: 'invalid_input', field: 'body' });
     }
+
     // 크기가 딱 맞으면 다음 검사로 넘어간다.
-    expect((await send('POST /timer/record', { editKey, rawBody: sized(NORMAL_SIZE) })).field).toBe('characterId');
-    expect(await savedData()).toEqual(before);
+    const exact = await send('POST /timer/record', { editKey, rawBody: sized(NORMAL_SIZE) });
+
+    const after = await savedData();
+
+    expect(exact.field).toBe('characterId');
+    expect(after).toEqual(before);
   });
 
   test('우리 사이트에서 온 브라우저 요청만 처리한다', async () => {
     const siteOrigin = new URL(env.SITE_URL).origin;
     const body = { createRequestId: crypto.randomUUID() };
-    expect((await send('POST /timer/new', { body, headers: { Origin: 'https://evil.example' } })).status).toBe(403);
-    expect((await savedData()).timers).toEqual([]);
+
+    const fromOtherSite = await send('POST /timer/new', { body, headers: { Origin: 'https://evil.example' } });
+
+    const { timers } = await savedData();
+
+    expect(fromOtherSite.status).toBe(403);
+    expect(timers).toEqual([]);
 
     const asked = await send('OPTIONS /timer/new', { headers: { Origin: siteOrigin } });
+
     expect(asked.status).toBe(204);
     const allowed = asked.headers.get('Access-Control-Allow-Headers');
     for (const header of ['X-Edit-Key', 'Authorization']) expect(allowed, `${header}를 보낼 수 없다`).toContain(header);
     expect(allowed, '브라우저가 저장 요청을 보내지 않는다: 모든 유저가 저장할 수 없다').toContain('Content-Type');
+
     const answer = await send('POST /timer/new', { body, headers: { Origin: siteOrigin } });
     const rejected = await send('POST /timer/record', { headers: { Origin: siteOrigin } });
+
     expect(rejected.code).toBeDefined();
     for (const { headers } of [asked, answer, rejected]) {
       expect(headers.get('Access-Control-Allow-Origin'), '사이트가 응답을 읽지 못한다: 거절된 이유를 유저에게 알릴 수 없다').toBe(siteOrigin);

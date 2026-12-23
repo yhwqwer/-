@@ -225,7 +225,8 @@ test('317: 공유받은 타이머를 보는 동안 이 브라우저의 내 타�
   await shared.settle();
   assert.deepEqual(shared.nicknames(), ['달빛궁수']);
   assert.deepEqual(shared.copiedCharacters(), copy);
-  assert.deepEqual((await shared.reopen()).nicknames(), ['내 캐릭터']);
+  const reopened = await shared.reopen();
+  assert.deepEqual(reopened.nicknames(), ['내 캐릭터']);
 });
 
 // ── 로그인 ──
@@ -280,7 +281,8 @@ test('321: 로그인하지 않고 공유를 누르면 로그인 모달이 열리
   const back = await cancelled.returnFromDiscord({ code: 'me' });
   assert.equal(back.modalKind(), 'share');
   await back.pressEscape();
-  assert.equal((await back.reopen()).modalKind(), null, '다시 열 때마다 공유 모달이 열림');
+  const reopened = await back.reopen();
+  assert.equal(reopened.modalKind(), null, '다시 열 때마다 공유 모달이 열림');
 });
 
 test('321: 기록을 합칠지 먼저 묻고, 고르면 공유 모달을 연다', async (t) => {

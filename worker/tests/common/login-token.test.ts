@@ -19,7 +19,11 @@ describe('로그인 토큰', () => {
     const { token } = await logIn('1');
     const [header, claims, signature] = token.split('.');
     const [rightHeader, rightClaims] = [read(header), read(claims)];
-    expect((await send('GET /timer', { token: await sign(rightHeader, rightClaims) })).status, '올바르게 서명한 토큰은 되어야 아래 검사가 의미 있다').toBe(200);
+
+    const resigned = await sign(rightHeader, rightClaims);
+    const rightAnswer = await send('GET /timer', { token: resigned });
+
+    expect(rightAnswer.status, '올바르게 서명한 토큰은 되어야 아래 검사가 의미 있다').toBe(200);
 
     const otherKey = crypto.getRandomValues(new Uint8Array(32)).toBase64();
     const none = encode({ alg: 'none', typ: 'JWT' });
@@ -40,36 +44,55 @@ describe('로그인 토큰', () => {
       '빈 토큰': '',
     };
     for (const [how, wrong] of Object.entries(forged)) {
-      expect((await send('GET /timer', { token: wrong })).code, `${how}: 다른 유저로 로그인할 수 있다`).toBe('login_expired');
+      const answer = await send('GET /timer', { token: wrong });
+      expect(answer.code, `${how}: 다른 유저로 로그인할 수 있다`).toBe('login_expired');
     }
   });
 
   test('216: 유효 기간이 끝나기 직전까지 쓸 수 있다', async () => {
     const { token } = await logIn('1');
+
     vi.setSystemTime(NOW + TOKEN_LIFETIME - 1);
-    expect((await send('GET /timer', { token })).status).toBe(200);
+    const beforeExpiry = await send('GET /timer', { token });
+
+    expect(beforeExpiry.status).toBe(200);
+
     vi.setSystemTime(NOW + TOKEN_LIFETIME);
-    expect((await send('GET /timer', { token })).code).toBe('login_expired');
+    const expired = await send('GET /timer', { token });
+
+    expect(expired.code).toBe('login_expired');
   });
 
   test('217, 222: 때가 된 토큰만 새것으로 바꿔 준다', async () => {
     const { token } = await logIn('1');
     const newToken = async (route: string, body?: object) => (await send(route, { token, body })).headers.get('X-New-Token');
+
     vi.setSystemTime(NOW + RENEW_AFTER - 1);
-    expect(await newToken('GET /timer')).toBeNull();
+    const tooEarly = await newToken('GET /timer');
+
+    expect(tooEarly).toBeNull();
 
     vi.setSystemTime(NOW + RENEW_AFTER);
-    expect(await newToken('POST /timer/character/new', { createRequestId: crypto.randomUUID(), nickname: '가' })).not.toBeNull();
+    const renewedOnSave = await newToken('POST /timer/character/new', { createRequestId: crypto.randomUUID(), nickname: '가' });
     const renewed = await newToken('GET /timer') ?? '';
+
+    expect(renewedOnSave).not.toBeNull();
+
     vi.setSystemTime(NOW + TOKEN_LIFETIME);
     const { status, headers } = await send('GET /timer', { token: renewed });
+
     expect(status, '계속 쓰는 유저의 로그인이 풀린다').toBe(200);
     expect(headers.get('Access-Control-Expose-Headers'), '사이트가 새 토큰을 읽지 못해 90일 뒤에 로그인이 풀린다').toContain('X-New-Token');
 
     vi.setSystemTime(NOW + RENEW_AFTER);
-    expect(await newToken('POST /account/logout-all'), '로그아웃했는데 새 토큰을 줬다').toBeNull();
-    expect(await newToken('GET /timer'), '끊은 토큰을 새것으로 바꿔 줬다').toBeNull();
-    expect((await send('GET /timer', { token: renewed })).code, '바꿔 준 토큰은 끊기지 않았다').toBe('login_expired');
+    const tokenOnLogout = await newToken('POST /account/logout-all');
+
+    const tokenAfterLogout = await newToken('GET /timer');
+    const withRenewed = await send('GET /timer', { token: renewed });
+
+    expect(tokenOnLogout, '로그아웃했는데 새 토큰을 줬다').toBeNull();
+    expect(tokenAfterLogout, '끊은 토큰을 새것으로 바꿔 줬다').toBeNull();
+    expect(withRenewed.code, '바꿔 준 토큰은 끊기지 않았다').toBe('login_expired');
   });
 
   test('서명 키가 짧거나 없으면 토큰을 발급하지 않는다', async () => {

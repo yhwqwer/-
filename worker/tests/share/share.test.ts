@@ -32,48 +32,78 @@ async function prepare(person: Person = guest()) {
 describe('공유하기', () => {
   test('341: 캐릭터마다 초대 링크가 따로 있고, 캐릭터를 고르지 않으면 첫 캐릭터다', async () => {
     const { owner, first, second, inviteUrl } = await prepare();
+
     const shown = await share(owner, '', { characterId: second });
+    const firstShare = await share(owner);
+
     expect(shown).toMatchObject({ characterId: second, name: '힐러순이', viewerCount: 0 });
     expect(shown.inviteUrl).not.toBe(inviteUrl);
-    expect(await share(owner)).toEqual({ characterId: first, name: '달빛궁수', inviteUrl, viewerCount: 1 });
+    expect(firstShare).toEqual({ characterId: first, name: '달빛궁수', inviteUrl, viewerCount: 1 });
+
     for (const change of ['', '/new-invite', '/reset']) {
       const answer = await send(`POST /share${change}`, { token: owner.token, rawBody: '' });
       expect([answer.status, answer.content.characterId], `${change}: 예전 탭은 내용 없이 보낸다`).toEqual([200, first]);
     }
-    expect(await share(owner, '', { characterId: second }), '공유 화면을 열 때마다 초대 링크가 바뀌면 이미 보낸 링크를 쓸 수 없다').toEqual(shown);
+
+    const shownAgain = await share(owner, '', { characterId: second });
+
+    expect(shownAgain, '공유 화면을 열 때마다 초대 링크가 바뀌면 이미 보낸 링크를 쓸 수 없다').toEqual(shown);
   });
 
   test('327: 이름은 그 캐릭터의 닉네임이고, 닉네임을 바꾸면 공유받은 사람에게도 바뀐다', async () => {
     const { owner, person, address, first } = await prepare();
+
     await send('POST /timer/character/rename', { token: owner.token, body: { characterId: first, nickname: '바꿈' } });
-    expect((await share(owner, '', { characterId: first })).name).toBe('바꿈');
-    expect(await list(person)).toMatchObject([{ address, name: '바꿈' }]);
-    expect((await open(person, address)).content).toMatchObject({ name: '바꿈', timer: { characters: [{ nickname: '바꿈' }] } });
+
+    const renamed = await share(owner, '', { characterId: first });
+    const sharedList = await list(person);
+    const { content } = await open(person, address);
+
+    expect(renamed.name).toBe('바꿈');
+    expect(sharedList).toMatchObject([{ address, name: '바꿈' }]);
+    expect(content).toMatchObject({ name: '바꿈', timer: { characters: [{ nickname: '바꿈' }] } });
   });
 
   test('318: 캐릭터가 없는 계정이 공유하면 첫 캐릭터를 하나만 만들어 공유하고, 나중에 추가한 캐릭터는 보이지 않는다', async () => {
     const owner = await logIn(OWNER);
+
     const [{ name, inviteUrl }] = await Promise.all([share(owner), share(owner)]);
     await share(owner);
+
     expect(name).toBe(FIRST_NICKNAME);
+
     const person = guest();
     const { content } = await join(person, inviteUrl);
+
     expect(content.timer.characters).toMatchObject([{ nickname: FIRST_NICKNAME, records: {} }]);
+
     await createCharacter(owner, '나중에');
-    expect(nicknamesOf((await open(person, content.address)).content)).toEqual([FIRST_NICKNAME]);
-    expect((await savedData()).timers).toHaveLength(1);
+
+    const shown = await open(person, content.address);
+    const { timers } = await savedData();
+
+    expect(nicknamesOf(shown.content)).toEqual([FIRST_NICKNAME]);
+    expect(timers).toHaveLength(1);
   });
 
   test('313: 공유한 캐릭터를 지우면 공유받은 사람은 볼 수 없고, 다른 캐릭터의 공유는 그대로다', async () => {
     const { owner, person, address, inviteUrl, first, second } = await prepare();
     const other = guest();
     const { address: secondAddress } = (await join(other, (await share(owner, '', { characterId: second })).inviteUrl)).content;
+
     await send('POST /timer/character/delete', { token: owner.token, body: { characterId: first } });
-    expect((await open(person, address)).code).toBe('no_permission');
-    expect((await join(person, inviteUrl)).code).toBe('invite_invalid');
-    expect(await list(person)).toEqual([]);
-    expect(nicknamesOf((await open(other, secondAddress)).content)).toEqual(['힐러순이']);
-    expect((await savedData()).permissions, '지운 캐릭터의 권한이 남았다').toHaveLength(1);
+
+    const opened = await open(person, address);
+    const joined = await join(person, inviteUrl);
+    const sharedList = await list(person);
+    const otherOpened = await open(other, secondAddress);
+    const { permissions } = await savedData();
+
+    expect(opened.code).toBe('no_permission');
+    expect(joined.code).toBe('invite_invalid');
+    expect(sharedList).toEqual([]);
+    expect(nicknamesOf(otherOpened.content)).toEqual(['힐러순이']);
+    expect(permissions, '지운 캐릭터의 권한이 남았다').toHaveLength(1);
   });
 
   test('343: 남의 캐릭터나 지운 캐릭터는 공유할 수 없고, 아무것도 바뀌지 않는다', async () => {
@@ -84,13 +114,18 @@ describe('공유하기', () => {
     const before = await savedData();
     for (const change of ['', '/new-invite', '/reset']) {
       for (const characterId of [othersCharacter, second]) {
-        expect((await send(`POST /share${change}`, { token: owner.token, body: { characterId } })).code, `${change}: 다른 캐릭터의 공유가 바뀔 수 있다`).toBe('character_gone');
+        const answer = await send(`POST /share${change}`, { token: owner.token, body: { characterId } });
+        expect(answer.code, `${change}: 다른 캐릭터의 공유가 바뀔 수 있다`).toBe('character_gone');
       }
       for (const characterId of [0, -1, 1.5, 'x', '1']) {
-        expect((await send(`POST /share${change}`, { token: owner.token, body: { characterId } })).field).toBe('characterId');
+        const answer = await send(`POST /share${change}`, { token: owner.token, body: { characterId } });
+        expect(answer.field).toBe('characterId');
       }
     }
-    expect(await savedData()).toEqual(before);
+
+    const after = await savedData();
+
+    expect(after).toEqual(before);
   });
 
   test('초대 링크는 우리 사이트의 주소이고, 짐작할 수 없는 값이 들어간다', async () => {
@@ -109,22 +144,30 @@ describe('공유하기', () => {
     const before = await savedData();
     for (const change of ['', '/new-invite', '/reset']) {
       for (const body of [{}, { characterId }]) {
-        expect((await send(`POST /share${change}`, { editKey, body })).code).toBe('login_expired');
+        const answer = await send(`POST /share${change}`, { editKey, body });
+        expect(answer.code).toBe('login_expired');
       }
     }
-    expect(await savedData()).toEqual(before);
+
+    const after = await savedData();
+
+    expect(after).toEqual(before);
   });
 
   test('동시에 처음 공유해도 초대 링크는 하나다', async () => {
     const owner = await logIn(OWNER);
     const characterId = await createCharacter(owner, '가');
     const shares = await Promise.all([share(owner, '', { characterId }), share(owner), share(owner, '', { characterId })]);
+
     expect(new Set(shares.map(({ inviteUrl }) => inviteUrl)).size).toBe(1);
   });
 
   test('예전 타이머 이름 API는 없다', async () => {
     const owner = await logIn(OWNER);
-    expect((await send('POST /share/rename', { token: owner.token, body: { name: '공대' } })).status).toBe(404);
+
+    const answer = await send('POST /share/rename', { token: owner.token, body: { name: '공대' } });
+
+    expect(answer.status).toBe(404);
   });
 });
 
@@ -132,15 +175,22 @@ describe('공유받기', () => {
   test('301, 305: 로그인하지 않아도 초대 링크로 들어오고, 그 뒤로는 타이머 주소만으로 공유한 캐릭터만 본다', async () => {
     const { owner, person, inviteUrl, address } = await prepare();
     await fillTimer(owner, ['나중에']);
+
     const { content } = await open(person, address);
     const [mine] = await loadCharacters(owner);
     const { id, nickname, records, extraRecords, hiddenBosses, itemSlots, hiddenItems } = mine!;
+
+    const joinedAgain = await join(person, inviteUrl);
+
+    const { permissions } = await savedData();
+    const shared = await share(owner);
+
     expect(content.timer.characters).toEqual([{ id, nickname, records, extraRecords, hiddenBosses, itemSlots, hiddenItems }]);
     expect(content.name).toBe('달빛궁수');
     expect(content.bosses.length).toBeGreaterThan(0);
-    expect((await join(person, inviteUrl)).content, '초대 링크로 다시 들어와도 같은 내용이 나와야 한다').toEqual(content);
-    expect((await savedData()).permissions).toHaveLength(1);
-    expect((await share(owner)).viewerCount).toBe(1);
+    expect(joinedAgain.content, '초대 링크로 다시 들어와도 같은 내용이 나와야 한다').toEqual(content);
+    expect(permissions).toHaveLength(1);
+    expect(shared.viewerCount).toBe(1);
   });
 
   test('공유하지 않은 캐릭터의 기록, 가린 카드, 아이템 칸은 보내지 않는다', async () => {
@@ -154,9 +204,14 @@ describe('공유받기', () => {
   test('342: 같은 주인의 캐릭터 둘을 받으면 목록에 따로 나오고, 각각 그 캐릭터만 보인다', async () => {
     const { owner, person, address, second } = await prepare();
     const { address: secondAddress } = (await join(person, (await share(owner, '', { characterId: second })).inviteUrl)).content;
-    expect(await list(person)).toEqual([{ address, name: '달빛궁수' }, { address: secondAddress, name: '힐러순이' }]);
-    expect(nicknamesOf((await open(person, secondAddress)).content)).toEqual(['힐러순이']);
-    expect((await share(owner)).viewerCount, '캐릭터마다 따로 센다').toBe(1);
+
+    const sharedList = await list(person);
+    const opened = await open(person, secondAddress);
+    const shared = await share(owner);
+
+    expect(sharedList).toEqual([{ address, name: '달빛궁수' }, { address: secondAddress, name: '힐러순이' }]);
+    expect(nicknamesOf(opened.content)).toEqual(['힐러순이']);
+    expect(shared.viewerCount, '캐릭터마다 따로 센다').toBe(1);
   });
 
   test('주인의 디스코드 정보와 키는 공유받은 사람에게 보내지 않는다', async () => {
@@ -177,7 +232,10 @@ describe('공유받기', () => {
       const answers = [await open(person, address), await open(person, unknown), await open(person, 'x')];
       for (const { status, content } of answers) expect([status, content]).toEqual([403, { error: { code: 'no_permission' } }]);
     }
-    for (const guestKey of [undefined, '', "x' OR 1=1 --"]) expect((await open({ guestKey }, address)).code).toBe('no_permission');
+    for (const guestKey of [undefined, '', "x' OR 1=1 --"]) {
+      const answer = await open({ guestKey }, address);
+      expect(answer.code).toBe('no_permission');
+    }
   });
 
   test('302: 읽기 권한으로는 타이머나 공유를 바꿀 수 없다', async () => {
@@ -189,27 +247,43 @@ describe('공유받기', () => {
     for (const [path, body] of Object.entries(changes)) {
       const route = `POST /timer/${path}`;
       for (const editKey of [undefined, person.guestKey]) {
-        expect((await send(route, { ...keyOf(person), editKey, body: { ...body, characterId: first } })).code, `${route}: 볼 수만 있어야 하는 사람이 기록을 바꿀 수 있다`).toBe('no_permission');
+        const answer = await send(route, { ...keyOf(person), editKey, body: { ...body, characterId: first } });
+        expect(answer.code, `${route}: 볼 수만 있어야 하는 사람이 기록을 바꿀 수 있다`).toBe('no_permission');
       }
       await send(route, { token: viewer.token, body: { ...body, characterId: first } });
     }
     for (const change of ['', '/new-invite', '/reset']) {
-      expect((await send(`POST /share${change}`, { ...keyOf(person), body: { characterId: first } })).code).toBe('login_expired');
+      const answer = await send(`POST /share${change}`, { ...keyOf(person), body: { characterId: first } });
+      expect(answer.code).toBe('login_expired');
     }
-    expect(await savedData()).toEqual(before);
+
+    const after = await savedData();
+
+    expect(after).toEqual(before);
   });
 
   test('306: 초대 링크를 새로 만들면 그 캐릭터의 예전 링크로 새로 들어올 수 없고, 이미 들어온 사람은 계속 본다', async () => {
     const { owner, person, inviteUrl, address, first, second } = await prepare();
     const secondShare = await share(owner, '', { characterId: second });
+
     const changed = await share(owner, '/new-invite', { characterId: first });
+
     expect(changed.viewerCount).toBe(1);
+
     const newcomer = guest();
-    expect((await join(newcomer, inviteUrl)).code).toBe('invite_invalid');
-    expect((await open(newcomer, address)).code).toBe('no_permission');
-    expect((await open(person, address)).status).toBe(200);
-    expect((await join(newcomer, changed.inviteUrl)).content.address).toBe(address);
-    expect(await share(owner, '', { characterId: second }), '다른 캐릭터의 링크가 바뀌었다').toEqual(secondShare);
+
+    const byOldLink = await join(newcomer, inviteUrl);
+    const beforeJoin = await open(newcomer, address);
+    const stillOpen = await open(person, address);
+    const byNewLink = await join(newcomer, changed.inviteUrl);
+
+    const secondShareAfter = await share(owner, '', { characterId: second });
+
+    expect(byOldLink.code).toBe('invite_invalid');
+    expect(beforeJoin.code).toBe('no_permission');
+    expect(stillOpen.status).toBe(200);
+    expect(byNewLink.content.address).toBe(address);
+    expect(secondShareAfter, '다른 캐릭터의 링크가 바뀌었다').toEqual(secondShare);
   });
 
   test('307: 공유를 초기화하면 그 캐릭터의 예전 주소, 초대 링크, 권한이 모두 막히고 다른 공유와 기록은 그대로다', async () => {
@@ -221,42 +295,72 @@ describe('공유받기', () => {
     const characters = await loadCharacters(owner);
 
     const changed = await share(owner, '/reset', { characterId: first });
+
+    const opened = await open(person, address);
+    const joined = await join(person, inviteUrl);
+    const sharedList = await list(person);
+    const secondOpened = await open(person, secondAddress);
+    const charactersAfter = await loadCharacters(owner);
+    const byNewLink = await join(person, changed.inviteUrl);
+
     expect(changed.viewerCount).toBe(0);
-    expect((await open(person, address)).code).toBe('no_permission');
-    expect((await join(person, inviteUrl)).code).toBe('invite_invalid');
-    expect((await list(person)).map(({ name }) => name), '다른 캐릭터의 공유까지 막혔다').toEqual(['힐러순이', '남의 캐릭터']);
-    expect((await open(person, secondAddress)).status).toBe(200);
-    expect(await loadCharacters(owner)).toEqual(characters);
-    expect((await join(person, changed.inviteUrl)).content.address).not.toBe(address);
+    expect(opened.code).toBe('no_permission');
+    expect(joined.code).toBe('invite_invalid');
+    expect(sharedList.map(({ name }) => name), '다른 캐릭터의 공유까지 막혔다').toEqual(['힐러순이', '남의 캐릭터']);
+    expect(secondOpened.status).toBe(200);
+    expect(charactersAfter).toEqual(characters);
+    expect(byNewLink.content.address).not.toBe(address);
   });
 
   test('쓸 수 없는 초대 링크로는 권한이 생기지 않는다', async () => {
     const { inviteUrl } = await prepare();
     const before = await savedData();
     for (const inviteCode of ['A'.repeat(22), codeOf(inviteUrl).slice(0, -1), `${codeOf(inviteUrl)}%`, '', null, 1]) {
-      expect((await send('POST /shared/join', { ...guest(), body: { inviteCode } })).code).toBe('invite_invalid');
+      const answer = await send('POST /shared/join', { ...guest(), body: { inviteCode } });
+      expect(answer.code).toBe('invite_invalid');
     }
-    expect((await send('POST /shared/join', { body: { inviteCode: codeOf(inviteUrl) } })).code).toBe('no_permission');
-    expect(await savedData()).toEqual(before);
+
+    const withoutKey = await send('POST /shared/join', { body: { inviteCode: codeOf(inviteUrl) } });
+
+    const after = await savedData();
+
+    expect(withoutKey.code).toBe('no_permission');
+    expect(after).toEqual(before);
   });
 
   test('312: 주인이 자기 링크를 열면 내 타이머라고 답하고, 보는 사람으로 세지 않는다', async () => {
     const { owner, inviteUrl, address } = await prepare();
-    expect((await join({ token: owner.token }, inviteUrl)).content).toEqual({ mine: true });
-    expect((await open({ token: owner.token }, address)).content).toEqual({ mine: true });
-    expect((await share(owner)).viewerCount).toBe(1);
-    expect(await list({ token: owner.token })).toEqual([]);
+
+    const joined = await join({ token: owner.token }, inviteUrl);
+    const opened = await open({ token: owner.token }, address);
+    const shared = await share(owner);
+    const ownerList = await list({ token: owner.token });
+
+    expect(joined.content).toEqual({ mine: true });
+    expect(opened.content).toEqual({ mine: true });
+    expect(shared.viewerCount).toBe(1);
+    expect(ownerList).toEqual([]);
   });
 
   test('325: 목록에서 지우면 내 목록에서만 사라지고, 다시 지워도 성공이다', async () => {
     const { owner, person, inviteUrl, address } = await prepare();
     const other = guest();
     await join(other, inviteUrl);
-    for (let i = 0; i < 2; i++) expect((await send('POST /shared/remove', { ...keyOf(person), body: { address } })).status).toBe(204);
-    expect(await list(person)).toEqual([]);
-    expect((await open(person, address)).code).toBe('no_permission');
-    expect(await list(other)).toHaveLength(1);
-    expect((await share(owner)).viewerCount).toBe(1);
+
+    for (let i = 0; i < 2; i++) {
+      const answer = await send('POST /shared/remove', { ...keyOf(person), body: { address } });
+      expect(answer.status).toBe(204);
+    }
+
+    const sharedList = await list(person);
+    const opened = await open(person, address);
+    const otherList = await list(other);
+    const shared = await share(owner);
+
+    expect(sharedList).toEqual([]);
+    expect(opened.code).toBe('no_permission');
+    expect(otherList).toHaveLength(1);
+    expect(shared.viewerCount).toBe(1);
   });
 
   test('목록은 들어온 순서대로 나온다', async () => {
@@ -267,33 +371,56 @@ describe('공유받기', () => {
       await fillTimer(owner, [name]);
       await join(person, (await share(owner)).inviteUrl);
     }
-    expect((await list(person)).map(({ name }) => name)).toEqual(names);
+
+    const sharedList = await list(person);
+
+    expect(sharedList.map(({ name }) => name)).toEqual(names);
   });
 });
 
 describe('로그인과 공유', () => {
   test('309: 로그인하면 읽기 권한이 계정으로 옮겨지고, 예전 읽기 키로는 볼 수 없다', async () => {
     const { owner, person, address, inviteUrl } = await prepare();
+
     const viewer = await logIn(VIEWER, undefined, person.guestKey);
-    expect((await open({ token: viewer.token }, address)).status).toBe(200);
-    expect((await open(person, address)).code).toBe('no_permission');
+
+    const opened = await open({ token: viewer.token }, address);
+    const openedWithOldKey = await open(person, address);
+
+    expect(opened.status).toBe(200);
+    expect(openedWithOldKey.code).toBe('no_permission');
 
     // 계정에 이미 있는 권한과 겹쳐도 하나만 남는다.
     const again = guest();
     await join(again, inviteUrl);
+
     const otherDevice = await logIn(VIEWER, undefined, again.guestKey);
-    expect(await list({ token: otherDevice.token })).toHaveLength(1);
-    expect((await share(owner)).viewerCount).toBe(1);
+
+    const sharedList = await list({ token: otherDevice.token });
+    const shared = await share(owner);
+
+    expect(sharedList).toHaveLength(1);
+    expect(shared.viewerCount).toBe(1);
   });
 
   test('309: 로그아웃한 채 자기 초대 링크를 열었다가 로그인하면, 내 캐릭터에 대한 권한은 지운다', async () => {
     const { owner, inviteUrl, second } = await prepare();
     const me = guest();
-    expect((await join(me, inviteUrl)).content.address).toBeDefined();
-    expect((await join(me, (await share(owner, '', { characterId: second })).inviteUrl)).content.address).toBeDefined();
+
+    const joined = await join(me, inviteUrl);
+    const secondShare = await share(owner, '', { characterId: second });
+    const joinedSecond = await join(me, secondShare.inviteUrl);
+
+    expect(joined.content.address).toBeDefined();
+    expect(joinedSecond.content.address).toBeDefined();
+
     const again = await logIn(OWNER, undefined, me.guestKey);
-    expect(await list({ token: again.token })).toEqual([]);
-    expect((await share(owner)).viewerCount).toBe(1);
+
+    const sharedList = await list({ token: again.token });
+    const shared = await share(owner);
+
+    expect(sharedList).toEqual([]);
+    expect(shared.viewerCount).toBe(1);
   });
 
   test('222: 모든 기기에서 로그아웃한 토큰으로는 공유를 보거나 바꿀 수 없다', async () => {
@@ -310,7 +437,10 @@ describe('로그인과 공유', () => {
       ];
       for (const { code } of answers) expect(code).toBe('login_expired');
     }
-    expect(await savedData()).toEqual(before);
+
+    const after = await savedData();
+
+    expect(after).toEqual(before);
   });
 
   test('223: 주인이 탈퇴하면 아무도 볼 수 없고, 보는 사람이 탈퇴하면 그 권한만 지워진다', async () => {
@@ -318,18 +448,29 @@ describe('로그인과 공유', () => {
     const { owner, address, inviteUrl } = await prepare({ token: viewer.token });
     const person = guest();
     await join(person, inviteUrl);
+
     await send('POST /account/delete', { token: viewer.token });
-    expect((await share(owner)).viewerCount).toBe(1);
+
+    const shared = await share(owner);
+
+    expect(shared.viewerCount).toBe(1);
+
     await send('POST /account/delete', { token: owner.token });
-    expect((await open(person, address)).code).toBe('no_permission');
-    expect((await join(person, inviteUrl)).code).toBe('invite_invalid');
-    expect((await savedData()).permissions).toEqual([]);
+
+    const opened = await open(person, address);
+    const joined = await join(person, inviteUrl);
+    const { permissions } = await savedData();
+
+    expect(opened.code).toBe('no_permission');
+    expect(joined.code).toBe('invite_invalid');
+    expect(permissions).toEqual([]);
   });
 
   test('목록에서 빠진 보스의 기록은 공유받은 사람에게도 보이지 않는다', async () => {
     const { person, address } = await prepare();
     await runSql("UPDATE bosses SET is_active = 0 WHERE id = 'zakum'");
     const { content } = await open(person, address);
+
     expect(content.bosses.map(({ id }: { id: string }) => id)).not.toContain('zakum');
     expect(content.timer.characters).toMatchObject([{ records: {} }]);
   });

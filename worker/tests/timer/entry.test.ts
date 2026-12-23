@@ -21,9 +21,10 @@ describe('입장 기록', () => {
     const first = await record(editKey, { characterId, bossId: 'zakum', entryNo: 1, clearedAt: NOW - 2000 });
     const second = await record(editKey, { characterId, bossId: 'zakum', entryNo: 2 });
 
+    const [character] = await loadCharacters(editKey);
+
     expect(first.content).toEqual({ characterId, entryNo: 1, clearedAt: NOW - 2000 });
     expect(second.content).toEqual({ characterId, entryNo: 2, clearedAt: NOW });
-    const [character] = await loadCharacters(editKey);
     expect(character?.records, '두 번째 입장을 기록했더니 첫 번째가 바뀌었다: 입장마다 따로 기록해야 한다').toEqual({ zakum: NOW - 2000 });
     expect(character?.extraRecords).toEqual({ zakum: { 2: NOW } });
   });
@@ -37,6 +38,7 @@ describe('입장 기록', () => {
     ]);
 
     const rows = await recordRows();
+
     expect(rows.map((row) => row.entry_no), '입장 기록이 사라지거나 늘었다: 다른 기기에서 저장한 입장 기록을 덮으면 안 된다').toEqual([1, 2]);
     expect(rows[1]).toMatchObject({ entry_no: 2, cleared_at: NOW - 1000 });
     expect([NOW, NOW - 2000]).toContain(rows[0]?.cleared_at);
@@ -45,18 +47,26 @@ describe('입장 기록', () => {
   test('121: 같은 입장 기록을 여러 번 보내도 입장이 늘지 않는다', async () => {
     const { editKey, characterId } = await timerWithCharacter();
     const body = { characterId, bossId: 'zakum', entryNo: 1 };
+
     await Promise.all([1, 2, 3].map(() => record(editKey, body)));
-    expect((await savedData()).records, '같은 저장이 입장 두 번으로 세어졌다').toHaveLength(1);
+
+    const rows = await recordRows();
+
+    expect(rows, '같은 저장이 입장 두 번으로 세어졌다').toHaveLength(1);
   });
 
   test('603: 몇 번째 입장인지 보내지 않으면 첫 번째에 저장하고, 초기화는 모두 지운다', async () => {
     const { editKey, characterId } = await timerWithCharacter();
     await record(editKey, { characterId, bossId: 'zakum', entryNo: 2 });
-    expect((await record(editKey, { characterId, bossId: 'zakum', clearedAt: NOW - 3000 })).content).toEqual({ characterId, entryNo: 1, clearedAt: NOW - 3000 });
     await record(editKey, { characterId, bossId: 'pianus' });
 
-    expect((await resetRecord(editKey, { characterId, bossId: 'zakum' })).status).toBe(204);
+    const withoutEntryNo = await record(editKey, { characterId, bossId: 'zakum', clearedAt: NOW - 3000 });
+    const resetAll = await resetRecord(editKey, { characterId, bossId: 'zakum' });
+
     const [character] = await loadCharacters(editKey);
+
+    expect(withoutEntryNo.content).toEqual({ characterId, entryNo: 1, clearedAt: NOW - 3000 });
+    expect(resetAll.status).toBe(204);
     expect(character?.records, '모두 초기화가 다른 보스의 기록까지 지웠다').toEqual({ pianus: NOW });
     expect(character?.extraRecords).toEqual({});
   });
@@ -66,8 +76,11 @@ describe('입장 기록', () => {
     await record(editKey, { characterId, bossId: 'zakum', entryNo: 1, clearedAt: NOW - 2000 });
     await record(editKey, { characterId, bossId: 'zakum', entryNo: 2 });
 
-    expect((await resetRecord(editKey, { characterId, bossId: 'zakum', entryNo: 1 })).status).toBe(204);
+    const resetFirst = await resetRecord(editKey, { characterId, bossId: 'zakum', entryNo: 1 });
+
     const [character] = await loadCharacters(editKey);
+
+    expect(resetFirst.status).toBe(204);
     expect(character?.records).toEqual({});
     expect(character?.extraRecords, '첫 번째 입장을 지웠더니 두 번째도 지워졌다').toEqual({ zakum: { 2: NOW } });
   });
@@ -80,20 +93,28 @@ describe('입장 기록', () => {
       expect(answer, `입장 번호 ${entryNo}을 받았다: 없는 입장에 기록이 생긴다`).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
     }
     for (const entryNo of [2, 3]) {
-      const answer = await record(editKey, { characterId, bossId: 'horntail', entryNo });
-      expect(answer, '입장 기록이 하나인 보스에 두 번째 입장 기록을 받았다').toMatchObject({ code: 'invalid_input', field: 'entryNo' });
-      expect(await resetRecord(editKey, { characterId, bossId: 'horntail', entryNo })).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
+      const recorded = await record(editKey, { characterId, bossId: 'horntail', entryNo });
+      const resetOne = await resetRecord(editKey, { characterId, bossId: 'horntail', entryNo });
+      expect(recorded, '입장 기록이 하나인 보스에 두 번째 입장 기록을 받았다').toMatchObject({ code: 'invalid_input', field: 'entryNo' });
+      expect(resetOne).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
     }
-    expect(await savedData()).toEqual(before);
+
+    const after = await savedData();
+
+    expect(after).toEqual(before);
   });
 
   test('155: 두 번째 입장 기록도 미래 시각과 쿨타임이 지난 시각은 거절한다', async () => {
     const { editKey, characterId } = await timerWithCharacter();
     const cooldown = await cooldownOf('zakum');
     for (const clearedAt of [NOW + 1, NOW - cooldown]) {
-      expect(await record(editKey, { characterId, bossId: 'zakum', entryNo: 2, clearedAt })).toMatchObject({ code: 'invalid_input', field: 'clearedAt' });
+      const answer = await record(editKey, { characterId, bossId: 'zakum', entryNo: 2, clearedAt });
+      expect(answer).toMatchObject({ code: 'invalid_input', field: 'clearedAt' });
     }
-    expect((await savedData()).records).toEqual([]);
+
+    const rows = await recordRows();
+
+    expect(rows).toEqual([]);
   });
 
   test('605: 입장 기록 수를 줄이면 넘치는 기록은 숨기기만 하고, 다시 늘리면 보인다', async () => {
@@ -102,17 +123,29 @@ describe('입장 기록', () => {
     await record(editKey, { characterId, bossId: 'zakum', entryNo: 2 });
 
     await runSql("UPDATE bosses SET entry_slots = 1 WHERE id = 'zakum'");
-    expect((await loadCharacters(editKey))[0]?.extraRecords, '숨겨야 할 입장 기록이 보인다').toEqual({});
+
+    const [whileHidden] = await loadCharacters(editKey);
     const before = await recordRows();
-    expect(await record(editKey, { characterId, bossId: 'zakum', entryNo: 2 })).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
-    expect(await resetRecord(editKey, { characterId, bossId: 'zakum', entryNo: 2 })).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
-    expect((await resetRecord(editKey, { characterId, bossId: 'zakum' })).status).toBe(204);
-    expect((await savedData()).records, '숨긴 입장 기록이 지워졌다: 입장 기록 수를 다시 늘리면 돌아와야 한다').toEqual(
+
+    const recordSecond = await record(editKey, { characterId, bossId: 'zakum', entryNo: 2 });
+    const resetSecond = await resetRecord(editKey, { characterId, bossId: 'zakum', entryNo: 2 });
+    const resetAll = await resetRecord(editKey, { characterId, bossId: 'zakum' });
+
+    const after = await recordRows();
+
+    expect(whileHidden?.extraRecords, '숨겨야 할 입장 기록이 보인다').toEqual({});
+    expect(recordSecond).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
+    expect(resetSecond).toMatchObject({ code: 'invalid_input', field: 'entryNo' });
+    expect(resetAll.status).toBe(204);
+    expect(after, '숨긴 입장 기록이 지워졌다: 입장 기록 수를 다시 늘리면 돌아와야 한다').toEqual(
       before.filter((row) => row.entry_no === 2),
     );
 
     await runSql("UPDATE bosses SET entry_slots = 2 WHERE id = 'zakum'");
-    expect((await loadCharacters(editKey))[0]?.extraRecords).toEqual({ zakum: { 2: NOW } });
+
+    const [shownAgain] = await loadCharacters(editKey);
+
+    expect(shownAgain?.extraRecords).toEqual({ zakum: { 2: NOW } });
   });
 
   test('608: 예전 사이트의 기록은 첫 번째 입장 기록으로 옮긴다', async () => {
@@ -121,6 +154,7 @@ describe('입장 기록', () => {
     await send('POST /timer/import', { editKey, body: { characters: [{ ...newCharacter(), records, extraRecords: { zakum: { 2: NOW } } }] } });
 
     const [character] = await loadCharacters(editKey);
+
     expect(character?.records).toEqual(records);
     expect(character?.extraRecords, '예전 사이트에는 두 번째 입장 기록이 없다').toEqual({});
   });
@@ -161,6 +195,7 @@ describe('보스 목록의 새 값', () => {
 
   test('610: 차원 균열의 조각은 보스 목록 맨 앞에 있고, 하루에 한 번 받는다', async () => {
     const { content } = await send('GET /timer');
+
     expect(content.bosses[0]).toMatchObject({ id: 'crackpiece', name: '차원 균열의 조각 🌀', cooldownMinutes: 1440, entrySlots: 1, image: 'crackpiece' });
   });
 
@@ -171,14 +206,17 @@ describe('보스 목록의 새 값', () => {
     await runSql("INSERT INTO timers (id, edit_key, created_at) VALUES (1, 'key', 1)");
     await runSql("INSERT INTO characters (id, timer_id, create_request_id, nickname, sort_order) VALUES (1, 1, 'a', '가', 1), (2, 1, 'b', '나', 2)");
     await runSql(`INSERT INTO boss_records (character_id, boss_id, cleared_at) VALUES (1, 'zakum', ${NOW}), (1, 'crimsonwood', ${NOW - 1}), (2, 'pianus', ${NOW - 2})`);
+
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
-    expect((await savedData()).records, '마이그레이션에서 기록이 바뀌었다: 기존 기록은 모두 첫 번째 입장 기록이어야 한다').toEqual([
+    const rows = await recordRows();
+    const { content } = await send('GET /timer');
+
+    expect(rows, '마이그레이션에서 기록이 바뀌었다: 기존 기록은 모두 첫 번째 입장 기록이어야 한다').toEqual([
       { character_id: 1, boss_id: 'crimsonwood', entry_no: 1, cleared_at: NOW - 1 },
       { character_id: 1, boss_id: 'zakum', entry_no: 1, cleared_at: NOW },
       { character_id: 2, boss_id: 'pianus', entry_no: 1, cleared_at: NOW - 2 },
     ]);
-    const { content } = await send('GET /timer');
     const ids: string[] = content.bosses.map((boss: { id: string }) => boss.id);
     expect(ids.slice(ids.indexOf('zakum'), ids.indexOf('zakum') + 3)).toEqual(['zakum', 'chaoszakum', 'horntail']);
     const twoEntries = content.bosses.filter((boss: { entrySlots: number }) => boss.entrySlots === 2).map((boss: { id: string }) => boss.id);
