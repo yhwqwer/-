@@ -1,7 +1,7 @@
 # 할 일 DB 스키마
 
-> 상태: 초안 v1 (2026-12-25). 아직 만들지 않았다.
-> 기준: [할 일 요구사항 초안 v10](todo-requirements.md)
+> 상태: 초안 v2 (2026-12-25). 아직 만들지 않았다.
+> 기준: [할 일 요구사항 초안 v11](todo-requirements.md)
 > 지금 DB 전체는 [전체 DB 스키마](../db-schema.md)에 있다. 저장 방식을 고른 이유와 캐싱은 [할 일 설계](todo-design.md)에 있다.
 > D-1 같은 표시는 요구사항의 항목이다.
 
@@ -21,7 +21,6 @@ CREATE TABLE events (
   name       TEXT    NOT NULL,
   icon       TEXT    NOT NULL,               -- 그림 이름. 사이트의 img/todos/{icon}.png
   due_at     INTEGER NOT NULL,               -- 기한. 모든 유저가 같다
-  sort_order INTEGER NOT NULL,               -- 기한이 같을 때의 순서 (D-2)
   is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
 );
 
@@ -67,6 +66,7 @@ ALTER TABLE timers ADD COLUMN todo_revision TEXT;
 ## 2. 이렇게 정한 이유
 
 - **이벤트와 내 할 일을 다른 테이블에 둔다:** 이벤트는 모든 유저가 한 벌을 함께 쓴다. 캐릭터마다 복사하면 운영자가 기한을 고칠 때 모든 캐릭터의 행을 바꿔야 한다.
+- **이벤트의 순서는 저장하지 않는다:** 기한과 이름으로 정해지므로 사이트가 정렬한다(D-2). 운영자가 이벤트를 넣을 때 순서를 정하지 않아도 된다.
 - **내 할 일의 기한은 시각으로 저장한다:** 보스와 아이템은 기간을 바꾸면 끝나는 시각도 바뀌어야 하지만, 할 일은 유저가 기한을 직접 정한다. "30일" 같은 기간은 저장하지 않는다.
 - **`todos`의 기본 키와 `UNIQUE`:** 기본 키가 캐릭터로 시작해 한 캐릭터의 할 일이 모여 있고, 불러올 때 다른 유저의 행을 읽지 않는다. `id`는 브라우저가 만든 UUID v4이므로 테이블 전체에서 `UNIQUE`로 한다([코드 작성 규칙](../코드-작성-규칙.md) 2장). 추가하고 지울 때 쓰는 행이 하나 늘지만, 수정하고 완료할 때는 늘지 않는다.
 - **완료한 할 일은 하루 동안 남긴다:** 바로 지우면 되돌릴 수 없다(D-19). 추가 요청이 늦게 다시 와도 같은 `id`의 행이 있어 할 일이 되살아나지 않는다.
@@ -103,8 +103,8 @@ ALTER TABLE timers ADD COLUMN todo_revision TEXT;
 
 ```sql
 -- 넣기
-INSERT INTO events (id, name, icon, due_at, sort_order)
-VALUES ('newyear-2027', '새해 출석 이벤트', 'star', unixepoch('2027-01-06 00:00:00+09:00') * 1000, 10);
+INSERT INTO events (id, name, icon, due_at)
+VALUES ('newyear-2027', '새해 출석 이벤트', 'star', unixepoch('2027-01-06 00:00:00+09:00') * 1000);
 -- 기한 바꾸기
 UPDATE events SET due_at = unixepoch('2027-01-13 00:00:00+09:00') * 1000 WHERE id = 'newyear-2027';
 -- 기한 전에 내리기
