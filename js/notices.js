@@ -13,6 +13,7 @@ const REJECTED = {
   character_gone: { title: '이미 지워진 캐릭터예요', text: '다른 기기에서 지운 캐릭터라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   boss_gone: { title: '목록에서 빠진 보스예요', text: '지금은 기록할 수 없는 보스라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   item_gone: { title: '목록에서 빠진 아이템이에요', text: '지금은 기록할 수 없는 아이템이라 저장하지 않았어요. 최신 내용을 불러올게요.' },
+  event_gone: { title: '목록에서 빠진 이벤트예요', text: '지금은 가릴 수 없는 이벤트라 저장하지 않았어요. 최신 내용을 불러올게요.' },
   no_permission: { title: '수정할 수 없는 타이머예요', text: '이 브라우저에 수정 권한이 없어 저장하지 않았어요. 최신 내용을 불러올게요.' },
   too_many_requests: { title: '잠시 뒤 다시 눌러 주세요', text: '짧은 시간에 너무 많이 눌러서 저장하지 않았어요.' },
   login_expired: { title: '로그인이 풀렸어요', text: '저장하지 않았어요. 다시 로그인해 주세요.' },
@@ -53,7 +54,7 @@ export const target = {
   newCharacter: (nickname) => `'${nickname}' 캐릭터 추가`,
   nickname: (before, after) => `'${before}'의 닉네임을 '${after}'로 바꾸기`,
   deletion: ({ nickname }) => `'${nickname}' 캐릭터 지우기`,
-  // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8). part: 보스나 아이템 칸 (docs/기간제-아이템 I-15)
+  // 예: '달빛궁수'의 혼테일 가리기 (docs/보스-카드-가리기 H-8). part: 보스, 아이템 칸(docs/기간제-아이템 I-15), 이벤트(docs/할-일 D-8)
   hidden: ({ nickname }, part, hidden) => `'${nickname}'의 ${part.name} ${hidden ? '가리기' : '다시 보이기'}`,
   // 기간제 아이템 (I-19). slot: 자리의 이름. 예: 펫 2번. option이 null이면 기록 지우기다.
   itemUse: ({ nickname }, slot, option) => `'${nickname}'의 ${slot} ${option ? `${option.name} 기록` : '기록 지우기'}`,

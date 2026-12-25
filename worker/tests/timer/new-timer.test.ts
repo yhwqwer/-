@@ -46,7 +46,7 @@ describe('타이머 만들기와 불러오기', () => {
 
     const { timers } = await savedData();
 
-    expect(content).toEqual({ account: null, timer: null, bosses: expect.any(Array), items: expect.any(Array) });
+    expect(content).toEqual({ account: null, timer: null, bosses: expect.any(Array), items: expect.any(Array), events: expect.any(Object) });
     expect(content.bosses.length).toBeGreaterThan(0);
     expect(timers).toEqual([]);
   });

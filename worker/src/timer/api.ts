@@ -5,12 +5,13 @@ import { IMPORT_SIZE, readBody } from '../common/request-body';
 import { checkNewRequester, checkReadRequester, checkSaveRequester } from '../common/requester';
 import { createTimer } from './change-timer';
 import { importCharacters } from './import';
-import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readHidden, readHiddenTarget, readImportedCharacters, readIndexedDbError, readItemId, readItemName, readNickname, readOptionId, readSlotNo, readUsedAt } from './input';
+import { readBossId, readCharacterId, readClearedAt, readCreateRequestId, readEntryNo, readHidden, readHiddenTarget, readImportedCharacters, readIndexedDbError, readItemId, readItemName, readKnownRevisions, readNickname, readOptionId, readSlotNo, readUsedAt } from './input';
 import { nameItemSlot, resetItem, saveHiddenItem, useItem } from './item-sql';
-import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveHidden, saveRecord } from './sql';
+import { createCharacter, deleteCharacter, loadTimer, renameCharacter, resetRecord, saveHidden, saveHiddenEvent, saveRecord } from './sql';
 
 export async function getTimer(request: Request, env: Env) {
-  return loadTimer(env, await checkReadRequester(request, env));
+  const known = readKnownRevisions(request.headers);
+  return loadTimer(env, await checkReadRequester(request, env), known);
 }
 
 export async function postNewTimer(request: Request, env: Env) {
@@ -55,6 +56,7 @@ export async function postHidden(request: Request, env: Env) {
   const hidden = readHidden(body);
   const requester = await checkSaveRequester(request, env);
   if ('itemId' in target) return saveHiddenItem(env, requester, characterId, target.itemId, hidden);
+  if ('eventId' in target) return saveHiddenEvent(env, requester, characterId, target.eventId, hidden);
   return saveHidden(env, requester, characterId, target.bossId, hidden);
 }
 

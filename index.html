@@ -54,13 +54,30 @@
         </div>
     </div>
 
-    <div id="boss-list"></div>
+    <!-- 캐릭터마다 있는 두 탭 (docs/할-일 D-1) -->
+    <div class="content-tabs" id="content-tabs" hidden>
+        <button type="button" class="content-tab" data-tab="boss" aria-pressed="true">⚔️ 보스 타이머</button>
+        <button type="button" class="content-tab" data-tab="todo" aria-pressed="false">📌 할 일</button>
+    </div>
 
-    <!-- 기간제 아이템 (docs/기간제-아이템) -->
-    <section class="item-section" id="item-section" hidden>
-        <h2 class="section-title">⏳ 기간제 아이템</h2>
-        <div id="item-list"></div>
-    </section>
+    <div id="boss-tab">
+        <div id="boss-list"></div>
+
+        <!-- 기간제 아이템 (docs/기간제-아이템) -->
+        <section class="item-section" id="item-section" hidden>
+            <h2 class="section-title">⏳ 기간제 아이템</h2>
+            <div id="item-list"></div>
+        </section>
+    </div>
+
+    <!-- 할 일 (docs/할-일) -->
+    <div id="todo-tab" hidden>
+        <section id="event-section">
+            <h2 class="section-title">이벤트</h2>
+            <div class="event-list" id="event-list"></div>
+        </section>
+        <p class="no-events" id="no-events" hidden>지금 진행 중인 이벤트가 없어요</p>
+    </div>
 
     <footer>made by 완둑콩, 더셈, 찐한독파</footer>
 

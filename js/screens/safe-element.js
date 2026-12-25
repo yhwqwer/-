@@ -13,3 +13,19 @@ export function makeButton(document, className, label, onClick) {
   button.addEventListener('click', onClick);
   return button;
 }
+
+// 그림 이름은 서버가 주는 값이다. 주소를 바꾸는 글자가 없는 이름만 쓴다 (docs/보스-기록-개선 B-14, C-1).
+const IMAGE_NAME = /^[a-z0-9-]{1,40}$/;
+export const isImageName = (name) => typeof name === 'string' && IMAGE_NAME.test(name);
+
+// 쓸 수 없는 이름이면 빈 배열을 준다. 그림을 불러오지 못하면 지운다.
+// folder: 그림 파일이 있는 폴더의 주소
+export function makeImage(document, folder, name) {
+  if (!isImageName(name)) return [];
+  const image = document.createElement('img');
+  image.alt = '';
+  image.loading = 'lazy';
+  image.addEventListener('error', () => image.remove(), { once: true });
+  image.src = `${folder}${name}.png`;
+  return [image];
+}

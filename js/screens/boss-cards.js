@@ -5,10 +5,9 @@
 
 import { cardId, hiddenBossesOf, showsHiding } from '../screen-state.js';
 import { DEFAULT_BUTTON_TEXT, DEFAULT_TIME_LABEL, entrySlotsOf, entryTimesOf, respawnTimeOf, splitDuration } from '../timer-rules.js';
-import { makeButton, makeElement } from './safe-element.js';
+import { listenHiding, showHiding } from './hiding-card.js';
+import { isImageName, makeButton, makeElement } from './safe-element.js';
 
-// 그림 이름은 서버가 주는 값이다. 주소를 바꾸는 글자가 없는 이름만 쓴다 (B-14, C-1).
-const IMAGE_NAME = /^[a-z0-9-]{1,40}$/;
 // 보스 이름 끝의 이모지. 예: "파풀라투스 ⏰", "니벨룽겐 🛡️"
 const NAME_EMOJI = /^(.*?)\s*(\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)$/u;
 
@@ -40,19 +39,7 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
 
     card.element = makeElement(document, 'div', 'boss-card', header, card.when, message, card.buttons);
     card.element.dataset.boss = boss.id;
-    // 가림 설정 모드에서는 카드 안의 버튼보다 먼저 받아서, 기록하지 않고 가리기만 바꾼다 (H-3).
-    const toggle = (event) => {
-      if (!isHiding) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onToggleHidden(boss);
-    };
-    card.element.addEventListener('click', toggle, true);
-    card.element.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      if (event.repeat) event.preventDefault(); // 누르고 있으면 가렸다가 다시 보이기를 되풀이한다
-      else toggle(event);
-    }, true);
+    listenHiding(card.element, () => isHiding, () => onToggleHidden(boss));
     // 가림 설정 모드에서 카드 안의 버튼에 키보드로 가지 못하게 할 곳
     const inner = [card.buttons, ...(card.rows ?? []).flatMap(({ record, reset }) => [record, reset])];
     return { ...card, message, inner, interval: null };
@@ -62,7 +49,7 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
   function createArt(boss, emoji) {
     const art = makeElement(document, 'span', 'boss-art');
     const showEmoji = () => art.replaceChildren(makeElement(document, 'span', 'boss-emoji', emoji));
-    if (typeof boss.image !== 'string' || !IMAGE_NAME.test(boss.image)) {
+    if (!isImageName(boss.image)) {
       showEmoji();
       return art;
     }
@@ -221,24 +208,6 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
     card.element.dataset.saving = saving ? String(savingEntry ?? 'all') : '';
   }
 
-  // 가린 카드를 숨기거나 흐리게 보여준다. 가림 설정 모드에서는 카드 전체가 하나의 버튼이다.
-  function showHidden(card, boss, isHidden, isSaving) {
-    const { element } = card;
-    element.hidden = isHidden && !isHiding;
-    element.classList.toggle('is-hiding', isHiding);
-    element.classList.toggle('is-hidden', isHiding && isHidden);
-    element.setAttribute('aria-busy', String(isSaving));
-    for (const inside of card.inner) inside.toggleAttribute('inert', isHiding);
-    if (isHiding) {
-      element.setAttribute('role', 'button');
-      element.tabIndex = 0;
-      element.setAttribute('aria-pressed', String(isHidden)); // 눌려 있으면 가린 것이다
-      element.setAttribute('aria-label', `${splitName(boss.name).text} 가리기`);
-    } else {
-      for (const name of ['role', 'tabindex', 'aria-pressed', 'aria-label']) element.removeAttribute(name);
-    }
-  }
-
   // 눈 모양 버튼. 공유받은 타이머에는 없다 (H-12). 수정할 수 없는 동안에는 누를 수 없다.
   function showHidingButton({ page, mode, hiding }) {
     const name = hiding ? '가림 설정 끄기' : '가리기';
@@ -274,7 +243,7 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
         if (card.kind === 'single') showSingle(card, boss, times[0]);
         else showEntries(card, boss, times, isSaving ? saving.get(id) : undefined);
         showButtons(card, boss, times, { saving: isSaving, savingEntry: saving.get(id), savingFirst, mode, page, unsaved: selected.unsaved });
-        showHidden(card, boss, hidden.has(boss.id), isSaving);
+        showHiding(card.element, { name: splitName(boss.name).text, isHiding, isHidden: hidden.has(boss.id), isSaving, inner: card.inner });
         card.message.hidden = !notice;
         card.message.textContent = notice?.line ?? '';
         card.message.dataset.kind = notice?.kind ?? '';

@@ -1,6 +1,6 @@
 # DB 스키마
 
-> 상태: 지금 코드 기준 (2026-12-25). `worker/migrations/`를 `0010_share_per_character.sql`까지 모두 실행한 결과다.
+> 상태: 지금 코드 기준 (2026-12-25). `worker/migrations/`를 `0011_events.sql`까지 모두 실행한 결과다.
 > DB는 Cloudflare D1(SQLite)이다.
 > 지금 있는 것만 짧게 적는다. 그렇게 정한 이유와 동작마다 바뀌는 데이터는 기능별 DB 스키마 문서에 있다. 아직 만들지 않은 기능은 여기에 없고, 그 기능의 폴더에만 있다.
 
@@ -21,6 +21,8 @@ erDiagram
   item_options ||--o{ item_slots : "쓴 것"
   characters ||--o{ hidden_items : "가린 아이템 칸"
   items ||--o{ hidden_items : ""
+  characters ||--o{ hidden_events : "가린 이벤트"
+  events ||--o{ hidden_events : ""
   characters ||--o{ read_permissions : "볼 수 있는 사람"
   accounts ||--o{ read_permissions : "공유받은 캐릭터"
 ```
@@ -38,13 +40,16 @@ erDiagram
 | `item_options` | 아이템 칸 하나의 기간 선택지 하나 | [기간제 아이템](기간제-아이템/db-schema.md) |
 | `item_slots` | 캐릭터 하나의 아이템 칸 자리 하나 | [기간제 아이템](기간제-아이템/db-schema.md) |
 | `hidden_items` | 캐릭터 하나가 가린 아이템 칸 하나 | [기간제 아이템](기간제-아이템/db-schema.md) |
+| `events` | 운영자가 넣은 이벤트 하나 | [할 일](할-일/db-schema.md) |
+| `event_list` | 이벤트 목록의 변경 번호. 언제나 한 행이다. | [할 일](할-일/db-schema.md) |
+| `hidden_events` | 캐릭터 하나가 가린 이벤트 하나 | [할 일](할-일/db-schema.md) |
 | `inquiries` | 보낸 문의 하나 | [문의](문의/db-schema.md) |
 
 ## 2. 공통 약속
 
 - 시각은 모두 유닉스 밀리초(UTC)로 저장한다.
 - 개수와 길이 제한은 DB에 적지 않는다. `js/timer-rules.js`에 두고 서버가 검사한다.
-- 목록에서 뺀 보스, 아이템 칸, 선택지는 지우지 않고 `is_active`를 0으로 바꾼다.
+- 목록에서 뺀 보스, 아이템 칸, 선택지, 이벤트는 지우지 않고 `is_active`를 0으로 바꾼다.
 - 캐릭터를 지우면 그 캐릭터의 기록, 가린 것, 읽기 권한이 함께 지워진다. 계정을 지우면 타이머와 문의 기록까지 함께 지워진다.
 - **저장하는 방법:** 저장 하나는 D1의 `batch()` 하나로 보내 전부 되거나 전부 안 되게 한다. 권한(수정 키, 또는 계정과 토큰 버전)과 값을 확인하는 조건을 저장 문장에 함께 붙인다. 바뀐 행이 없을 때만 이유를 다시 조회한다.
 - 테이블을 바꿀 때는 `worker/migrations/`에 파일을 더한다. 순서는 [개발 구조와 배포](개발-구조와-배포.md)에 있다.
@@ -72,6 +77,7 @@ CREATE TABLE timers (
   share_name        TEXT,                    -- 쓰지 않는다. 늘 NULL
   created_at        INTEGER NOT NULL,
   indexed_db_error  TEXT,                    -- 브라우저에서 IndexedDB를 쓰지 못한 오류 이름
+  todo_revision     TEXT,                    -- 할 일의 변경 번호. 저장한 적이 없으면 NULL
   CHECK ((account_id IS NULL) <> (edit_key IS NULL)),
   CHECK ((share_address IS NULL) = (invite_code IS NULL)),
   CHECK ((share_address IS NULL) = (share_name IS NULL)),
@@ -167,6 +173,37 @@ CREATE TABLE hidden_items (
   character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
   item_id      TEXT    NOT NULL REFERENCES items(id) ON UPDATE CASCADE,
   PRIMARY KEY (character_id, item_id)
+) WITHOUT ROWID;
+
+-- 이벤트 목록
+CREATE TABLE events (
+  id         TEXT    PRIMARY KEY,            -- 'christmas-2026'
+  name       TEXT    NOT NULL,
+  icon       TEXT    NOT NULL,               -- 그림 이름. 사이트의 img/todos/{icon}.png
+  due_at     INTEGER NOT NULL,               -- 기한. 모든 유저가 같다
+  is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- 이벤트 목록의 변경 번호. 언제나 한 행이다. events가 바뀌면 아래 트리거가 새 값으로 바꾼다.
+CREATE TABLE event_list (
+  id       INTEGER PRIMARY KEY CHECK (id = 1),
+  revision TEXT    NOT NULL
+);
+INSERT INTO event_list (id, revision) VALUES (1, lower(hex(randomblob(16))));
+CREATE TRIGGER events_added AFTER INSERT ON events BEGIN
+  UPDATE event_list SET revision = lower(hex(randomblob(16)));
+END;
+CREATE TRIGGER events_changed AFTER UPDATE ON events BEGIN
+  UPDATE event_list SET revision = lower(hex(randomblob(16)));
+END;
+CREATE TRIGGER events_deleted AFTER DELETE ON events BEGIN
+  UPDATE event_list SET revision = lower(hex(randomblob(16)));
+END;
+
+CREATE TABLE hidden_events (
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  event_id     TEXT    NOT NULL REFERENCES events(id) ON UPDATE CASCADE ON DELETE CASCADE,
+  PRIMARY KEY (character_id, event_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE inquiries (

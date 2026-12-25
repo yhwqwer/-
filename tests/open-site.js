@@ -183,8 +183,9 @@ function makeUi(document, settle) {
   const card = (bossId) => [...document.querySelectorAll('.boss-card')].find((element) => element.dataset.boss === bossId);
   const entryRow = (bossId, entryNo) => card(bossId).querySelector(`.entry[data-entry="${entryNo}"]`);
   const tabs = () => [...document.querySelectorAll('.char-tab:not(.char-add)')];
-  const itemCard = (itemId) => [...document.querySelectorAll('.item-card')].find((element) => element.dataset.item === itemId);
+  const itemCard = (itemId) => [...document.querySelectorAll('.item-card[data-item]')].find((element) => element.dataset.item === itemId);
   const itemSlot = (itemId, slotNo) => itemCard(itemId).querySelector(`.item-slot[data-slot="${slotNo}"]`);
+  const eventCard = (eventId) => [...document.querySelectorAll('.event-card')].find((element) => element.dataset.event === eventId);
   const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
   const click = async (button) => {
     button.click();
@@ -386,9 +387,9 @@ function makeUi(document, settle) {
     isItemSectionVisible: () => isVisible(document.getElementById('item-list')),
     isItemSectionBelowBosses: () => Boolean(document.getElementById('boss-list').compareDocumentPosition(document.getElementById('item-list')) & document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING),
     // 화면에 보이는 아이템 칸. 가린 칸은 가림 설정 모드에서만 보인다.
-    items: () => [...document.querySelectorAll('.item-card')].filter(isVisible).map((element) => element.dataset.item),
+    items: () => [...document.querySelectorAll('.item-card[data-item]')].filter(isVisible).map((element) => element.dataset.item),
     pressItemCard: (itemId) => click(itemCard(itemId)),
-    fadedItems: () => [...document.querySelectorAll('.item-card.is-hidden')].filter(isVisible).map((element) => element.dataset.item),
+    fadedItems: () => [...document.querySelectorAll('.item-card[data-item].is-hidden')].filter(isVisible).map((element) => element.dataset.item),
     isItemCardSaving: (itemId) => itemCard(itemId).getAttribute('aria-busy') === 'true',
     itemCardMessageOf(itemId) {
       const message = itemCard(itemId).querySelector(':scope > .save-message');
@@ -431,6 +432,42 @@ function makeUi(document, settle) {
     itemImages: (itemId) => [...itemCard(itemId).querySelectorAll('img')].map((image) => image.src),
     // 과거 시간 입력 창에서 고를 수 있는 것의 글자
     modalChoices: () => [...modal().querySelectorAll('.entry-pick-item')].map((label) => label.textContent),
+    // ── 할 일 (docs/할-일) ──
+    hasTabs: () => isVisible(document.getElementById('content-tabs')),
+    // tab: 'boss'(보스 타이머) 또는 'todo'(할 일)
+    openTab: (tab) => click(document.querySelector(`[data-tab="${tab}"]`)),
+    // 화면에 보이는 이벤트. 가린 이벤트는 가림 설정 모드에서만 보인다.
+    events: () => [...document.querySelectorAll('.event-card')].filter(isVisible).map((element) => element.dataset.event),
+    fadedEvents: () => [...document.querySelectorAll('.event-card.is-hidden')].filter(isVisible).map((element) => element.dataset.event),
+    pressEvent: (eventId) => click(eventCard(eventId)),
+    // 카드에 초점을 두고 키를 누른다. repeat: 누르고 있어서 되풀이된 것
+    pressKeyOnEvent(eventId, key, { repeat = false } = {}) {
+      eventCard(eventId).dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }));
+      return settle();
+    },
+    failEventImage: (eventId) => eventCard(eventId).querySelector('img').dispatchEvent(new document.defaultView.Event('error')),
+    isEventSaving: (eventId) => eventCard(eventId).getAttribute('aria-busy') === 'true',
+    // due: 기한(요일 빼고)   left: 남은 시간   stage: ok, soon(7일 안), urgent(3일 안)   image: 그림의 주소. 없으면 null
+    eventOf(eventId) {
+      const element = eventCard(eventId);
+      const due = element.querySelector('.event-due').cloneNode(true);
+      const day = due.querySelector('.event-day');
+      day.remove();
+      return {
+        name: element.querySelector('.item-name').textContent,
+        due: due.textContent.replace(/\s+/g, ' ').trim(),
+        weekday: day.textContent,
+        left: element.querySelector('.event-left').textContent,
+        stage: element.dataset.stage,
+        image: element.querySelector('img')?.src ?? null,
+      };
+    },
+    eventMessageOf(eventId) {
+      const message = eventCard(eventId).querySelector('.save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
+    // 진행 중인 이벤트가 없다는 안내 (D-27)
+    isNoEventsShown: () => isVisible(document.getElementById('no-events')),
     // 문의 (docs/문의/screen-design.md)
     toggleInquiry: () => click(document.getElementById('open-inquiry')),
     isInquiryOpen: () => isVisible(document.getElementById('inquiry-panel')),

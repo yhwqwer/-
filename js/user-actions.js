@@ -7,7 +7,8 @@ import {
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
-import { cardId, hiddenBossesOf, hiddenItemsOf, itemCardId, itemSlotId } from './screen-state.js';
+import { fillTodos, revisionsOf } from './known-todos.js';
+import { cardId, eventCardId, hiddenBossesOf, hiddenEventsOf, hiddenItemsOf, itemCardId, itemSlotId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
 import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
@@ -115,7 +116,10 @@ export function createUserActions({
       if (!address || storage.readViewer() === null) throw new Rejected({ code: 'no_permission' });
       return api.current().loadSharedTimer(address);
     }
-    return storage.readOldCharacters().length > 0 ? importOldRecords() : api.current().loadTimer();
+    if (storage.readOldCharacters().length > 0) return importOldRecords();
+    // 기다리는 사이에 화면의 내용이 바뀌어도, 보낸 변경 번호와 짝이 맞는 내용으로 채운다.
+    const known = state.copy;
+    return api.current().loadTimer(revisionsOf(known)).then((content) => ({ ...content, ...fillTodos(content, known) }));
   }
 
   // 서버를 쓰기 전의 기록을 서버로 옮긴다 (G-11). 옮기면 내 타이머의 최신 내용을 받는다.
@@ -152,8 +156,9 @@ export function createUserActions({
     if (before && !before.unsaved && state.selected?.id !== before.id) modal.tell(selectedGoneNotice(before, state.selected));
   }
 
-  function showLoaded({ account, bosses, items, timer }) {
-    showLatest({ account, bosses, items, characters: timer?.characters ?? [] });
+  // events, todos: fillTodos의 결과. 언제나 모두 받는 응답(로그인, 합치기, 옮기기)에서는 그대로 꺼낸다.
+  function showLoaded({ account, bosses, items, events, timer, todos = timer?.todos ?? null }) {
+    showLatest({ account, bosses, items, events, todos, characters: timer?.characters ?? [] });
     if (storage.readMergeCount() === null) state.postponedMerge = null; // 다른 탭에서 골랐을 수 있다
     state.mode = 'ready';
     storage.saveCopy(state.copy);
@@ -273,12 +278,13 @@ export function createUserActions({
     // 가림 설정 모드에서는 기록하거나 초기화하지 않는다 (docs/보스-카드-가리기 H-3). 아이템 칸도 같다.
     if (state.hiding && saving !== 'hidden') return;
 
+    const { tab } = state;
     state.saving.set(card, saving);
     state.messages.delete(card);
     draw();
     await save(character.id, what, send, (notice) => {
-      // 다른 캐릭터나 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
-      if (state.selected?.id === character.id && isTabVisible()) state.messages.set(card, notice);
+      // 다른 캐릭터나, 사이트 안의 다른 탭이나, 브라우저의 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
+      if (state.selected?.id === character.id && state.tab === tab && isTabVisible()) state.messages.set(card, notice);
       else modal.tell(notice);
     });
     state.saving.delete(card);
@@ -601,6 +607,12 @@ export function createUserActions({
     merge: () => sendMerge(true),
     chooseMerge: () => chooseMerge(),
 
+    // tab: 'boss' 또는 'todo' (docs/할-일 D-1)
+    selectTab(tab) {
+      state.tab = tab;
+      draw();
+    },
+
     selectCharacter(id) {
       usedSelected = true;
       state.select(id);
@@ -713,6 +725,18 @@ export function createUserActions({
         const { server: ready, id } = await saveFirst(server, character);
         const saved = await ready.saveHiddenItem(id, item.id, hidden);
         state.confirmHiddenItem(id, item.id, saved.hidden);
+      });
+    },
+
+    // 이벤트도 같다 (docs/할-일 D-8).
+    toggleHiddenEvent(event) {
+      if (!state.hiding || !isMine()) return;
+      const character = useSelected();
+      const hidden = !hiddenEventsOf(character).includes(event.id);
+      return saveOnPart(character, eventCardId(character.id, event.id), 'hidden', target.hidden(character, event, hidden), async (server) => {
+        const { server: ready, id } = await saveFirst(server, character);
+        const saved = await ready.saveHiddenEvent(id, event.id, hidden);
+        state.confirmHiddenEvent(id, event.id, saved.hidden);
       });
     },
 

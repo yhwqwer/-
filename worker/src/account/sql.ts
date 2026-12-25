@@ -9,7 +9,7 @@ import { changeBothTimers, changeTimer, changeTimerAtLogin } from '../timer/chan
 import { moveReadPermissions } from '../share/shared-sql';
 import { deleteGuestTimer, guestCharacterCount, moveToAccount } from '../timer/move-to-account';
 import { notOwner, ownerOf, timerOfAccount } from '../timer/owner';
-import { timerStatements, toTimerContent, type TimerRows } from '../timer/sql';
+import { ownTimerStatements, toOwnTimerContent, type OwnTimerRows } from '../timer/sql';
 import type { DiscordUser } from './discord';
 
 type Count = { characterCount: number };
@@ -17,7 +17,7 @@ type Count = { characterCount: number };
 // 계정이 없으면 만들고, 이 브라우저의 타이머와 읽기 권한을 계정으로 옮긴다. 양쪽에 모두 캐릭터가 있으면 옮기지 않고 합칠지 묻게 한다 (U-2).
 export async function logIn(env: Env, requester: NewRequester, user: DiscordUser, { editKey, guestKey }: { editKey: string | null; guestKey: string | null }, now: number) {
   const account = sql`(SELECT id FROM accounts WHERE discord_id = ${user.id})`;
-  const [[login], , , , , , [left], ...timer] = await changeTimerAtLogin<[Login, object, object, object, object, object, Count, ...TimerRows]>(env, requester, user.id, editKey, [
+  const [[login], , , , , , , [left], ...timer] = await changeTimerAtLogin<[Login, object, object, object, object, object, object, Count, ...OwnTimerRows]>(env, requester, user.id, editKey, [
     sql`
       INSERT INTO accounts (id, discord_id, discord_name, avatar_url, created_at)
       VALUES (${crypto.randomUUID()}, ${user.id}, ${user.name}, ${user.avatarUrl}, ${now})
@@ -26,21 +26,21 @@ export async function logIn(env: Env, requester: NewRequester, user: DiscordUser
     ...moveToAccount(account, editKey, 'one_side_empty'),
     ...moveReadPermissions(account, guestKey),
     guestCharacterCount(editKey),
-    ...timerStatements({ account, timer: timerOfAccount(account) }),
+    ...ownTimerStatements({ account, timer: timerOfAccount(account) }),
   ]);
   if (!login || !left) throw new Error('로그인했는데 계정이 없다');
-  return { login, ...toTimerContent(timer), askMerge: left.characterCount > 0 ? left : null };
+  return { login, ...toOwnTimerContent(timer), askMerge: left.characterCount > 0 ? left : null };
 }
 
 // 이 브라우저의 캐릭터를 계정의 캐릭터 뒤에 더한다 (5.3). 이미 합쳤으면 계정의 타이머를 그대로 준다.
 export async function mergeGuestTimer(env: Env, requester: AccountRequester, editKey: string) {
   const owner = ownerOf(requester);
-  const [, , , [left], ...timer] = await changeBothTimers<[object, object, object, Count, ...TimerRows]>(env, requester, editKey, [
+  const [, , , , [left], ...timer] = await changeBothTimers<[object, object, object, object, Count, ...OwnTimerRows]>(env, requester, editKey, [
     ...moveToAccount(owner.account, editKey, 'within_limit'),
     guestCharacterCount(editKey),
-    ...timerStatements(owner),
+    ...ownTimerStatements(owner),
   ]);
-  const content = toTimerContent(timer);
+  const content = toOwnTimerContent(timer);
   if (!content.account) throw notOwner(requester);
   // 남았으면 합치지 않은 것이다.
   if (left && left.characterCount > 0) {
@@ -52,11 +52,11 @@ export async function mergeGuestTimer(env: Env, requester: AccountRequester, edi
 
 export async function dropGuestTimer(env: Env, requester: AccountRequester, editKey: string) {
   const owner = ownerOf(requester);
-  const [, ...timer] = await changeBothTimers<[object, ...TimerRows]>(env, requester, editKey, [
+  const [, ...timer] = await changeBothTimers<[object, ...OwnTimerRows]>(env, requester, editKey, [
     deleteGuestTimer(owner.account, editKey),
-    ...timerStatements(owner),
+    ...ownTimerStatements(owner),
   ]);
-  const content = toTimerContent(timer);
+  const content = toOwnTimerContent(timer);
   if (!content.account) throw notOwner(requester);
   return content;
 }

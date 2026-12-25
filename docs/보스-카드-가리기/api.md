@@ -25,4 +25,4 @@
 - 이미 그 상태여도 성공이다(H-9).
 - 가리려는 보스가 목록에 없거나 사용하지 않는 보스면 `boss_gone`이다(H-15). 다시 보이기는 보스가 목록에서 빠졌어도 성공이다.
 - `hidden`이 `true`나 `false`가 아니면 `invalid_input`이고 `field`는 `hidden`이다.
-- 아이템 칸을 가릴 때는 `bossId` 대신 `itemId`를 보낸다([기간제 아이템 API](../기간제-아이템/api.md)). 둘 중 정확히 하나를 보낸다. 둘 다 보내거나 둘 다 없으면 `invalid_input`이고 `field`는 `bossId`다.
+- 아이템 칸을 가릴 때는 `bossId` 대신 `itemId`를 보낸다([기간제 아이템 API](../기간제-아이템/api.md)). 이벤트를 가릴 때는 `eventId`를 보낸다([할 일 API](../할-일/api.md)). 셋 중 정확히 하나를 보낸다. 여럿을 보내거나 하나도 없으면 `invalid_input`이고 `field`는 `bossId`다.

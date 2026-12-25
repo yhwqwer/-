@@ -57,7 +57,7 @@ function allowRequest() {
     status: 204,
     headers: {
       'Access-Control-Allow-Methods': 'GET, POST',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Edit-Key, X-Guest-Key, Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Edit-Key, X-Guest-Key, X-Event-Revision, X-Todo-Revision, Authorization',
       'Access-Control-Max-Age': '86400',
     },
   });

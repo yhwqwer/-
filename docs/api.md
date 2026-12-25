@@ -42,6 +42,7 @@
 | 409 | `character_gone` | 다른 기기에서 캐릭터를 지웠다. |
 | 409 | `boss_gone` | 보스가 목록에서 빠졌다. |
 | 409 | `item_gone` | 아이템 칸이나 기간 선택지가 목록에서 빠졌다. |
+| 409 | `event_gone` | 이벤트가 목록에서 빠졌다. |
 | 409 | `too_many_characters` | 합치면 캐릭터가 24개를 넘는다. `deleteCount`에 지워야 하는 개수를 넣는다. `POST /account/merge`에서만 쓴다. |
 | 409 | `inquiry_pending` | 같은 문의를 만드는 중이거나, 만들었는지 확인하지 못했다. |
 | 410 | `update_required` | 지금은 없앤 버전의 API를 불렀다. 없앤 버전이 아직 없어서 지금 서버는 보내지 않는다. |
@@ -83,7 +84,7 @@
 
 | API | 누가 | 하는 일 | 보내는 것 | 받는 것 |
 |---|---|---|---|---|
-| `GET /timer` | 누구나 | 내 타이머, 보스와 아이템 칸 목록, 프로필을 불러온다. | 없음 | 3장 |
+| `GET /timer` | 누구나 | 내 타이머, 보스와 아이템 칸과 이벤트 목록, 프로필을 불러온다. | 없음. 헤더는 3장 | 3장 |
 | `POST /timer/new` | 누구나 | 비로그인 타이머를 만든다. | `createRequestId`, `indexedDbError?` | `editKey` |
 | `POST /timer/import` | 주인 | 기존 `localStorage` 기록을 옮긴다. | `characters`(`createRequestId`, `nickname`, `records`의 목록) | 3장 |
 | `POST /timer/character/new` | 주인 | 캐릭터를 추가한다. | `createRequestId`, `nickname` | `characterId`, `nickname` |
@@ -92,13 +93,13 @@
 
 ### 보스 기록과 가리기
 
-자세한 내용: [타이머 공유 및 저장 API](타이머-공유-및-저장/api.md), [보스 기록 개선 API](보스-기록-개선/api.md)(`entryNo`), [보스 카드 가리기 API](보스-카드-가리기/api.md)
+자세한 내용: [타이머 공유 및 저장 API](타이머-공유-및-저장/api.md), [보스 기록 개선 API](보스-기록-개선/api.md)(`entryNo`), [보스 카드 가리기 API](보스-카드-가리기/api.md), [할 일 API](할-일/api.md)(`eventId`)
 
 | API | 누가 | 하는 일 | 보내는 것 | 받는 것 |
 |---|---|---|---|---|
 | `POST /timer/record` | 주인 | 입장 시각을 저장한다. | `characterId`, `bossId`, `entryNo?`, `clearedAt?` | `characterId`, `entryNo`, `clearedAt` |
 | `POST /timer/record/reset` | 주인 | 입장 기록을 하나만 지우거나 모두 지운다. | `characterId`, `bossId`, `entryNo?` | 없음 |
-| `POST /timer/hidden` | 주인 | 보스 카드나 아이템 칸을 가리거나 다시 보이게 한다. | `characterId`, `bossId`와 `itemId` 중 하나, `hidden` | `characterId`, 보낸 `bossId` 또는 `itemId`, `hidden` |
+| `POST /timer/hidden` | 주인 | 보스 카드, 아이템 칸, 이벤트를 가리거나 다시 보이게 한다. | `characterId`, `bossId`와 `itemId`와 `eventId` 중 하나, `hidden` | `characterId`, 보낸 id, `hidden` |
 
 ### 기간제 아이템
 
@@ -167,6 +168,10 @@
       "options": [{ "id": "30d", "name": "30일권", "durationMinutes": 43200, "image": "pendant-slot" }]
     }
   ],
+  "events": {
+    "revision": "1:4be0…",
+    "list": [{ "id": "newyear-2027", "name": "새해 출석 이벤트", "icon": "bulb", "dueAt": 1799161200000 }]
+  },
   "timer": {
     "characters": [
       {
@@ -182,7 +187,11 @@
         },
         "hiddenItems": ["pendant-slot"]
       }
-    ]
+    ],
+    "todos": {
+      "revision": "1:9c41…",
+      "byCharacter": { "57": { "hiddenEvents": ["newyear-2027"] } }
+    }
   }
 }
 ```
@@ -192,9 +201,13 @@
 | `account` | 디스코드 이름과 사진. 비로그인이면 `null` | [타이머 공유 및 저장](타이머-공유-및-저장/api.md) |
 | `bosses` | 사용 중인 보스를 보여줄 순서대로 | [타이머 공유 및 저장](타이머-공유-및-저장/api.md), [보스 기록 개선](보스-기록-개선/api.md) |
 | `items` | 사용 중인 아이템 칸과 기간 선택지를 보여줄 순서대로 | [기간제 아이템](기간제-아이템/api.md) |
+| `events` | 사용 중인 이벤트. 순서는 정해져 있지 않다. | [할 일](할-일/api.md) |
 | `timer` | 내 캐릭터 목록. 아직 타이머가 없으면 `null` | [타이머 공유 및 저장](타이머-공유-및-저장/api.md) |
 | `records`, `extraRecords` | 첫 번째 입장 기록과, 두 번째부터의 입장 기록 | [보스 기록 개선](보스-기록-개선/api.md) |
 | `hiddenBosses` | 가린 보스의 id | [보스 카드 가리기](보스-카드-가리기/api.md) |
 | `itemSlots`, `hiddenItems` | 아이템 칸 자리의 이름과 사용 기록, 가린 아이템 칸의 id | [기간제 아이템](기간제-아이템/api.md) |
+| `todos` | 캐릭터 id마다 가린 이벤트의 id. 가린 것이 없는 캐릭터는 빠진다. | [할 일](할-일/api.md) |
 
-`GET /shared/{타이머 주소}`의 `timer.characters`에는 공유한 캐릭터 하나만 있고, `createRequestId`가 없다.
+`GET /timer`에는 갖고 있는 `events.revision`과 `todos.revision`을 `X-Event-Revision`, `X-Todo-Revision` 헤더로 보낼 수 있다. 서버의 번호와 같으면 `events.list`와 `todos.byCharacter`가 각각 `null`이고, 갖고 있던 내용을 그대로 쓰면 된다.
+
+`GET /shared/{타이머 주소}`의 `timer.characters`에는 공유한 캐릭터 하나만 있고, `createRequestId`가 없다. `events`와 `todos`도 없다.

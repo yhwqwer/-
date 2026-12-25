@@ -8,6 +8,8 @@ import { createSaveQueue } from './save-queue.js';
 import { createScreenState } from './screen-state.js';
 import { createBossCards } from './screens/boss-cards.js';
 import { createCharacterTabs } from './screens/character-tabs.js';
+import { createContentTabs } from './screens/content-tabs.js';
+import { createEventCards } from './screens/event-cards.js';
 import { createHiddenInfo } from './screens/hidden-info.js';
 import { createItemCards } from './screens/item-cards.js';
 import { createInquiryWidget } from './screens/inquiry.js';
@@ -67,6 +69,7 @@ const characterTabs = createCharacterTabs({
   onRename: () => actions.changeNickname(),
   onDelete: () => actions.deleteCharacter(),
 });
+const contentTabs = createContentTabs({ document, onSelect: (tab) => actions.selectTab(tab) });
 const bossCards = createBossCards({
   document,
   now,
@@ -87,11 +90,32 @@ const itemCards = createItemCards({
   onRename: (item, slotNo) => actions.renameItemSlot(item, slotNo),
   onToggleHidden: (item) => actions.toggleHiddenItem(item),
 });
+const eventCards = createEventCards({
+  document,
+  now,
+  imageFolder: `${site}img/todos/`,
+  onToggleHidden: (event) => actions.toggleHiddenEvent(event),
+  onDue: () => drawScreens(),
+});
 const hiddenInfo = createHiddenInfo({
   document,
+  now,
   eyesImage: `${site}img/eyes.svg`,
   onShowHiding: () => actions.showHiding(),
 });
+
+function drawScreens() {
+  shareBar.show(state);
+  profileMenu.show(state);
+  timerStatus.show(state);
+  characterTabs.show(state);
+  contentTabs.show(state);
+  bossCards.show(state);
+  itemCards.show(state);
+  eventCards.show(state);
+  hiddenInfo.show(state);
+  inquiryWidget.show(state);
+}
 
 const actions = createUserActions({
   state,
@@ -108,16 +132,7 @@ const actions = createUserActions({
   askProfile: profileMenu.askProfile,
   askTimer: shareModals.askTimer,
   openShareModal: shareModals.openShare,
-  drawScreens() {
-    shareBar.show(state);
-    profileMenu.show(state);
-    timerStatus.show(state);
-    characterTabs.show(state);
-    bossCards.show(state);
-    itemCards.show(state);
-    hiddenInfo.show(state);
-    inquiryWidget.show(state);
-  },
+  drawScreens,
   now,
   newId,
   askNickname: (nickname) => window.prompt('변경할 캐릭터 닉네임을 입력하세요:', nickname),

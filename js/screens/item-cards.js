@@ -3,11 +3,11 @@
 // 가린 칸은 보스 카드처럼 숨기고, 가림 설정 모드에서는 칸 전체를 눌러 가리거나 다시 보이게 한다 (I-15). 모두 가리면 구역을 비운다 (I-16).
 
 import { hiddenItemsOf, itemCardId, itemSlotId, showsHiding } from '../screen-state.js';
-import { itemEndOf, itemSlotOf, itemStageOf, slotLabelOf, splitDuration } from '../timer-rules.js';
-import { makeButton, makeElement } from './safe-element.js';
+import { itemEndOf, itemSlotOf, itemStageOf, slotLabelOf } from '../timer-rules.js';
+import { listenHiding, showHiding } from './hiding-card.js';
+import { makeButton, makeElement, makeImage } from './safe-element.js';
+import { formatEnd, formatTimeLeft } from './time-text.js';
 
-// 그림 이름은 서버가 주는 값이다. 주소를 바꾸는 글자가 없는 이름만 쓴다 (C-1).
-const IMAGE_NAME = /^[a-z0-9-]{1,40}$/;
 const DAY_MINUTES = 24 * 60;
 
 // imageFolder: 아이템 그림 파일이 있는 폴더의 주소
@@ -18,16 +18,7 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
   let shownItems = '';
   let isHiding = false; // 화면이 가림 설정 모드인지
 
-  // 그림을 불러오지 못하면 지운다.
-  function createImage(image) {
-    if (typeof image !== 'string' || !IMAGE_NAME.test(image)) return [];
-    const element = document.createElement('img');
-    element.alt = '';
-    element.loading = 'lazy';
-    element.addEventListener('error', () => element.remove(), { once: true });
-    element.src = `${imageFolder}${image}.png`;
-    return [element];
-  }
+  const createImage = (image) => makeImage(document, imageFolder, image);
 
   function createCard(item) {
     const options = item.options.map((option) => `${durationText(option)}`).join(' · ');
@@ -38,19 +29,7 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
     message.setAttribute('role', 'status');
     const element = makeElement(document, 'div', `item-card${item.slots > 1 ? ' wide' : ''}`, header, makeElement(document, 'ul', 'item-slots', ...slots.map((slot) => slot.element)), message);
     element.dataset.item = item.id;
-    // 가림 설정 모드에서는 칸 안의 버튼보다 먼저 받아서, 기록하지 않고 가리기만 바꾼다 (H-3).
-    const toggle = (event) => {
-      if (!isHiding) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onToggleHidden(item);
-    };
-    element.addEventListener('click', toggle, true);
-    element.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      if (event.repeat) event.preventDefault(); // 누르고 있으면 가렸다가 다시 보이기를 되풀이한다
-      else toggle(event);
-    }, true);
+    listenHiding(element, () => isHiding, () => onToggleHidden(item));
     return { element, slots, message, interval: null };
   }
 
@@ -98,7 +77,7 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
       slot.ends.replaceChildren(makeElement(document, 'span', 'loading-dots',
         makeElement(document, 'span', '', '.'), ' ', makeElement(document, 'span', '', '.'), ' ', makeElement(document, 'span', '', '.')));
     } else if (option) {
-      slot.ends.replaceChildren(...formatEnd(document, new Date(slot.endAt)));
+      slot.ends.replaceChildren(...formatEnd(document, new Date(slot.endAt), 'item-day'));
     } else {
       slot.ends.textContent = '기록 없음';
     }
@@ -112,22 +91,9 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
     slot.message.dataset.kind = notice?.kind ?? '';
   }
 
-  // 가린 칸을 숨기거나 흐리게 보여준다. 가림 설정 모드에서는 칸 전체가 하나의 버튼이다.
   function showHidden(card, item, isHidden, isSaving, notice) {
-    const { element } = card;
-    element.hidden = isHidden && !isHiding;
-    element.classList.toggle('is-hiding', isHiding);
-    element.classList.toggle('is-hidden', isHiding && isHidden);
-    element.setAttribute('aria-busy', String(isSaving));
-    for (const slot of card.slots) for (const inside of [slot.rename, slot.tools, slot.buttons]) inside.toggleAttribute('inert', isHiding);
-    if (isHiding) {
-      element.setAttribute('role', 'button');
-      element.tabIndex = 0;
-      element.setAttribute('aria-pressed', String(isHidden)); // 눌려 있으면 가린 것이다
-      element.setAttribute('aria-label', `${item.name} 가리기`);
-    } else {
-      for (const name of ['role', 'tabindex', 'aria-pressed', 'aria-label']) element.removeAttribute(name);
-    }
+    const inner = card.slots.flatMap((slot) => [slot.rename, slot.tools, slot.buttons]);
+    showHiding(card.element, { name: item.name, isHiding, isHidden, isSaving, inner });
     card.message.hidden = !notice;
     card.message.textContent = notice?.line ?? '';
     card.message.dataset.kind = notice?.kind ?? '';
@@ -189,24 +155,4 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
 // 기간 버튼의 글자. 예: 30일
 function durationText(option) {
   return option.durationMinutes % DAY_MINUTES === 0 ? `${option.durationMinutes / DAY_MINUTES}일` : option.name;
-}
-
-// 1시간을 넘으면 초를 빼고, 1시간 안이면 초까지 보여준다 (I-5).
-function formatTimeLeft(ms) {
-  const { days, hours, minutes, seconds } = splitDuration(ms);
-  if (days > 0) return `${days}일 ${hours}시간 남음`;
-  if (hours > 0) return `${hours}시간 ${minutes}분 남음`;
-  return `${minutes}분 ${seconds}초 남음`;
-}
-
-const two = (number) => String(number).padStart(2, '0');
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-// 끝나는 시각. 요일은 색을 따로 주려고 다른 요소에 넣는다.
-function formatEnd(document, date) {
-  return [
-    `${two(date.getMonth() + 1)}/${two(date.getDate())} `,
-    makeElement(document, 'span', 'item-day', `(${WEEKDAYS[date.getDay()]})`),
-    ` ${two(date.getHours())}:${two(date.getMinutes())}`,
-  ];
 }

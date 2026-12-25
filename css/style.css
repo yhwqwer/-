@@ -1502,3 +1502,82 @@ footer {
         grid-column: 1 / -1;
     }
 }
+
+/* ── 보스 타이머 탭과 할 일 탭 (docs/할-일 D-1) ── */
+.content-tabs {
+    display: flex;
+    margin-bottom: 18px;
+    border-bottom: 1px solid #333;
+}
+.content-tab {
+    flex: 1;
+    padding: 12px 6px;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: #999;
+    font-size: 15px;
+}
+.content-tab[aria-pressed="true"] {
+    color: #ffb74d;
+    border-bottom-color: #ff9800;
+}
+
+/* 이벤트. 카드의 틀은 아이템 칸과 같다 */
+.event-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+}
+@media (min-width: 1020px) {
+    .event-list {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+.event-card .item-header {
+    min-height: 40px;
+}
+/* 그림을 불러오지 못했으면 자리를 비워 두지 않는다 */
+.event-card .item-art:empty {
+    display: none;
+}
+.event-card .item-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.event-due {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+.event-day {
+    font-size: 15px;
+    color: #bbb;
+}
+.event-left {
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #66bb6a;
+}
+/* 7일 안: 주황   3일 안: 빨강 (D-4) */
+.event-card[data-stage="soon"] .event-left {
+    color: #ff9800;
+}
+.event-card[data-stage="urgent"] .event-left {
+    color: #ff5252;
+}
+.event-card .save-message {
+    margin: 8px 0 0;
+}
+.no-events {
+    padding: 26px 0;
+    text-align: center;
+    font-size: 14px;
+    color: #999;
+}

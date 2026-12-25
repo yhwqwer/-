@@ -66,7 +66,7 @@ describe('응답', () => {
 
     expect(asked.status).toBe(204);
     const allowed = asked.headers.get('Access-Control-Allow-Headers');
-    for (const header of ['X-Edit-Key', 'Authorization']) expect(allowed, `${header}를 보낼 수 없다`).toContain(header);
+    for (const header of ['X-Edit-Key', 'Authorization', 'X-Event-Revision', 'X-Todo-Revision']) expect(allowed, `${header}를 보낼 수 없다`).toContain(header);
     expect(allowed, '브라우저가 저장 요청을 보내지 않는다: 모든 유저가 저장할 수 없다').toContain('Content-Type');
 
     const answer = await send('POST /timer/new', { body, headers: { Origin: siteOrigin } });

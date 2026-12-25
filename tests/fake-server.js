@@ -39,7 +39,7 @@ export function hold(after = null) {
 }
 
 // site: 초대 링크를 만들 때 쓰는 사이트의 첫 주소
-export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) {
+export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS, events = [] }) {
   const timers = new Map(); // 수정 키 → { createRequestId, indexedDbError, characters }
   const accounts = new Map(); // 디스코드가 준 코드 → { name, avatarUrl, version, characters }. 테스트에서는 코드 하나가 한 사람이다.
   const movedIds = new Set(); // 계정으로 옮긴 타이머의 createRequestId
@@ -58,13 +58,35 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
     return account?.version === Number(version) ? account : fail('login_expired');
   }
   const own = (who) => (who.token ? accountOf(who) : timers.get(who.editKey) ?? fail('no_permission'));
-  function content(who) {
+  // 변경 번호 (docs/할-일/todo-design.md 3장). 바뀔 때마다 새 번호다. 예전 내용으로 돌아가도 예전 번호를 다시 쓰지 않는다.
+  let lastRevision = 0;
+  const revisions = new Map(); // 이벤트 목록이나 타이머 → { text, revision }
+  function revisionOf(owner, value) {
+    const text = JSON.stringify(value);
+    if (revisions.get(owner)?.text !== text) revisions.set(owner, { text, revision: `1:${lastRevision += 1}` });
+    return revisions.get(owner).revision;
+  }
+  // 할 일. known: 사이트가 보낸 변경 번호. 같으면 내용 대신 null을 준다.
+  function eventContent(known) {
+    const revision = revisionOf('events', events);
+    return { revision, list: revision === known ? null : events };
+  }
+  function todoContent(owner, known) {
+    const { characters } = owner;
+    const byCharacter = Object.fromEntries(characters.filter(({ hiddenEvents = [] }) => hiddenEvents.length > 0).map(({ id, hiddenEvents }) => [id, { hiddenEvents }]));
+    const revision = revisionOf(owner, byCharacter);
+    return { revision, byCharacter: revision === known ? null : byCharacter };
+  }
+  // 할 일은 캐릭터가 아니라 todos에 담아 보낸다.
+  const withoutTodos = (characters) => characters.map(({ hiddenEvents, ...character }) => character);
+  function content(who, known = {}) {
     const account = who.token ? accountOf(who) : null;
     return {
       account: account && { name: account.name, avatarUrl: account.avatarUrl },
       bosses,
       items,
-      timer: who.token || who.editKey ? { characters: own(who).characters } : null,
+      events: eventContent(known.events),
+      timer: who.token || who.editKey ? { characters: withoutTodos(own(who).characters), todos: todoContent(own(who), known.todos) } : null,
     };
   }
   const findCharacter = (who, { characterId }) => own(who).characters.find(({ id }) => id === characterId) ?? fail('character_gone');
@@ -100,7 +122,7 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
   }
 
   const routes = {
-    'GET /timer': (who) => content(who),
+    'GET /timer': (who) => content(who, who.known), // 다른 요청에는 언제나 모두 준다
     'POST /timer/new'(_, { createRequestId, indexedDbError = null }) {
       const made = [...timers].find(([, timer]) => timer.createRequestId === createRequestId);
       if (movedIds.has(createRequestId)) fail('no_permission');
@@ -139,6 +161,14 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
         const others = (character.hiddenItems ?? []).filter((id) => id !== body.itemId);
         character.hiddenItems = body.hidden ? [...others, body.itemId] : others;
         return { characterId: character.id, itemId: body.itemId, hidden: body.hidden };
+      }
+      // 이벤트도 같다 (docs/할-일 D-8)
+      if (body.eventId !== undefined) {
+        if (body.hidden && !events.some(({ id }) => id === body.eventId)) fail('event_gone');
+        const others = (character.hiddenEvents ?? []).filter((id) => id !== body.eventId);
+        revisions.delete(own(who));
+        character.hiddenEvents = body.hidden ? [...others, body.eventId] : others;
+        return { characterId: character.id, eventId: body.eventId, hidden: body.hidden };
       }
       if (body.hidden && !bosses.some(({ id }) => id === body.bossId)) fail('boss_gone'); // H-15
       const others = (character.hiddenBosses ?? []).filter((id) => id !== body.bossId);
@@ -277,6 +307,7 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
     },
     setBosses(changed) { bosses = changed; },
     setItems(changed) { items = changed; },
+    setEvents(changed) { events = changed; },
     // 이 주소로 오는 다음 요청들에 쓸 답. 하나씩 쓰고, 다 쓰면 정상으로 답한다.
     plan: (route, ...answers) => plans.set(route, answers),
     // 성공한 다음 응답에 새 로그인 토큰을 붙인다.
@@ -290,7 +321,8 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS }) 
     async fetch(address, { method, headers, body, signal, keepalive }) {
       const route = `${method} ${new URL(address).pathname.replace('/api/v1', '')}`;
       const token = headers.Authorization?.replace('Bearer ', '') ?? null;
-      const request = { route, editKey: headers['X-Edit-Key'] ?? null, guestKey: headers['X-Guest-Key'] ?? null, token, body: body ? JSON.parse(body) : null, keepalive };
+      const known = { events: headers['X-Event-Revision'], todos: headers['X-Todo-Revision'] };
+      const request = { route, known, editKey: headers['X-Edit-Key'] ?? null, guestKey: headers['X-Guest-Key'] ?? null, token, body: body ? JSON.parse(body) : null, keepalive };
       requests.push(request);
 
       let how = plans.get(route)?.shift() ?? always;

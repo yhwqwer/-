@@ -9,13 +9,13 @@ import type { SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
 import type { ImportedCharacter } from './input';
 import { createAccountTimer, notOwner, ownerOf } from './owner';
-import { isOwner, timerStatements, toTimerContent, type TimerRows } from './sql';
+import { isOwner, ownTimerStatements, toOwnTimerContent, type OwnTimerRows } from './sql';
 
 export async function importCharacters(env: Env, requester: SaveRequester, characters: ImportedCharacter[], now: number) {
   const json = JSON.stringify(characters);
   const owner = ownerOf(requester);
 
-  const [, , , , [sent], ...timer] = await changeTimer<[object, object, object, object, { savedCount: number }, ...TimerRows]>(env, requester, [
+  const [, , , , [sent], ...timer] = await changeTimer<[object, object, object, object, { savedCount: number }, ...OwnTimerRows]>(env, requester, [
     createAccountTimer(owner, now),
     // 넣은 뒤 최대 개수를 넘으면 하나도 넣지 않는다.
     sql`
@@ -51,10 +51,10 @@ export async function importCharacters(env: Env, requester: SaveRequester, chara
     sql`
       SELECT COUNT(*) AS savedCount FROM json_each(${json}) sent
       JOIN characters c ON c.timer_id = ${owner.timer} AND c.create_request_id = sent.value ->> 'createRequestId'`,
-    ...timerStatements(owner),
+    ...ownTimerStatements(owner),
   ]);
 
-  const content = toTimerContent(timer);
+  const content = toOwnTimerContent(timer);
   if (!isOwner(requester, content)) throw notOwner(requester);
   if (characters.length > 0 && !sent?.savedCount) throw new Rejection('invalid_input', { field: 'characters' });
   return content;

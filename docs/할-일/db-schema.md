@@ -1,7 +1,7 @@
 # 할 일 DB 스키마
 
-> 상태: 초안 v2 (2026-12-25). 아직 만들지 않았다.
-> 기준: [할 일 요구사항 초안 v11](todo-requirements.md)
+> 상태: 초안 v3 (2026-12-25). 1차 배포 범위만 만들었고, 2차는 아직 만들지 않았다.
+> 기준: [할 일 요구사항 초안 v12](todo-requirements.md)
 > 지금 DB 전체는 [전체 DB 스키마](../db-schema.md)에 있다. 저장 방식을 고른 이유와 캐싱은 [할 일 설계](todo-design.md)에 있다.
 > D-1 같은 표시는 요구사항의 항목이다.
 
@@ -84,7 +84,7 @@ ALTER TABLE timers ADD COLUMN todo_revision TEXT;
 | 할 일 완료, 되돌리기 | `done_at`을 채우거나 비운다. 이미 완료했으면 처음 완료한 시각을 그대로 둔다. 되돌리기는 완료하지 않은 할 일이 100개보다 적을 때만 한다(D-9). |
 | 할 일 삭제 | `todos`에서 그 행을 지운다. 이미 없으면 그대로 둔다. |
 | 이벤트 가리기, 다시 보이기 | `hidden_events`에 넣거나 지운다. 사용 중인 이벤트만 가릴 수 있다. |
-| 할 일과 이벤트의 모든 저장 | 같은 트랜잭션에서 `timers.todo_revision`을 새 무작위 값으로 바꾸고, 그 캐릭터의 완료한 지 하루가 지난 할 일을 지운다. |
+| 할 일과 이벤트의 모든 저장 | 바뀐 행이 있으면 같은 트랜잭션에서 `timers.todo_revision`을 새 무작위 값으로 바꾼다. 2차부터는 그 캐릭터의 완료한 지 하루가 지난 할 일을 지운다. |
 | 캐릭터 삭제 | 내 할 일과 가린 이벤트가 함께 지워진다(D-26). `todo_revision`은 바꾸지 않는다. |
 | 기록 합치기 | 내 할 일과 가린 이벤트는 캐릭터를 따라온다(D-26). 계정 타이머의 `todo_revision`을 새 값으로 바꾼다. |
 
@@ -99,12 +99,12 @@ ALTER TABLE timers ADD COLUMN todo_revision TEXT;
 
 ## 5. 이벤트 넣고 고치기
 
-`worker/`에서 `npx wrangler d1 execute <DB 이름> --remote --command "..."`로 실행하거나 Cloudflare 화면의 D1 콘솔에 붙여 넣는다. 기한은 한국 시각(`+09:00`)으로 적는다. 다음에 불러올 때부터 모든 유저에게 보인다.
+`worker/`에서 `npx wrangler d1 execute <DB 이름> --remote --command "..."`로 실행하거나 Cloudflare 화면의 D1 콘솔에 붙여 넣는다. 기한은 한국 시각(`+09:00`)으로 적는다. 다음에 불러올 때부터 모든 유저에게 보인다. 이벤트의 `id`는 바꾸거나 다시 쓰지 않는다. 가린 이벤트가 어떤 기기에서만 다시 보일 수 있다.
 
 ```sql
 -- 넣기
 INSERT INTO events (id, name, icon, due_at)
-VALUES ('newyear-2027', '새해 출석 이벤트', 'star', unixepoch('2027-01-06 00:00:00+09:00') * 1000);
+VALUES ('newyear-2027', '새해 출석 이벤트', 'bulb', unixepoch('2027-01-06 00:00:00+09:00') * 1000);
 -- 기한 바꾸기
 UPDATE events SET due_at = unixepoch('2027-01-13 00:00:00+09:00') * 1000 WHERE id = 'newyear-2027';
 -- 기한 전에 내리기
