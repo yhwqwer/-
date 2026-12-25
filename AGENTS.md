@@ -15,14 +15,16 @@
 |---|---|
 | **코드나 테스트를 쓰거나 고칠 때 (항상)** | [코드 작성 규칙](docs/코드-작성-규칙.md) |
 | 파일 구조, 환경, 배포, 비용 | [개발 구조와 배포](docs/개발-구조와-배포.md) |
+| 지금 있는 API 전체와 공통 약속 | [API](docs/api.md) |
+| 지금 있는 DB 테이블 전체 | [DB 스키마](docs/db-schema.md) |
 | 타이머 저장, 로그인, 공유 기능 | [요구사항](docs/타이머-공유-및-저장/multi-device-requirements.md) |
-| 위 기능의 DB 테이블 | [DB 스키마](docs/타이머-공유-및-저장/db-schema.md) |
+| 위 기능의 DB 테이블과 정한 이유 | [DB 스키마](docs/타이머-공유-및-저장/db-schema.md) |
 | 위 기능의 서버 API와 사이트 주소 | [API와 사이트 주소 설계](docs/타이머-공유-및-저장/api.md) |
 | 위 기능의 테스트 | [테스트 시나리오](docs/타이머-공유-및-저장/test-scenarios.md) |
 | 문의 기능 | [문의 요구사항](docs/문의/inquiry-requirements.md)과 같은 폴더의 화면 설계, API, DB 스키마, 테스트 시나리오 |
-| 입장 횟수, 기록 버튼 문구, 보스 그림 | [보스 기록 개선 요구사항](docs/보스-기록-개선/boss-record-requirements.md)과 같은 폴더의 테스트 시나리오 |
-| 보스 카드 가리기 | [보스 카드 가리기 요구사항](docs/보스-카드-가리기/hide-cards-requirements.md)과 같은 폴더의 테스트 시나리오 |
-| 펫, 기간제 아이템 | [기간제 아이템 요구사항](docs/기간제-아이템/expiring-items-requirements.md)과 같은 폴더의 테스트 시나리오 |
+| 입장 횟수, 기록 버튼 문구, 보스 그림 | [보스 기록 개선 요구사항](docs/보스-기록-개선/boss-record-requirements.md)과 같은 폴더의 API, DB 스키마, 테스트 시나리오 |
+| 보스 카드 가리기 | [보스 카드 가리기 요구사항](docs/보스-카드-가리기/hide-cards-requirements.md)과 같은 폴더의 API, DB 스키마, 테스트 시나리오 |
+| 펫, 기간제 아이템 | [기간제 아이템 요구사항](docs/기간제-아이템/expiring-items-requirements.md)과 같은 폴더의 API, DB 스키마, 테스트 시나리오 |
 
 전체 목차와 문서를 고칠 때 지킬 것은 [docs/AGENTS.md](docs/AGENTS.md)에 있다. 저장소 전체에 적용되는 문서는 `docs/` 바로 아래에, 한 기획에만 필요한 문서는 `docs/<기획 이름>/`에 둔다.
 

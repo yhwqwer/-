@@ -88,7 +88,7 @@
 
 ## 4. 관련 문서
 
-- 저장 방식은 타이머 공유 및 저장의 [DB 스키마](../타이머-공유-및-저장/db-schema.md)와 [API](../타이머-공유-및-저장/api.md)에 있다. 두 문서와 [요구사항](../타이머-공유-및-저장/multi-device-requirements.md)은 이 문서에 맞춰 고쳤다.
+- 테이블과 API는 [DB 스키마](db-schema.md)와 [API](api.md)에 있다. 타이머 공유 및 저장의 [요구사항](../타이머-공유-및-저장/multi-device-requirements.md)은 이 문서에 맞춰 고쳤다.
 - 테스트는 [보스 기록 개선 테스트 시나리오](boss-record-test-scenarios.md)에 있다.
 - 그림을 어디서 가져와 어떻게 만들었는지는 [보스 그림](boss-images.md)에 있다.
 

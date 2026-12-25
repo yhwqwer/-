@@ -73,7 +73,7 @@
 
 ## 5. 관련 문서
 
-- 테이블과 API는 타이머 공유 및 저장의 [DB 스키마](../타이머-공유-및-저장/db-schema.md)와 [API](../타이머-공유-및-저장/api.md)에 있다. 두 문서는 이 문서에 맞춰 고쳤다.
+- 테이블과 API는 [DB 스키마](db-schema.md)와 [API](api.md)에 있다.
 - 테스트는 [보스 카드 가리기 테스트 시나리오](hide-cards-test-scenarios.md)에 있다.
 - 기간제 아이템 칸도 같은 방법으로 가린다. H-4, H-5는 [기간제 아이템 요구사항](../기간제-아이템/expiring-items-requirements.md)의 I-17, I-18에 맞춰 고쳤다.
 

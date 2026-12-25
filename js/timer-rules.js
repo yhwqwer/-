@@ -42,7 +42,7 @@ export function respawnTimeOf(clearedAt, cooldownMinutes) {
 export const entrySlotsOf = (boss) => boss.entrySlots ?? 1;
 
 // 입장 기록마다 기록한 시각. 기록이 없으면 undefined다.
-// 첫 번째는 records에, 두 번째부터는 extraRecords에 있다 (docs/타이머-공유-및-저장/api.md 3장).
+// 첫 번째는 records에, 두 번째부터는 extraRecords에 있다 (docs/보스-기록-개선/api.md).
 /**
  * @param {{ records: Record<string, number>, extraRecords?: Record<string, Record<string, number>> }} character
  * @param {{ id: string, entrySlots?: number }} boss
@@ -81,7 +81,7 @@ export function splitDuration(ms) {
 // ── 기간제 아이템 (docs/기간제-아이템) ──
 
 // 서버가 준 아이템 칸 목록에서 쓸 수 있는 것만 남긴다. 모양이 틀린 칸과 선택지는 무시한다 (I-11, C-1).
-// 선택지의 그림이 없으면 칸의 그림을 쓴다 (api.md).
+// 선택지의 그림이 없으면 칸의 그림을 쓴다 (docs/기간제-아이템/api.md).
 /** @param {any} items */
 export function usableItems(items) {
   if (!Array.isArray(items)) return [];

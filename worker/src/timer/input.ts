@@ -75,7 +75,7 @@ export function readItemName({ name }: Body) {
   return trimmed === '' ? null : trimmed;
 }
 
-// 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (API 3장).
+// 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (docs/보스-기록-개선/api.md).
 // 입장 기록 수를 넘는지는 저장하는 SQL이 확인한다.
 export function readEntryNo({ entryNo }: Body) {
   if (entryNo === undefined) return null;

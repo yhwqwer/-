@@ -1,4 +1,4 @@
-// 브라우저의 요청에 답하는 가짜 서버. 주고받는 모양은 docs/타이머-공유-및-저장/api.md와 같다.
+// 브라우저의 요청에 답하는 가짜 서버. 주고받는 모양은 docs/api.md와 같다.
 // 저장 규칙은 화면 테스트에 필요한 만큼만 흉내 낸다. 진짜 규칙은 worker/tests/가 확인한다.
 
 import { FIRST_NICKNAME, MAX_CHARACTERS } from '../js/timer-rules.js';

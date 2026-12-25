@@ -79,7 +79,7 @@ export function toTimerContent([bosses, [account], timers, characters, records, 
 }
 
 // records: 보스마다 첫 번째 입장 기록. extraRecords: 두 번째부터. 예: { zakum: { 2: 시각 } }
-// 첫 번째를 예전 모양 그대로 두어서, 예전에 열어 둔 탭도 읽을 수 있다 (API 3장).
+// 첫 번째를 예전 모양 그대로 두어서, 예전에 열어 둔 탭도 읽을 수 있다 (docs/보스-기록-개선/api.md).
 function recordsOf(rows: RecordRow[]) {
   const records: Record<string, number> = {};
   const extraRecords: Record<string, Record<number, number>> = {};
