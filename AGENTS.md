@@ -25,6 +25,7 @@
 | 입장 횟수, 기록 버튼 문구, 보스 그림 | [보스 기록 개선 요구사항](docs/보스-기록-개선/boss-record-requirements.md)과 같은 폴더의 API, DB 스키마, 테스트 시나리오 |
 | 보스 카드 가리기 | [보스 카드 가리기 요구사항](docs/보스-카드-가리기/hide-cards-requirements.md)과 같은 폴더의 API, DB 스키마, 테스트 시나리오 |
 | 펫, 기간제 아이템 | [기간제 아이템 요구사항](docs/기간제-아이템/expiring-items-requirements.md)과 같은 폴더의 API, DB 스키마, 테스트 시나리오 |
+| 할 일 (아직 만들지 않음) | [할 일 요구사항](docs/할-일/todo-requirements.md)과 같은 폴더의 설계, API, DB 스키마, 테스트 시나리오 |
 
 전체 목차와 문서를 고칠 때 지킬 것은 [docs/AGENTS.md](docs/AGENTS.md)에 있다. 저장소 전체에 적용되는 문서는 `docs/` 바로 아래에, 한 기획에만 필요한 문서는 `docs/<기획 이름>/`에 둔다.
 
