@@ -14,11 +14,29 @@ const setHidden = (owner: Owner, characterId: number, eventId = 'newyear', hidde
 
 // 할 일만 꺼낸다. known: 사이트가 이미 가진 변경 번호. 사이트는 받은 번호를 그대로 돌려보낸다.
 type Known = { events?: string; todos?: string };
-async function load(owner: Owner, known: Known = {}) {
+async function load(owner: Owner, known: Known = {}, DB = env.DB) {
   const headers = { ...(known.events && { 'X-Event-Revision': known.events }), ...(known.todos && { 'X-Todo-Revision': known.todos }) };
-  const { content } = await send('GET /timer', { ...keyOf(owner), headers });
+  const { content } = await send('GET /timer', { ...keyOf(owner), headers, env: { DB } });
   const { events, timer } = content;
   return { events: events.list, todos: timer.todos.byCharacter, characters: timer.characters, known: { events: events.revision, todos: timer.todos.revision } };
+}
+
+// 첫 번째로 DB를 읽은 직후에 change가 일어나는 DB
+function changedAfterFirstRead(change: () => Promise<unknown>) {
+  let isFirst = true;
+  return new Proxy(env.DB, {
+    get(target, name) {
+      if (name !== 'batch') return Reflect.get(target, name).bind(target);
+      return async (statements: D1PreparedStatement[]) => {
+        const results = await target.batch(statements);
+        if (isFirst) {
+          isFirst = false;
+          await change();
+        }
+        return results;
+      };
+    },
+  });
 }
 
 // GET /timer 한 번에 DB가 읽은 행의 수
@@ -286,6 +304,23 @@ describe('변경 번호', () => {
       expect(loaded.events, '가리기만 했는데 이벤트 목록까지 다시 읽었다').toBeNull();
       known = loaded.known;
     }
+  });
+
+  test('927: 불러오는 도중에 내용이 바뀌어도, 늦어도 다음에 불러올 때는 바뀐 내용이 보인다', async () => {
+    await addEvent('newyear');
+    const editKey = await createTimer();
+    const characterId = await createCharacter(editKey);
+    const DB = changedAfterFirstRead(async () => {
+      await setHidden(editKey, characterId, 'newyear');
+      await addEvent('spring');
+    });
+
+    const first = await load(editKey, {}, DB);
+    const next = await load(editKey, first.known);
+
+    // null이면 사이트는 앞서 받은 내용을 계속 보여준다.
+    expect(next.todos ?? first.todos, '도중에 가린 이벤트가 새로고침해도 보이지 않는다').toEqual({ [characterId]: hiddenOnly('newyear') });
+    expect((next.events ?? first.events).map(({ id }: { id: string }) => id).sort(), '도중에 더한 이벤트가 새로고침해도 보이지 않는다').toEqual(['newyear', 'spring']);
   });
 
   test.each([

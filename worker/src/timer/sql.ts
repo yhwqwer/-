@@ -9,7 +9,7 @@ import type { ReadRequester, SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
 import type { NewCharacter } from './input';
 import { createAccountTimer, notOwner, ownerOf, type Owner } from './owner';
-import { changeTodoRevision, NOTHING_KNOWN, todoStatements, toTodoContent, type KnownRevisions, type TodoRows } from './todo-sql';
+import { changeTodoRevision, readChangedTodos, revisionStatements, todoStatements, toTodoContent, type KnownRevisions, type RevisionRows, type TodoRows } from './todo-sql';
 
 // ── 불러오기 ──
 
@@ -80,18 +80,19 @@ export function toTimerContent([bosses, [account], timers, characters, records, 
 }
 
 // 주인에게 보내는 내용. 공유받은 사람에게는 보내지 않는 할 일을 더한다 (D-25).
-// known: 사이트가 이미 가진 할 일의 변경 번호. GET /timer에서만 받고, 다른 요청에는 언제나 모두 보낸다.
-export type OwnTimerRows = [...TodoRows, ...TimerRows];
-export const ownTimerStatements = (owner: Owner, known = NOTHING_KNOWN): Statements<OwnTimerRows> => [
-  ...todoStatements(owner.timer, known),
+export type OwnTimerRows = [...RevisionRows, ...TodoRows, ...TimerRows];
+export const ownTimerStatements = (owner: Owner): Statements<OwnTimerRows> => [
+  ...revisionStatements(owner.timer),
+  ...todoStatements(owner.timer),
   ...timerStatements(owner),
 ];
 
-export function toOwnTimerContent([todoRevision, hiddenEvents, eventRevision, eventRows, ...rows]: Results<OwnTimerRows>, known = NOTHING_KNOWN) {
-  const { timer, ...content } = toTimerContent(rows);
-  const { events, todos } = toTodoContent([todoRevision, hiddenEvents, eventRevision, eventRows], known);
-  return { ...content, events, timer: timer && { ...timer, todos } };
+export function toOwnTimerContent([todoRevision, eventRevision, hiddenEvents, events, ...rows]: Results<OwnTimerRows>) {
+  return addTodos(toTimerContent(rows), toTodoContent([todoRevision, eventRevision], { hiddenEvents, events }));
 }
+
+const addTodos = ({ timer, ...content }: ReturnType<typeof toTimerContent>, { events, todos }: ReturnType<typeof toTodoContent>) =>
+  ({ ...content, events, timer: timer && { ...timer, todos } });
 
 // records: 보스마다 첫 번째 입장 기록. extraRecords: 두 번째부터. 예: { zakum: { 2: 시각 } }
 // 첫 번째를 예전 모양 그대로 두어서, 예전에 열어 둔 탭도 읽을 수 있다 (docs/보스-기록-개선/api.md).
@@ -113,15 +114,23 @@ function itemSlotsOf(rows: ItemSlotRow[]) {
 }
 
 // 로그인이 풀렸거나 수정 키에 맞는 타이머가 없으면 주인이 아니다. 타이머가 아직 없는 계정은 주인이다.
-export const isOwner = (requester: ReadRequester | SaveRequester, { account, timer }: ReturnType<typeof toOwnTimerContent>) =>
+export const isOwner = (requester: ReadRequester | SaveRequester, { account, timer }: ReturnType<typeof toTimerContent>) =>
   (requester.kind === 'account' ? account : timer) !== null;
 
+// known: 사이트가 이미 가진 할 일의 변경 번호. 번호가 같은 내용은 읽지도 보내지도 않는다 (docs/할-일/todo-design.md 3장).
 export async function loadTimer(env: Env, requester: ReadRequester, known: KnownRevisions) {
-  const content = toOwnTimerContent(await read<OwnTimerRows>(env, requester, ownTimerStatements(ownerOf(requester), known)), known);
+  const owner = ownerOf(requester);
+  const [todoRevision, eventRevision, ...rows] = await read<[...RevisionRows, ...TimerRows]>(env, requester, [
+    ...revisionStatements(owner.timer),
+    ...timerStatements(owner),
+  ]);
+  const content = toTimerContent(rows);
   const isNewcomer = requester.kind === 'guest' && requester.editKey === null;
   // 빈 타이머로 답하면 유저는 기록이 모두 사라진 줄 안다.
   if (!isNewcomer && !isOwner(requester, content)) throw notOwner(requester);
-  return content;
+
+  const revisions: Results<RevisionRows> = [todoRevision, eventRevision];
+  return addTodos(content, toTodoContent(revisions, await readChangedTodos(env, requester, owner.timer, revisions, known)));
 }
 
 // ── 보스 기록 ──
