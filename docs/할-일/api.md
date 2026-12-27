@@ -1,7 +1,7 @@
 # 할 일 API
 
 > 상태: 초안 v4 (2026-12-27). 1차 배포 범위만 만들었고, 2차는 아직 만들지 않았다.
-> 기준: [할 일 요구사항 초안 v13](todo-requirements.md), [DB 스키마 초안 v4](db-schema.md), [할 일 설계 초안 v10](todo-design.md)
+> 기준: [할 일 요구사항 초안 v14](todo-requirements.md), [DB 스키마 초안 v4](db-schema.md), [할 일 설계 초안 v10](todo-design.md)
 > 요청과 응답, 거절의 공통 약속은 [전체 API](../api.md) 1장에 있다. `GET /timer`의 전체 모양은 3장에 있다.
 > D-1 같은 표시는 요구사항의 항목이다.
 
