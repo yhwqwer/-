@@ -1,23 +1,16 @@
 // 보스 카드. 남은 시간을 1초마다 바꾼다.
 // 입장마다 따로 도는 보스는 입장 기록을 한 줄씩 보여주고, 줄마다 기록 버튼과 초기화를 둔다 (docs/보스-기록-개선 B-3, B-5).
 // 보스 그림은 서버가 정한 이름의 파일을 보여주고, 없으면 이름 끝의 이모지를 보여준다 (B-13~B-15).
-// 캐릭터가 가린 보스의 카드는 숨긴다. 가림 설정 모드에서는 흐리게 보여주고, 카드를 누르면 가리거나 다시 보이게 한다 (docs/보스-카드-가리기).
+// 카드 오른쪽 위의 버튼으로 가리고, 가린 보스의 카드는 숨긴다. 가림 설정 모드에서는 흐리게 보여주고, 카드를 누르면 가리거나 다시 보이게 한다 (docs/보스-카드-가리기).
 
-import { cardId, hiddenBossesOf, showsHiding } from '../screen-state.js';
+import { canEdit, cardId, hiddenBossesOf, showsHiding } from '../screen-state.js';
 import { DEFAULT_BUTTON_TEXT, DEFAULT_TIME_LABEL, entrySlotsOf, entryTimesOf, respawnTimeOf, splitDuration } from '../timer-rules.js';
-import { listenHiding, showHiding } from './hiding-card.js';
+import { splitName } from './boss-name.js';
+import { listenHiding, makeHideButton, showHiding } from './hiding-card.js';
 import { isImageName, makeButton, makeElement } from './safe-element.js';
 
-// 보스 이름 끝의 이모지. 예: "파풀라투스 ⏰", "니벨룽겐 🛡️"
-const NAME_EMOJI = /^(.*?)\s*(\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)$/u;
-
-function splitName(name) {
-  const [, text, emoji] = name.match(NAME_EMOJI) ?? [];
-  return text ? { text, emoji } : { text: name, emoji: '' };
-}
-
 // imageFolder: 보스 그림 파일이 있는 폴더의 주소. 사이트 맨 위 주소 기준이다.
-export function createBossCards({ document, now, imageFolder, onRecordNow, onRecordAt, onReset, onToggleHiding, onToggleHidden }) {
+export function createBossCards({ document, now, imageFolder, onRecordNow, onRecordAt, onReset, onToggleHiding, onToggleHidden, onHide }) {
   const container = document.getElementById('boss-list');
   const hidingButton = document.getElementById('toggle-hiding');
   hidingButton.addEventListener('click', onToggleHiding);
@@ -37,12 +30,13 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
     message.setAttribute('role', 'status');
     const card = slots > 1 ? createEntriesCard(boss, slots) : createSingleCard(boss);
 
-    card.element = makeElement(document, 'div', 'boss-card', header, card.when, message, card.buttons);
+    const hideButton = makeHideButton(document, text, () => onHide(boss));
+    card.element = makeElement(document, 'div', 'boss-card', header, hideButton, card.when, message, card.buttons);
     card.element.dataset.boss = boss.id;
     listenHiding(card.element, () => isHiding, () => onToggleHidden(boss));
     // 가림 설정 모드에서 카드 안의 버튼에 키보드로 가지 못하게 할 곳
     const inner = [card.buttons, ...(card.rows ?? []).flatMap(({ record, reset }) => [record, reset])];
-    return { ...card, message, inner, interval: null };
+    return { ...card, message, inner, hideButton, interval: null };
   }
 
   // 그림을 불러오지 못하면 이모지를 보여준다. 이모지도 없으면 빈 칸으로 둔다 (B-15).
@@ -186,7 +180,7 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
   // saving이면 그 카드를, savingFirst면 모든 카드를 저장이 끝날 때까지 누를 수 없다.
   // 수정할 수 없는 타이머면 버튼을 숨긴다.
   function showButtons(card, boss, times, { saving, savingEntry, savingFirst, mode, page, unsaved }) {
-    const hidden = page.kind !== 'mine' || (mode !== 'ready' && mode !== 'loading');
+    const hidden = !canEdit({ page, mode });
     const disabled = saving || savingFirst || mode !== 'ready';
     const isRecording = saving && savingEntry !== 'hidden'; // 가리기를 저장하는 중이면 기록 버튼에 저장 중이라고 적지 않는다
     card.buttons.hidden = hidden;
@@ -211,7 +205,7 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
   // 눈 모양 버튼. 공유받은 타이머에는 없다 (H-12). 수정할 수 없는 동안에는 누를 수 없다.
   function showHidingButton({ page, mode, hiding }) {
     const name = hiding ? '가림 설정 끄기' : '가리기';
-    hidingButton.hidden = page.kind !== 'mine' || (mode !== 'ready' && mode !== 'loading');
+    hidingButton.hidden = !canEdit({ page, mode });
     hidingButton.disabled = mode !== 'ready';
     hidingButton.classList.toggle('is-on', hiding);
     hidingButton.setAttribute('aria-pressed', String(hiding));
@@ -243,7 +237,10 @@ export function createBossCards({ document, now, imageFolder, onRecordNow, onRec
         if (card.kind === 'single') showSingle(card, boss, times[0]);
         else showEntries(card, boss, times, isSaving ? saving.get(id) : undefined);
         showButtons(card, boss, times, { saving: isSaving, savingEntry: saving.get(id), savingFirst, mode, page, unsaved: selected.unsaved });
-        showHiding(card.element, { name: splitName(boss.name).text, isHiding, isHidden: hidden.has(boss.id), isSaving, inner: card.inner });
+        showHiding(card.element, {
+          name: splitName(boss.name).text, isHiding, isHidden: hidden.has(boss.id), isSaving, inner: card.inner,
+          hideButton: card.hideButton, editable: canEdit({ page, mode }), disabled: isSaving || savingFirst || mode !== 'ready', isSavingHidden: saving.get(id) === 'hidden',
+        });
         card.message.hidden = !notice;
         card.message.textContent = notice?.line ?? '';
         card.message.dataset.kind = notice?.kind ?? '';

@@ -186,6 +186,7 @@ function makeUi(document, settle) {
   const itemCard = (itemId) => [...document.querySelectorAll('.item-card[data-item]')].find((element) => element.dataset.item === itemId);
   const itemSlot = (itemId, slotNo) => itemCard(itemId).querySelector(`.item-slot[data-slot="${slotNo}"]`);
   const eventCard = (eventId) => [...document.querySelectorAll('.event-card')].find((element) => element.dataset.event === eventId);
+  const hideButton = (id) => (card(id) ?? itemCard(id) ?? eventCard(id)).querySelector('.hide-card');
   const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
   const click = async (button) => {
     button.click();
@@ -228,9 +229,35 @@ function makeUi(document, settle) {
     // 흐리게 보이는 가린 카드
     fadedBosses: () => [...document.querySelectorAll('.boss-card.is-hidden')].filter(isVisible).map((element) => element.dataset.boss),
     isCardSaving: (bossId) => card(bossId).getAttribute('aria-busy') === 'true',
-    // 맨 아래의 "가린 항목 n개". 보스와 아이템 칸을 함께 센다. 보이지 않으면 null
+    // "가린 항목 n개". 보스와 아이템 칸을 함께 센다. 보이지 않으면 null
     hiddenCount: () => (isVisible(document.querySelector('.hidden-count')) ? Number(document.querySelector('.hidden-count').dataset.count) : null),
     pressHiddenCount: () => click(document.querySelector('.hidden-count')),
+    // 펼친 목록에 있는 것의 id. 펼치지 않았으면 null
+    hiddenList: () => (isVisible(document.querySelector('.hidden-list')) ? [...document.querySelectorAll('.show-again')].map((button) => button.dataset.id) : null),
+    hiddenNames: () => [...document.querySelectorAll('.show-again-name')].map(({ textContent }) => textContent),
+    isShowingAgain: (id) => [...document.querySelectorAll('.show-again')].find((button) => button.dataset.id === id).getAttribute('aria-busy') === 'true',
+    // 키보드로 버튼에 간다. 어디에 있는지는 focusPlace로 본다.
+    focusHide: (id) => hideButton(id).focus(),
+    focusShowAgain: (id) => [...document.querySelectorAll('.show-again')].find((button) => button.dataset.id === id).focus(),
+    // 초점이 있는 곳. 'count'(가린 항목 n개), '다시 보이기 <id>', '가리기 <id>'. 그 밖이거나 보이지 않으면 null
+    focusPlace() {
+      const focused = document.activeElement;
+      if (!isVisible(focused) || focused.disabled) return null;
+      if (focused.matches('.hidden-count')) return 'count';
+      if (focused.matches('.show-again')) return `다시 보이기 ${focused.dataset.id}`;
+      const shownCard = focused.matches('.hide-card') ? focused.parentElement.dataset : {};
+      const id = shownCard.boss ?? shownCard.item ?? shownCard.event;
+      return id ? `가리기 ${id}` : null;
+    },
+    showAgain: (id) => click([...document.querySelectorAll('.show-again')].find((button) => button.dataset.id === id)),
+    // 카드의 가리기 버튼. id: 보스, 아이템 칸, 이벤트의 id
+    hide: (id) => click(hideButton(id)),
+    canHideCard: (id) => isVisible(hideButton(id)) && !hideButton(id).disabled,
+    hideLabel: (id) => hideButton(id).getAttribute('aria-label'), // 화면을 읽어 주는 프로그램이 읽는 이름
+    // 방금 가린 것을 되돌리는 알림의 글. 보이지 않으면 null
+    isUndoing: () => document.querySelector('.hidden-notice-undo').getAttribute('aria-busy') === 'true',
+    hiddenNotice: () => (isVisible(document.querySelector('.hidden-notice')) ? document.querySelector('.hidden-notice-text').textContent : null),
+    undoHide: () => click(document.querySelector('.hidden-notice-undo')),
     // 모든 구역이 비었을 때의 "어라... 아무 것도 안보이네요" (docs/기간제-아이템 I-17)
     isAllHiddenShown: () => isVisible(document.querySelector('.nothing-shown')),
     recordNow: (bossId) => click(card(bossId).querySelector('.btn-primary')),

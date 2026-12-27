@@ -61,8 +61,10 @@ export const target = {
   itemName: ({ nickname }, slot) => `'${nickname}'의 ${slot} 이름 변경`,
 };
 
-// 맨 아래의 가린 항목 안내 (docs/보스-카드-가리기 H-4, docs/기간제-아이템 I-17, I-18)
+// 가린 항목 안내 (docs/보스-카드-가리기 H-4, docs/기간제-아이템 I-17, I-18)
 export const hiddenCountText = (count) => `가린 항목 ${count}개`;
+// 방금 가린 것을 되돌리는 알림 (H-20)
+export const hiddenNoticeText = (name) => `${name} 가렸어요`;
 export const nothingShownText = '어라... 아무 것도 안보이네요';
 
 // code: 서버가 준 거절 이유. field: 입력값이 잘못됐을 때 어느 값인지. what: target의 글자

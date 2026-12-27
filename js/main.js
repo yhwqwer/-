@@ -11,6 +11,7 @@ import { createCharacterTabs } from './screens/character-tabs.js';
 import { createContentTabs } from './screens/content-tabs.js';
 import { createEventCards } from './screens/event-cards.js';
 import { createHiddenInfo } from './screens/hidden-info.js';
+import { createHiddenNotice } from './screens/hidden-notice.js';
 import { createItemCards } from './screens/item-cards.js';
 import { createInquiryWidget } from './screens/inquiry.js';
 import { createLoginModals } from './screens/login.js';
@@ -70,38 +71,49 @@ const characterTabs = createCharacterTabs({
   onDelete: () => actions.deleteCharacter(),
 });
 const contentTabs = createContentTabs({ document, onSelect: (tab) => actions.selectTab(tab) });
+// 종류마다 그림 파일이 있는 폴더의 주소
+const imageFolders = { boss: `${site}img/bosses/`, item: `${site}img/items/`, event: `${site}img/todos/` };
 const bossCards = createBossCards({
   document,
   now,
-  imageFolder: `${site}img/bosses/`,
+  imageFolder: imageFolders.boss,
   onRecordNow: (boss, entryNo) => actions.recordNow(boss, entryNo),
   onRecordAt: (boss) => actions.recordAt(boss),
   onReset: (boss, entryNo) => actions.resetRecord(boss, entryNo),
   onToggleHiding: () => actions.toggleHiding(),
-  onToggleHidden: (boss) => actions.toggleHidden(boss),
+  onToggleHidden: (boss) => actions.toggleHidden('boss', boss),
+  onHide: (boss) => actions.hide('boss', boss),
 });
 const itemCards = createItemCards({
   document,
   now,
-  imageFolder: `${site}img/items/`,
+  imageFolder: imageFolders.item,
   onUse: (item, slotNo, option) => actions.useItemNow(item, slotNo, option),
   onUseAt: (item, slotNo) => actions.useItemAt(item, slotNo),
   onReset: (item, slotNo) => actions.resetItem(item, slotNo),
   onRename: (item, slotNo) => actions.renameItemSlot(item, slotNo),
-  onToggleHidden: (item) => actions.toggleHiddenItem(item),
+  onToggleHidden: (item) => actions.toggleHidden('item', item),
+  onHide: (item) => actions.hide('item', item),
 });
 const eventCards = createEventCards({
   document,
   now,
-  imageFolder: `${site}img/todos/`,
-  onToggleHidden: (event) => actions.toggleHiddenEvent(event),
+  imageFolder: imageFolders.event,
+  onToggleHidden: (event) => actions.toggleHidden('event', event),
+  onHide: (event) => actions.hide('event', event),
   onDue: () => drawScreens(),
 });
 const hiddenInfo = createHiddenInfo({
   document,
   now,
+  imageFolders,
   eyesImage: `${site}img/eyes.svg`,
-  onShowHiding: () => actions.showHiding(),
+  onShowAgain: (kind, part) => actions.showAgain(kind, part),
+});
+const hiddenNotice = createHiddenNotice({
+  document,
+  onUndo: () => actions.undoHidden(),
+  onExpire: (justHidden) => actions.forgetHidden(justHidden),
 });
 
 function drawScreens() {
@@ -114,6 +126,7 @@ function drawScreens() {
   itemCards.show(state);
   eventCards.show(state);
   hiddenInfo.show(state);
+  hiddenNotice.show(state);
   inquiryWidget.show(state);
 }
 
@@ -133,6 +146,7 @@ const actions = createUserActions({
   askTimer: shareModals.askTimer,
   openShareModal: shareModals.openShare,
   drawScreens,
+  keepHiddenFocus: hiddenInfo.keepFocus,
   now,
   newId,
   askNickname: (nickname) => window.prompt('변경할 캐릭터 닉네임을 입력하세요:', nickname),

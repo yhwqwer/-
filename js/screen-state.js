@@ -56,6 +56,7 @@ export function createScreenState() {
     accountBusy: false, // 로그인하러 가거나, 기록을 합치거나, 탈퇴하는 중. 로그인 버튼과 계정 메뉴를 누를 수 없다.
     hasGuestTimer: false, // 로그인하면서 옮길 타이머가 있는지
     postponedMerge: null, // 합치기를 미뤄 두고 캐릭터를 지우는 중이면 이 브라우저의 캐릭터 수 (5.3)
+    justHidden: null, // 방금 가려서 되돌리기를 보여줄 것 { kind, part, characterId } (docs/보스-카드-가리기 H-20)
     hiding: false, // 가림 설정 모드를 켰는지. 저장하지 않고 이 탭에서만 켠다 (docs/보스-카드-가리기 H-2).
 
     get hasContent() { return saved.loadedAt !== null; },
@@ -165,5 +166,18 @@ export const hiddenItemsOf = (character) => (Array.isArray(character?.hiddenItem
 // 캐릭터가 가린 이벤트의 id (docs/할-일 D-8)
 export const hiddenEventsOf = (character) => (Array.isArray(character?.hiddenEvents) ? character.hiddenEvents : []);
 
+// 가릴 수 있는 것의 종류. boss(보스), item(아이템 칸), event(이벤트)
+const HIDDEN_KINDS = {
+  boss: { idOf: cardId, hiddenOf: hiddenBossesOf },
+  item: { idOf: itemCardId, hiddenOf: hiddenItemsOf },
+  event: { idOf: eventCardId, hiddenOf: hiddenEventsOf },
+};
+// 가리기를 저장할 때 쓰는 카드의 id
+export const partCardId = (characterId, kind, partId) => HIDDEN_KINDS[kind].idOf(characterId, partId);
+// parts 중에 캐릭터가 가린 것
+export const hiddenPartsOf = (character, kind, parts) => parts.filter(({ id }) => HIDDEN_KINDS[kind].hiddenOf(character).includes(id));
+
+// 수정하는 버튼을 보여주는지. 최신 내용을 기다리는 동안에는 보이지만 누를 수 없다.
+export const canEdit = ({ page, mode }) => page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
 // 화면을 가림 설정 모드로 보여주는지. 수정할 수 있는 내 타이머에서만 그렇다.
-export const showsHiding = ({ hiding, page, mode }) => hiding && page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
+export const showsHiding = ({ hiding, page, mode }) => hiding && canEdit({ page, mode });

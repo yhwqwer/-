@@ -1,7 +1,7 @@
 # 보스 카드 가리기 API
 
 > 상태: 초안 v1 (2026-12-25)
-> 기준: [보스 카드 가리기 요구사항 초안 v4](hide-cards-requirements.md), [DB 스키마 초안 v1](db-schema.md)
+> 기준: [보스 카드 가리기 요구사항 초안 v5](hide-cards-requirements.md), [DB 스키마 초안 v1](db-schema.md)
 > 요청과 응답, 거절의 공통 약속은 [전체 API](../api.md) 1장에 있다. `GET /timer`의 전체 모양은 3장에 있다.
 > H-1 같은 표시는 요구사항의 항목이다.
 

@@ -1,7 +1,7 @@
 # 보스 카드 가리기 DB 스키마
 
 > 상태: 초안 v1 (2026-12-25)
-> 기준: [보스 카드 가리기 요구사항 초안 v4](hide-cards-requirements.md)
+> 기준: [보스 카드 가리기 요구사항 초안 v5](hide-cards-requirements.md)
 > 지금 DB 전체는 [전체 DB 스키마](../db-schema.md)에 있다.
 > H-1 같은 표시는 요구사항의 항목이다.
 

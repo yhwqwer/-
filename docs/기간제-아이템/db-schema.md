@@ -1,7 +1,7 @@
 # 기간제 아이템 DB 스키마
 
 > 상태: 초안 v1 (2026-12-25)
-> 기준: [기간제 아이템 요구사항 초안 v6](expiring-items-requirements.md)
+> 기준: [기간제 아이템 요구사항 초안 v7](expiring-items-requirements.md)
 > 지금 DB 전체는 [전체 DB 스키마](../db-schema.md)에 있다.
 > I-1 같은 표시는 요구사항의 항목이다. T-6은 타이머 공유 및 저장 요구사항, H-9는 보스 카드 가리기 요구사항의 항목이다.
 

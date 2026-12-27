@@ -139,6 +139,23 @@ test('949: 가림 설정 모드에서는 키보드로도 가리고, 누르고 �
   assert.deepEqual(site.fadedEvents(), ['christmas', 'newyear'], '마우스를 쓰지 않는 유저가 가리지 못하거나, 누르고 있는 동안 되풀이됨');
 });
 
+test('962: 가리기 버튼으로 이벤트를 가리고, 알림이나 펼친 목록에서 되돌린다', async (t) => {
+  const site = await openTodo(t);
+  await site.hide('christmas');
+  const [{ id: characterId }] = savedCharacters(site);
+  assert.deepEqual(site.server.sent('POST /timer/hidden'), [{ characterId, eventId: 'christmas', hidden: true }]);
+  assert.deepEqual(site.events(), ['newyear']);
+  assert.ok(site.hiddenNotice()?.includes(CHRISTMAS.name));
+  await site.undoHide();
+  assert.deepEqual(site.events(), ['christmas', 'newyear']);
+
+  await site.hide('newyear');
+  await site.pressHiddenCount();
+  assert.deepEqual(site.hiddenList(), ['newyear']);
+  await site.showAgain('newyear');
+  assert.deepEqual(site.events(), ['christmas', 'newyear']);
+});
+
 test('950: 서버가 확인한 뒤에 가리고, 실패하면 무엇을 하려던 것인지 알린다', async (t) => {
   const site = await openTodo(t);
   await site.toggleHiding();

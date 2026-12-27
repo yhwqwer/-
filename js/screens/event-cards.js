@@ -1,15 +1,15 @@
 // 할 일 탭의 이벤트 (docs/할-일). 남은 시간을 1초마다 바꾸고, 기한이 지나면 뺀다 (D-5).
 // 이벤트는 보거나 가릴 수만 있다 (D-7). 공지가 있으면 이름 옆의 화살표로 연다 (D-28).
 
-import { eventCardId, hiddenEventsOf, showsHiding } from '../screen-state.js';
+import { canEdit, eventCardId, hiddenEventsOf, showsHiding } from '../screen-state.js';
 import { eventStageOf, openEventsOf } from '../timer-rules.js';
-import { listenHiding, showHiding } from './hiding-card.js';
-import { makeElement, makeImage, makeLink } from './safe-element.js';
+import { listenHiding, makeHideButton, showHiding } from './hiding-card.js';
+import { makeElement, makeIcon, makeImage, makeLink } from './safe-element.js';
 import { formatEnd, formatTimeLeft } from './time-text.js';
 
 // imageFolder: 할 일 그림 파일이 있는 폴더의 주소
 // onDue: 화면을 열어 둔 사이에 기한이 지난 이벤트가 있을 때. 화면을 다시 그린다.
-export function createEventCards({ document, now, imageFolder, onToggleHidden, onDue }) {
+export function createEventCards({ document, now, imageFolder, onToggleHidden, onHide, onDue }) {
   const section = document.getElementById('event-section');
   const container = document.getElementById('event-list');
   const empty = document.getElementById('no-events');
@@ -27,10 +27,11 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
     const left = makeElement(document, 'div', 'event-left');
     const message = makeElement(document, 'div', 'save-message');
     message.setAttribute('role', 'status');
-    const element = makeElement(document, 'div', 'item-card event-card', header, due, left, message);
+    const hideButton = makeHideButton(document, event.name, () => onHide(event));
+    const element = makeElement(document, 'div', 'item-card event-card', header, hideButton, due, left, message);
     element.dataset.event = event.id;
     listenHiding(element, () => isHiding, () => onToggleHidden(event));
-    return { element, left, message, notice };
+    return { element, left, message, notice, hideButton };
   }
 
   function showTimeLeft(events) {
@@ -44,7 +45,7 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
   }
 
   return {
-    show({ events, hasEventList, selected, saving, messages, mode, page, hiding, showsTodo }) {
+    show({ events, hasEventList, selected, saving, savingFirst, messages, mode, page, hiding, showsTodo }) {
       clearInterval(interval);
       if (!showsTodo) return;
       isHiding = showsHiding({ hiding, page, mode });
@@ -62,10 +63,14 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
       empty.hidden = !hasEventList || open.length > 0;
 
       for (const event of open) {
-        const { element, message, notice: inner } = cards.get(event.id);
+        const { element, message, notice: inner, hideButton } = cards.get(event.id);
         const id = eventCardId(selected.id, event.id);
         const notice = messages.get(id);
-        showHiding(element, { name: event.name, isHiding, isHidden: hidden.has(event.id), isSaving: saving.has(id), inner });
+        const isSaving = saving.has(id);
+        showHiding(element, {
+          name: event.name, isHiding, isHidden: hidden.has(event.id), isSaving, inner,
+          hideButton, editable: canEdit({ page, mode }), disabled: isSaving || savingFirst || mode !== 'ready', isSavingHidden: isSaving,
+        });
         message.hidden = !notice;
         message.textContent = notice?.line ?? '';
         message.dataset.kind = notice?.kind ?? '';
@@ -92,13 +97,4 @@ function makeNoticeLink(document, { name, noticeUrl }) {
 }
 
 // 오른쪽 위를 가리키는 화살표. 글자(↗)는 기기에 따라 이모지로 보여서 그린다.
-function makeArrow(document) {
-  const SVG = 'http://www.w3.org/2000/svg';
-  const icon = document.createElementNS(SVG, 'svg');
-  icon.setAttribute('viewBox', '0 0 12 12');
-  icon.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', 'M2 10 L10 2 M4 2 H10 V8');
-  icon.append(path);
-  return icon;
-}
+const makeArrow = (document) => makeIcon(document, '', '0 0 12 12', 'M2 10 L10 2 M4 2 H10 V8');

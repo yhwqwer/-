@@ -1,17 +1,17 @@
 // 기간제 아이템 구역. 보스 카드 아래에 있다 (docs/기간제-아이템 I-14). 남은 시간을 1초마다 바꾼다.
 // 아이템 칸마다 카드 하나이고, 자리마다 한 줄이다. 자리가 여럿인 칸(펫)은 카드 두 개 폭이다.
-// 가린 칸은 보스 카드처럼 숨기고, 가림 설정 모드에서는 칸 전체를 눌러 가리거나 다시 보이게 한다 (I-15). 모두 가리면 구역을 비운다 (I-16).
+// 가리기 버튼은 보스 카드와 같다. 가린 칸은 숨기고, 가림 설정 모드에서는 칸 전체를 눌러 가리거나 다시 보이게 한다 (I-15). 모두 가리면 구역을 비운다 (I-16).
 
-import { hiddenItemsOf, itemCardId, itemSlotId, showsHiding } from '../screen-state.js';
+import { canEdit, hiddenItemsOf, itemCardId, itemSlotId, showsHiding } from '../screen-state.js';
 import { itemEndOf, itemSlotOf, itemStageOf, slotLabelOf } from '../timer-rules.js';
-import { listenHiding, showHiding } from './hiding-card.js';
+import { listenHiding, makeHideButton, showHiding } from './hiding-card.js';
 import { makeButton, makeElement, makeImage } from './safe-element.js';
 import { formatEnd, formatTimeLeft } from './time-text.js';
 
 const DAY_MINUTES = 24 * 60;
 
 // imageFolder: 아이템 그림 파일이 있는 폴더의 주소
-export function createItemCards({ document, now, imageFolder, onUse, onUseAt, onReset, onRename, onToggleHidden }) {
+export function createItemCards({ document, now, imageFolder, onUse, onUseAt, onReset, onRename, onToggleHidden, onHide }) {
   const section = document.getElementById('item-section');
   const container = document.getElementById('item-list');
   let cards = new Map(); // 아이템 칸 id → 카드
@@ -25,12 +25,13 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
     const heading = makeElement(document, 'div', 'item-heading', makeElement(document, 'div', 'item-name', item.name), makeElement(document, 'div', 'item-sub', options));
     const header = makeElement(document, 'div', 'item-header', makeElement(document, 'span', 'item-art', ...createImage(item.image)), heading);
     const slots = Array.from({ length: item.slots }, (_, i) => createSlot(item, i + 1));
+    const hideButton = makeHideButton(document, item.name, () => onHide(item));
     const message = makeElement(document, 'div', 'save-message');
     message.setAttribute('role', 'status');
-    const element = makeElement(document, 'div', `item-card${item.slots > 1 ? ' wide' : ''}`, header, makeElement(document, 'ul', 'item-slots', ...slots.map((slot) => slot.element)), message);
+    const element = makeElement(document, 'div', `item-card${item.slots > 1 ? ' wide' : ''}`, header, hideButton, makeElement(document, 'ul', 'item-slots', ...slots.map((slot) => slot.element)), message);
     element.dataset.item = item.id;
     listenHiding(element, () => isHiding, () => onToggleHidden(item));
-    return { element, slots, message, interval: null };
+    return { element, slots, message, hideButton, interval: null };
   }
 
   function createSlot(item, slotNo) {
@@ -91,9 +92,10 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
     slot.message.dataset.kind = notice?.kind ?? '';
   }
 
-  function showHidden(card, item, isHidden, isSaving, notice) {
+  // disabled: 가리기 버튼을 누를 수 없는지
+  function showHidden(card, item, { isHidden, isSaving, notice, editable, disabled }) {
     const inner = card.slots.flatMap((slot) => [slot.rename, slot.tools, slot.buttons]);
-    showHiding(card.element, { name: item.name, isHiding, isHidden, isSaving, inner });
+    showHiding(card.element, { name: item.name, isHiding, isHidden, isSaving, inner, hideButton: card.hideButton, editable, disabled, isSavingHidden: isSaving });
     card.message.hidden = !notice;
     card.message.textContent = notice?.line ?? '';
     card.message.dataset.kind = notice?.kind ?? '';
@@ -131,7 +133,7 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
       // 모두 가렸으면 구역을 비운다. 가림 설정 모드에서는 가린 칸도 흐리게 보인다 (I-16).
       section.hidden = items.length === 0 || (items.every(({ id }) => hidden.has(id)) && !isHiding);
 
-      const editable = page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
+      const editable = canEdit({ page, mode });
       for (const item of items) {
         const card = cards.get(item.id);
         clearInterval(card.interval);
@@ -144,7 +146,12 @@ export function createItemCards({ document, now, imageFolder, onUse, onUseAt, on
           const disabled = isSaving || isSavingHidden || savingFirst || mode !== 'ready';
           showSlot(slot, item, i + 1, selected, { saving: isSaving, notice: messages.get(id), editable, disabled, unsaved: selected.unsaved });
         });
-        showHidden(card, item, hidden.has(item.id), isSavingHidden, messages.get(cardId));
+        // 자리를 저장하는 동안에는 칸을 가릴 수 없다.
+        const isSavingSlot = card.slots.some((slot, i) => saving.has(itemSlotId(selected.id, item.id, i + 1)));
+        showHidden(card, item, {
+          isHidden: hidden.has(item.id), isSaving: isSavingHidden, notice: messages.get(cardId),
+          editable, disabled: isSavingHidden || isSavingSlot || savingFirst || mode !== 'ready',
+        });
         card.interval = setInterval(() => showTimeLeft(card), 1000);
         showTimeLeft(card);
       }
