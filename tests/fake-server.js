@@ -63,7 +63,7 @@ export function createFakeServer({ now, site, bosses = BOSSES, items = ITEMS, ev
   const revisions = new Map(); // 이벤트 목록이나 타이머 → { text, revision }
   function revisionOf(owner, value) {
     const text = JSON.stringify(value);
-    if (revisions.get(owner)?.text !== text) revisions.set(owner, { text, revision: `1:${lastRevision += 1}` });
+    if (revisions.get(owner)?.text !== text) revisions.set(owner, { text, revision: `2:${lastRevision += 1}` });
     return revisions.get(owner).revision;
   }
   // 할 일. known: 사이트가 보낸 변경 번호. 같으면 내용 대신 null을 준다.

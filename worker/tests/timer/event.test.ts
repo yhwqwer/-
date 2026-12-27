@@ -69,7 +69,7 @@ describe('이벤트 목록', () => {
     const added = await load(editKey, empty.known);
 
     expect(empty.events).toEqual([]);
-    expect(added.events).toEqual([{ id: 'newyear', name: '새해', icon: 'bulb', dueAt: DUE }]);
+    expect(added.events).toEqual([{ id: 'newyear', name: '새해', icon: 'bulb', dueAt: DUE, noticeUrl: null }]);
 
     await runSql(`UPDATE events SET due_at = ${DUE + 1} WHERE id = 'newyear'`);
 
@@ -89,6 +89,20 @@ describe('이벤트 목록', () => {
 
     expect(deleted.events).toEqual([]);
     for (const { todos } of [added, changed, removed, deleted]) expect(todos, '이벤트만 바뀌었는데 할 일까지 다시 읽었다').toBeNull();
+  });
+
+  test('915: 공지의 주소를 나중에 넣어도 유저에게 가고, https 주소가 아니면 넣을 수 없다', async () => {
+    const editKey = await createTimer();
+    await addEvent('newyear');
+    const { known } = await load(editKey);
+    const setNotice = (url: string) => runSql(`UPDATE events SET notice_url = '${url}' WHERE id = 'newyear'`);
+
+    await setNotice('https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn');
+
+    for (const wrong of ['javascript:alert(1)', 'http://maple.land', 'maple.land', '']) {
+      await expect(setNotice(wrong), `공지로 쓸 수 없는 주소가 저장된다: ${wrong}`).rejects.toThrow();
+    }
+    expect((await load(editKey, known)).events).toMatchObject([{ noticeUrl: 'https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn' }]);
   });
 
   test('924: 아직 타이머가 없는 유저도 이벤트를 받는다', async () => {

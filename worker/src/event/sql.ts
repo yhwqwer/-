@@ -2,9 +2,9 @@
 
 import { sql } from '../common/database';
 
-export type EventRow = { id: string; name: string; icon: string; dueAt: number };
+export type EventRow = { id: string; name: string; icon: string; dueAt: number; noticeUrl: string | null };
 
 export const eventListRevision = sql`SELECT revision FROM event_list`;
 
 // 순서는 사이트가 정한다 (D-2).
-export const activeEvents = sql`SELECT id, name, icon, due_at AS dueAt FROM events WHERE is_active = 1`;
+export const activeEvents = sql`SELECT id, name, icon, due_at AS dueAt, notice_url AS noticeUrl FROM events WHERE is_active = 1`;

@@ -1,6 +1,6 @@
 # API
 
-> 상태: 지금 코드 기준 (2026-12-25). `worker/src/routes.ts`에 있는 API를 모두 적었다.
+> 상태: 지금 코드 기준 (2026-12-27). `worker/src/routes.ts`에 있는 API를 모두 적었다.
 > 지금 있는 것만 짧게 적는다. 자세한 동작, 거절하는 조건, 그렇게 정한 이유는 기능별 API 문서에 있다. 아직 만들지 않은 기능은 여기에 없고, 그 기능의 폴더에만 있다.
 
 ## 1. 공통 약속
@@ -169,8 +169,8 @@
     }
   ],
   "events": {
-    "revision": "1:4be0…",
-    "list": [{ "id": "newyear-2027", "name": "새해 출석 이벤트", "icon": "bulb", "dueAt": 1799161200000 }]
+    "revision": "2:4be0…",
+    "list": [{ "id": "newyear-2027", "name": "새해 출석 이벤트", "icon": "bulb", "dueAt": 1799161200000, "noticeUrl": "https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn" }]
   },
   "timer": {
     "characters": [
@@ -189,7 +189,7 @@
       }
     ],
     "todos": {
-      "revision": "1:9c41…",
+      "revision": "2:9c41…",
       "byCharacter": { "57": { "hiddenEvents": ["newyear-2027"] } }
     }
   }

@@ -225,6 +225,36 @@ test('952: 그림을 불러오지 못하면 깨진 그림 대신 이름만 보�
   assert.deepEqual({ name, image }, { name: CHRISTMAS.name, image: null });
 });
 
+test('961: 공지가 있는 이벤트만 공지를 새 창으로 열 수 있고, 가림 설정 모드에서는 공지 대신 가리기만 한다', async (t) => {
+  const noticeUrl = 'https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn';
+  const site = await openTodo(t, { events: [event('with', NOW + DAY, { noticeUrl }), event('without', NOW + DAY, { noticeUrl: null })] });
+
+  assert.equal(site.eventOf('without').notice, null);
+  assert.equal(site.pressNotice('with'), noticeUrl);
+  assert.equal(site.canFocusNotice('with'), true, '키보드로는 공지를 열 수 없음');
+  assert.deepEqual(site.server.saves(), [], '공지를 눌렀는데 무언가 저장함');
+
+  await site.toggleHiding();
+  assert.equal(site.pressNotice('with'), null, '가리려고 눌렀는데 공지가 열림');
+  assert.equal(site.canFocusNotice('with'), false, '카드가 하나의 버튼인데 키보드가 그 안의 공지에서도 멈춤');
+  await site.settle();
+  assert.deepEqual(site.fadedEvents(), ['with']);
+});
+
+test('952: 메이플랜드 공식 사이트의 글이 아닌 공지는 링크로 만들지 않는다', async (t) => {
+  const urls = ['javascript:alert(1)', ' javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', '', 1, {},
+    // 다른 사이트이거나 공식 사이트처럼 보이는 주소
+    'https://example.com/board/events/abc', 'http://maple.land/board/events/abc', '//maple.land/board/events/abc',
+    'https://maple.land.example.com/board/events/abc', 'https://maple.land@example.com/board/events/abc', 'https://mapleXland/board/events/abc',
+    // 공식 사이트가 다른 곳으로 보낼 수 있는 주소
+    'https://maple.land/', 'https://maple.land/redirect/abc', 'https://maple.land/board/events/abc?url=https://example.com',
+    'https://maple.land/board/events/abc#x', 'https://maple.land/board/events/../../redirect', 'https://maple.land/board/events/%2e%2e', 'https://maple.land/board/events/abc\n'];
+  const site = await openTodo(t, { events: urls.map((noticeUrl, i) => event(`e${i}`, NOW + DAY + i, { noticeUrl })) });
+
+  assert.equal(site.events().length, urls.length, '공지가 잘못됐다고 이벤트까지 사라짐');
+  for (const [i, url] of urls.entries()) assert.equal(site.eventOf(`e${i}`).notice, null, `누르면 위험한 주소가 링크가 됨: ${url}`);
+});
+
 test('953: 공유받은 타이머에는 할 일 탭이 없다', async (t) => {
   const clock = createClock();
   const server = startServer(clock, { events: [NEWYEAR] });

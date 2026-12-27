@@ -1,10 +1,10 @@
 // 할 일 탭의 이벤트 (docs/할-일). 남은 시간을 1초마다 바꾸고, 기한이 지나면 뺀다 (D-5).
-// 이벤트는 보거나 가릴 수만 있다 (D-7).
+// 이벤트는 보거나 가릴 수만 있다 (D-7). 공지가 있으면 이름 옆의 화살표로 연다 (D-28).
 
 import { eventCardId, hiddenEventsOf, showsHiding } from '../screen-state.js';
 import { eventStageOf, openEventsOf } from '../timer-rules.js';
 import { listenHiding, showHiding } from './hiding-card.js';
-import { makeElement, makeImage } from './safe-element.js';
+import { makeElement, makeImage, makeLink } from './safe-element.js';
 import { formatEnd, formatTimeLeft } from './time-text.js';
 
 // imageFolder: 할 일 그림 파일이 있는 폴더의 주소
@@ -19,9 +19,10 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
   let isHiding = false; // 화면이 가림 설정 모드인지
 
   function createCard(event) {
+    const notice = makeNoticeLink(document, event);
     const header = makeElement(document, 'div', 'item-header',
       makeElement(document, 'span', 'item-art', ...makeImage(document, imageFolder, event.icon)),
-      makeElement(document, 'div', 'item-name', event.name));
+      makeElement(document, 'div', 'item-name', event.name, ...notice));
     const due = makeElement(document, 'div', 'event-due', ...formatEnd(document, new Date(event.dueAt), 'event-day'));
     const left = makeElement(document, 'div', 'event-left');
     const message = makeElement(document, 'div', 'save-message');
@@ -29,7 +30,7 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
     const element = makeElement(document, 'div', 'item-card event-card', header, due, left, message);
     element.dataset.event = event.id;
     listenHiding(element, () => isHiding, () => onToggleHidden(event));
-    return { element, left, message };
+    return { element, left, message, notice };
   }
 
   function showTimeLeft(events) {
@@ -61,10 +62,10 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
       empty.hidden = !hasEventList || open.length > 0;
 
       for (const event of open) {
-        const { element, message } = cards.get(event.id);
+        const { element, message, notice: inner } = cards.get(event.id);
         const id = eventCardId(selected.id, event.id);
         const notice = messages.get(id);
-        showHiding(element, { name: event.name, isHiding, isHidden: hidden.has(event.id), isSaving: saving.has(id) });
+        showHiding(element, { name: event.name, isHiding, isHidden: hidden.has(event.id), isSaving: saving.has(id), inner });
         message.hidden = !notice;
         message.textContent = notice?.line ?? '';
         message.dataset.kind = notice?.kind ?? '';
@@ -74,4 +75,30 @@ export function createEventCards({ document, now, imageFolder, onToggleHidden, o
       showTimeLeft(open);
     },
   };
+}
+
+// 메이플랜드 공식 사이트의 공지와 이벤트 글만 연다 (D-28).
+// 도메인만 보면, 공식 사이트에 다른 곳으로 보내는 주소(예: ?url=…)가 있을 때 우리 링크가 악성 사이트로 가는 통로가 된다.
+const NOTICE_URL = /^https:\/\/maple\.land\/board\/(?:notices|events)\/[a-z0-9]+$/;
+const isNoticeUrl = (url) => typeof url === 'string' && NOTICE_URL.test(url);
+
+// 공지로 가는 화살표. 공지가 없거나 쓸 수 없는 주소면 빈 배열을 준다.
+function makeNoticeLink(document, { name, noticeUrl }) {
+  if (!isNoticeUrl(noticeUrl)) return [];
+  const link = makeLink(document, 'event-notice', noticeUrl, makeArrow(document));
+  link.title = '공지 보기';
+  link.setAttribute('aria-label', `${name} 공지 보기 (새 창)`);
+  return [link];
+}
+
+// 오른쪽 위를 가리키는 화살표. 글자(↗)는 기기에 따라 이모지로 보여서 그린다.
+function makeArrow(document) {
+  const SVG = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(SVG, 'svg');
+  icon.setAttribute('viewBox', '0 0 12 12');
+  icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', 'M2 10 L10 2 M4 2 H10 V8');
+  icon.append(path);
+  return icon;
 }

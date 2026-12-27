@@ -3,11 +3,11 @@
 import { sql } from './database';
 
 // 응답의 모양을 바꾸면 올린다. 그러면 예전 모양으로 적은 사본의 번호와 달라져 모두 다시 보낸다.
-const FORMAT = '1:';
+const FORMAT = '2:';
 
 export const newRevision = sql`lower(hex(randomblob(16)))`;
 
-// 사이트에 보내는 모양. 예: 1:9c41…
+// 사이트에 보내는 모양. 예: 2:9c41…
 export const showRevision = (saved: string) => FORMAT + saved;
 
 // 사이트가 보낸 번호에서 DB에 저장된 번호를 꺼낸다. 보내지 않았거나 모양이 예전 것이면 null이고, 무엇과도 같지 않다.

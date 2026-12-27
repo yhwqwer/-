@@ -152,7 +152,8 @@ h1 {
 .boss-card.is-hiding .entry-reset,
 .item-card.is-hiding .item-slot-name,
 .item-card.is-hiding .item-tools,
-.item-card.is-hiding .item-buttons {
+.item-card.is-hiding .item-buttons,
+.item-card.is-hiding .event-notice {
     pointer-events: none;
 }
 .boss-card.is-hiding:hover,
@@ -1547,6 +1548,27 @@ footer {
     font-size: 15px;
     line-height: 1.3;
     overflow-wrap: anywhere;
+}
+/* 공지로 가는 화살표 (D-28). 손가락으로 누르기 쉽게, 보이는 것보다 넓게 눌린다 */
+.event-notice {
+    display: inline-block;
+    padding: 10px;
+    margin: -10px -10px -10px -4px;
+    line-height: 0;
+    color: #999;
+    vertical-align: middle;
+}
+.event-notice svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.event-notice:hover {
+    color: #ffb74d;
 }
 .event-due {
     font-size: 21px;

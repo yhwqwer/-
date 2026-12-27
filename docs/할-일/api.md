@@ -1,7 +1,7 @@
 # 할 일 API
 
-> 상태: 초안 v3 (2026-12-25). 1차 배포 범위만 만들었고, 2차는 아직 만들지 않았다.
-> 기준: [할 일 요구사항 초안 v12](todo-requirements.md), [DB 스키마 초안 v3](db-schema.md), [할 일 설계 초안 v9](todo-design.md)
+> 상태: 초안 v4 (2026-12-27). 1차 배포 범위만 만들었고, 2차는 아직 만들지 않았다.
+> 기준: [할 일 요구사항 초안 v13](todo-requirements.md), [DB 스키마 초안 v4](db-schema.md), [할 일 설계 초안 v10](todo-design.md)
 > 요청과 응답, 거절의 공통 약속은 [전체 API](../api.md) 1장에 있다. `GET /timer`의 전체 모양은 3장에 있다.
 > D-1 같은 표시는 요구사항의 항목이다.
 
@@ -31,12 +31,12 @@
 ```json
 {
   "events": {
-    "revision": "1:4be0…",
-    "list": [{ "id": "newyear-2027", "name": "새해 출석 이벤트", "icon": "bulb", "dueAt": 1799161200000 }]
+    "revision": "2:4be0…",
+    "list": [{ "id": "newyear-2027", "name": "새해 출석 이벤트", "icon": "bulb", "dueAt": 1799161200000, "noticeUrl": "https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn" }]
   },
   "timer": {
     "todos": {
-      "revision": "1:9c41…",
+      "revision": "2:9c41…",
       "byCharacter": {
         "57": {
           "list": [{ "id": "3f2a…", "name": "반송된 택배", "icon": "parcel", "dueAt": 1800793800000 }],
@@ -51,6 +51,7 @@
 - `events`는 사용 중인 이벤트의 목록이다. 순서는 정해져 있지 않고, 사이트가 기한과 이름으로 정렬한다(D-2). 아직 타이머가 없는 유저도 받는다. 기한이 지난 이벤트가 올 수 있으며, 사이트가 보여주지 않는다(D-5).
 - `timer.todos.byCharacter`는 캐릭터 id → 완료하지 않은 내 할 일(`list`)과 가린 이벤트의 id(`hiddenEvents`)다. `list`는 만든 순서대로 온다. 둘 다 없는 캐릭터는 빠진다. 사이트는 목록에 없는 이벤트의 id를 무시한다. 1차 배포에는 `list`가 없고 `hiddenEvents`만 있다.
 - `icon`은 [보스 그림](../보스-기록-개선/api.md)과 같은 규칙으로 `img/todos/{icon}.png`를 불러온다. 값은 `bulb`(전구), `exp-coupon`(경험치 2배 쿠폰), `parcel`(택배 NPC)이다.
+- `noticeUrl`은 이벤트 공지의 주소다. 공지가 없으면 `null`이다. 사이트는 메이플랜드 공식 사이트의 글만 링크로 만든다(D-28).
 - **변경 번호:** 사이트는 사본에 있는 두 `revision`을 `X-Event-Revision`, `X-Todo-Revision` 헤더로 보낸다. 서버의 번호와 같으면 `events.list`나 `timer.todos.byCharacter`가 `null`로 오고, 사이트는 사본의 내용을 쓴다. 헤더가 없거나 번호가 다르면 모두 온다. 사본에 내용이 없으면 헤더를 보내지 않는다. 자세한 규칙은 [할 일 설계](todo-design.md) 3장에 있다.
 - 헤더는 `GET /timer`에서만 본다. 로그인, 합치기, 기존 기록 옮기기의 응답에는 언제나 모두 넣는다.
 - 예전에 열어 둔 탭은 `events`와 `todos`를 몰라 할 일을 보여주지 않는다.

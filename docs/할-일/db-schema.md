@@ -1,7 +1,7 @@
 # 할 일 DB 스키마
 
-> 상태: 초안 v3 (2026-12-25). 1차 배포 범위만 만들었고, 2차는 아직 만들지 않았다.
-> 기준: [할 일 요구사항 초안 v12](todo-requirements.md)
+> 상태: 초안 v4 (2026-12-27). 1차 배포 범위만 만들었고, 2차는 아직 만들지 않았다.
+> 기준: [할 일 요구사항 초안 v13](todo-requirements.md)
 > 지금 DB 전체는 [전체 DB 스키마](../db-schema.md)에 있다. 저장 방식을 고른 이유와 캐싱은 [할 일 설계](todo-design.md)에 있다.
 > D-1 같은 표시는 요구사항의 항목이다.
 
@@ -21,7 +21,8 @@ CREATE TABLE events (
   name       TEXT    NOT NULL,
   icon       TEXT    NOT NULL,               -- 그림 이름. 사이트의 img/todos/{icon}.png
   due_at     INTEGER NOT NULL,               -- 기한. 모든 유저가 같다
-  is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+  is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  notice_url TEXT    CHECK (notice_url GLOB 'https://*')  -- 공지의 주소. 없으면 NULL
 );
 
 -- 이벤트 목록의 변경 번호. 언제나 한 행이다. events가 바뀌면 아래 트리거가 새 값으로 바꾼다.
@@ -72,6 +73,7 @@ ALTER TABLE timers ADD COLUMN todo_revision TEXT;
 - **완료한 할 일은 하루 동안 남긴다:** 바로 지우면 되돌릴 수 없다(D-19). 추가 요청이 늦게 다시 와도 같은 `id`의 행이 있어 할 일이 되살아나지 않는다.
 - **변경 번호를 `timers`에 둔다:** 불러올 때 `timers`의 그 행은 이미 읽으므로 더 읽는 행이 없다. 대신 할 일을 저장할 때마다 `timers`에 쓰는 행이 하나 늘어난다. 보스와 아이템 기록을 저장할 때는 바꾸지 않는다.
 - **이벤트 목록의 번호는 트리거가 바꾼다:** 운영자가 이벤트만 고치고 번호를 잊으면 유저에게 예전 목록이 계속 보인다.
+- **공지 주소는 `CHECK`로 막는다:** `https://`를 빠뜨린 주소를 넣으면 화면에 링크가 나오지 않는다. 운영자가 넣을 때 바로 알게 한다. 어느 사이트의 글인지는 DB가 아니라 사이트가 검사한다(D-28). SQLite는 `CHECK`만 따로 바꿀 수 없어, 공식 사이트의 주소가 바뀌면 테이블을 새로 만들어야 하기 때문이다.
 - **아이콘은 `CHECK`로 막지 않는다:** 아이콘을 더할 때 테이블을 고치지 않게 하려는 것이다. 서버가 `js/timer-rules.js`의 목록으로 검사한다.
 
 ## 3. 동작별로 바뀌는 것
@@ -92,19 +94,22 @@ ALTER TABLE timers ADD COLUMN todo_revision TEXT;
 
 새 테이블과 열만 더하므로 예전 서버도 그대로 동작한다.
 
-배포마다 마이그레이션 파일을 하나씩 둔다(요구사항 4장).
+배포 순서는 요구사항 4장을 따른다.
 
-- **1차:** `events`, `event_list`와 트리거 세 개, `hidden_events`를 만들고, `event_list`에 한 행을 넣는다. `timers`에 `todo_revision` 열을 더한다.
+- **1차, `0011_events.sql`:** `events`, `event_list`와 트리거 세 개, `hidden_events`를 만들고, `event_list`에 한 행을 넣는다. `timers`에 `todo_revision` 열을 더한다.
+- **1차, `0012_event_notice.sql`:** `events`에 `notice_url` 열을 더한다(D-28).
 - **2차:** `todos`를 만든다.
 
 ## 5. 이벤트 넣고 고치기
 
-`worker/`에서 `npx wrangler d1 execute <DB 이름> --remote --command "..."`로 실행하거나 Cloudflare 화면의 D1 콘솔에 붙여 넣는다. 기한은 한국 시각(`+09:00`)으로 적는다. 다음에 불러올 때부터 모든 유저에게 보인다. 이벤트의 `id`는 바꾸거나 다시 쓰지 않는다. 가린 이벤트가 어떤 기기에서만 다시 보일 수 있다.
+`worker/`에서 `npx wrangler d1 execute <DB 이름> --remote --command "..."`로 실행하거나 Cloudflare 화면의 D1 콘솔에 붙여 넣는다. 기한은 한국 시각(`+09:00`)으로 적는다. 다음에 불러올 때부터 모든 유저에게 보인다. 공지 주소가 D-28에 맞지 않으면 화살표가 나오지 않으므로, 넣은 뒤 사이트에서 확인한다. 이벤트의 `id`는 바꾸거나 다시 쓰지 않는다. 가린 이벤트가 어떤 기기에서만 다시 보일 수 있다.
 
 ```sql
 -- 넣기
-INSERT INTO events (id, name, icon, due_at)
-VALUES ('newyear-2027', '새해 출석 이벤트', 'bulb', unixepoch('2027-01-06 00:00:00+09:00') * 1000);
+INSERT INTO events (id, name, icon, due_at, notice_url)
+VALUES ('newyear-2027', '새해 출석 이벤트', 'bulb', unixepoch('2027-01-06 00:00:00+09:00') * 1000, 'https://maple.land/board/events/o2n8rme35zch7jvkc26dv3qn');
+-- 공지 주소 바꾸기. 공지가 없으면 NULL
+UPDATE events SET notice_url = NULL WHERE id = 'newyear-2027';
 -- 기한 바꾸기
 UPDATE events SET due_at = unixepoch('2027-01-13 00:00:00+09:00') * 1000 WHERE id = 'newyear-2027';
 -- 기한 전에 내리기

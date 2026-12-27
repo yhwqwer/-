@@ -1,6 +1,6 @@
 # DB 스키마
 
-> 상태: 지금 코드 기준 (2026-12-25). `worker/migrations/`를 `0011_events.sql`까지 모두 실행한 결과다.
+> 상태: 지금 코드 기준 (2026-12-27). `worker/migrations/`를 `0012_event_notice.sql`까지 모두 실행한 결과다.
 > DB는 Cloudflare D1(SQLite)이다.
 > 지금 있는 것만 짧게 적는다. 그렇게 정한 이유와 동작마다 바뀌는 데이터는 기능별 DB 스키마 문서에 있다. 아직 만들지 않은 기능은 여기에 없고, 그 기능의 폴더에만 있다.
 
@@ -181,7 +181,8 @@ CREATE TABLE events (
   name       TEXT    NOT NULL,
   icon       TEXT    NOT NULL,               -- 그림 이름. 사이트의 img/todos/{icon}.png
   due_at     INTEGER NOT NULL,               -- 기한. 모든 유저가 같다
-  is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+  is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  notice_url TEXT    CHECK (notice_url GLOB 'https://*')  -- 공지의 주소. 없으면 NULL
 );
 
 -- 이벤트 목록의 변경 번호. 언제나 한 행이다. events가 바뀌면 아래 트리거가 새 값으로 바꾼다.

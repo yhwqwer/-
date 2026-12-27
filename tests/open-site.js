@@ -447,7 +447,7 @@ function makeUi(document, settle) {
     },
     failEventImage: (eventId) => eventCard(eventId).querySelector('img').dispatchEvent(new document.defaultView.Event('error')),
     isEventSaving: (eventId) => eventCard(eventId).getAttribute('aria-busy') === 'true',
-    // due: 기한(요일 빼고)   left: 남은 시간   stage: ok, soon(7일 안), urgent(3일 안)   image: 그림의 주소. 없으면 null
+    // due: 기한(요일 빼고)   left: 남은 시간   stage: ok, soon(7일 안), urgent(3일 안)   image: 그림의 주소. 없으면 null   notice: 공지의 주소. 없으면 null
     eventOf(eventId) {
       const element = eventCard(eventId);
       const due = element.querySelector('.event-due').cloneNode(true);
@@ -460,7 +460,16 @@ function makeUi(document, settle) {
         left: element.querySelector('.event-left').textContent,
         stage: element.dataset.stage,
         image: element.querySelector('img')?.src ?? null,
+        notice: element.querySelector('a')?.href ?? null,
       };
+    },
+    // 키보드로 공지에 갈 수 있는지. jsdom은 inert를 따르지 않아 직접 본다.
+    canFocusNotice: (eventId) => eventCard(eventId).querySelector('a').closest('[inert]') === null,
+    // 공지를 누른다. 새 창으로 열리면 그 주소를, 열리지 않으면 null을 준다.
+    pressNotice(eventId) {
+      const link = eventCard(eventId).querySelector('a');
+      const isOpened = link.dispatchEvent(new document.defaultView.MouseEvent('click', { bubbles: true, cancelable: true }));
+      return isOpened && link.target === '_blank' ? link.href : null;
     },
     eventMessageOf(eventId) {
       const message = eventCard(eventId).querySelector('.save-message');

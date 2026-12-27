@@ -124,7 +124,7 @@ export const slotLabelOf = (item, slotNo) => (item.slots > 1 ? `${item.name} ${s
 // ── 할 일의 이벤트 (docs/할-일) ──
 
 // 서버가 준 이벤트에서 쓸 수 있는 것만 기한이 가까운 순서로 준다. 기한이 같으면 이름 순서다 (D-2). 모양이 틀린 것은 무시한다 (C-1).
-/** @param {any} events @returns {{ id: string, name: string, icon: unknown, dueAt: number }[]} */
+/** @param {any} events @returns {{ id: string, name: string, icon: unknown, dueAt: number, noticeUrl: unknown }[]} */
 export function usableEvents(events) {
   if (!Array.isArray(events)) return [];
   return events
