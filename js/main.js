@@ -112,6 +112,7 @@ const hiddenInfo = createHiddenInfo({
 });
 const hiddenNotice = createHiddenNotice({
   document,
+  now,
   onUndo: () => actions.undoHidden(),
   onExpire: (justHidden) => actions.forgetHidden(justHidden),
 });

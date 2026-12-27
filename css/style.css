@@ -319,8 +319,7 @@ h1 {
 .show-again[aria-busy="true"] .show-again-label {
     display: none;
 }
-.show-again[aria-busy="true"]::after,
-.hidden-notice-undo[aria-busy="true"]::after {
+.show-again[aria-busy="true"]::after {
     content: '⏳';
 }
 /* 방금 가린 것을 되돌리는 알림 (H-20) */
@@ -349,6 +348,9 @@ h1 {
     overflow-wrap: anywhere;
 }
 .hidden-notice-undo {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     flex: none;
     width: auto;
     padding: 10px 12px;
@@ -356,6 +358,38 @@ h1 {
     color: #b34700;
     font-size: 14px;
     font-weight: 800;
+}
+/* 알림이 사라질 때까지 차오르는 고리. 걸리는 시간은 hidden-notice.js가 넣는다 */
+.hidden-notice-ring,
+.hidden-notice-ring svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+.hidden-notice-ring path {
+    fill: none;
+    stroke: #d8c4b8;
+    stroke-width: 3;
+}
+.hidden-notice-ring path:last-child {
+    stroke: currentColor;
+    stroke-dasharray: 50.3; /* 고리의 둘레 */
+    animation: notice-fill linear both;
+}
+@keyframes notice-fill {
+    from { stroke-dashoffset: 50.3; }
+    to { stroke-dashoffset: 0; }
+}
+/* 되돌리는 중이면 고리의 일부가 돈다 */
+.hidden-notice-undo[aria-busy="true"] .hidden-notice-ring svg {
+    animation: notice-spin 0.8s linear infinite;
+}
+.hidden-notice-undo[aria-busy="true"] .hidden-notice-ring path:last-child {
+    animation: none;
+    stroke-dashoffset: 36;
+}
+@keyframes notice-spin {
+    to { transform: rotate(360deg); }
 }
 /* 모든 구역이 비었을 때 (docs/기간제-아이템 I-17) */
 .nothing-shown {
