@@ -42,7 +42,7 @@ export function respawnTimeOf(clearedAt, cooldownMinutes) {
 export const entrySlotsOf = (boss) => boss.entrySlots ?? 1;
 
 // 입장 기록마다 기록한 시각. 기록이 없으면 undefined다.
-// 첫 번째는 records에, 두 번째부터는 extraRecords에 있다 (docs/타이머-공유-및-저장/api.md 3장).
+// 첫 번째는 records에, 두 번째부터는 extraRecords에 있다 (docs/보스-기록-개선/api.md).
 /**
  * @param {{ records: Record<string, number>, extraRecords?: Record<string, Record<string, number>> }} character
  * @param {{ id: string, entrySlots?: number }} boss
@@ -81,7 +81,7 @@ export function splitDuration(ms) {
 // ── 기간제 아이템 (docs/기간제-아이템) ──
 
 // 서버가 준 아이템 칸 목록에서 쓸 수 있는 것만 남긴다. 모양이 틀린 칸과 선택지는 무시한다 (I-11, C-1).
-// 선택지의 그림이 없으면 칸의 그림을 쓴다 (api.md).
+// 선택지의 그림이 없으면 칸의 그림을 쓴다 (docs/기간제-아이템/api.md).
 /** @param {any} items */
 export function usableItems(items) {
   if (!Array.isArray(items)) return [];
@@ -120,3 +120,25 @@ export function itemSlotOf(character, item, slotNo) {
 // 자리를 부르는 말. 예: 펫 2번. 자리가 하나면 칸의 이름이다. 펫 이름을 붙이지 않았을 때도 이렇게 보인다 (I-9).
 /** @param {{ name: string, slots: number }} item @param {number} slotNo */
 export const slotLabelOf = (item, slotNo) => (item.slots > 1 ? `${item.name} ${slotNo}번` : item.name);
+
+// ── 할 일의 이벤트 (docs/할-일) ──
+
+// 서버가 준 이벤트에서 쓸 수 있는 것만 기한이 가까운 순서로 준다. 기한이 같으면 이름 순서다 (D-2). 모양이 틀린 것은 무시한다 (C-1).
+/** @param {any} events @returns {{ id: string, name: string, icon: unknown, dueAt: number, noticeUrl: unknown }[]} */
+export function usableEvents(events) {
+  if (!Array.isArray(events)) return [];
+  return events
+    .filter((/** @type {any} */ event) => typeof event?.id === 'string' && typeof event.name === 'string' && Number.isInteger(event.dueAt) && !Number.isNaN(new Date(event.dueAt).getTime()))
+    .sort((a, b) => a.dueAt - b.dueAt || a.name.localeCompare(b.name, 'ko'));
+}
+
+// 기한이 지나지 않은 이벤트 (D-5)
+/** @template {{ dueAt: number }} T @param {T[]} events @param {number} now */
+export const openEventsOf = (events, now) => events.filter(({ dueAt }) => dueAt > now);
+
+// 남은 시간에 따른 단계. urgent: 3일 안   soon: 7일 안 (D-4)
+/** @param {number} timeLeft */
+export function eventStageOf(timeLeft) {
+  if (timeLeft <= 3 * DAY) return 'urgent';
+  return timeLeft <= 7 * DAY ? 'soon' : 'ok';
+}

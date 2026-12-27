@@ -20,12 +20,14 @@ export class Unconfirmed extends Error {}
 export class OwnerChanged extends Error {}
 
 export function createServerApi({ address, fetch, storage }) {
-  async function request({ login, editKey, guestKey }, method, path, body) {
+  async function request({ login, editKey, guestKey }, method, path, body, revisions = {}) {
     const headers = {};
     if (login) headers.Authorization = `Bearer ${login.token}`;
     else if (editKey) headers['X-Edit-Key'] = editKey;
     else if (guestKey) headers['X-Guest-Key'] = guestKey;
     if (body) headers['Content-Type'] = 'application/json';
+    if (revisions.events) headers['X-Event-Revision'] = revisions.events;
+    if (revisions.todos) headers['X-Todo-Revision'] = revisions.todos;
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), TIMEOUT);
@@ -102,7 +104,8 @@ export function createServerApi({ address, fetch, storage }) {
         editKey: sender.editKey,
         guestKey: viewer.guestKey,
 
-        loadTimer: () => own(request(sender, 'GET', '/timer')),
+        // revisions: 사본에 있는 할 일의 변경 번호 (known-todos.js). 바뀌지 않은 것은 서버가 null로 답한다.
+        loadTimer: (revisions) => own(request(sender, 'GET', '/timer', undefined, revisions)),
         importCharacters: (characters) => own(save(sender, '/timer/import', { characters })),
         // clearedAt이 없으면 서버 시각으로 저장한다 (T-7).
         saveRecord: (characterId, bossId, entryNo, clearedAt) => own(save(sender, '/timer/record', { characterId, bossId, entryNo, clearedAt })),
@@ -111,6 +114,7 @@ export function createServerApi({ address, fetch, storage }) {
         // hidden이 true면 가리고, false면 다시 보이게 한다 (docs/보스-카드-가리기 H-1).
         saveHidden: (characterId, bossId, hidden) => own(save(sender, '/timer/hidden', { characterId, bossId, hidden })),
         saveHiddenItem: (characterId, itemId, hidden) => own(save(sender, '/timer/hidden', { characterId, itemId, hidden })),
+        saveHiddenEvent: (characterId, eventId, hidden) => own(save(sender, '/timer/hidden', { characterId, eventId, hidden })),
         // 기간제 아이템 (docs/기간제-아이템). usedAt이 없으면 서버 시각으로 저장한다. name이 빈 글자면 이름을 지운다.
         useItem: (characterId, itemId, slotNo, optionId, usedAt) => own(save(sender, '/timer/item/use', { characterId, itemId, slotNo, optionId, usedAt })),
         resetItem: (characterId, itemId, slotNo) => own(save(sender, '/timer/item/reset', { characterId, itemId, slotNo })),

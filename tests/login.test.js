@@ -66,7 +66,8 @@ test('211, 214: identify만 요청하고, 돌아온 state가 다르면 로그인
     assert.deepEqual(site.nicknames(), ['달빛궁수']);
     assert.equal(site.editKey(), before);
     // 로그인을 시작하지 않은 브라우저에서 남이 만든 링크를 열 때
-    assert.deepEqual((await site.reopen({ address: '?code=other' })).server.sent('POST /login'), []);
+    const reopened = await site.reopen({ address: '?code=other' });
+    assert.deepEqual(reopened.server.sent('POST /login'), []);
   }
 });
 
@@ -188,7 +189,8 @@ test('203: 합치면 양쪽의 캐릭터가 모두 나오고, 다시 열어도 �
   assert.ok(site.nicknames().includes('브라우저1'), LOST);
   assert.equal(site.editKey(), null);
   assert.equal(site.copiedCharacters().length, MAX_CHARACTERS);
-  assert.equal((await site.reopen()).modalKind(), null);
+  const reopened = await site.reopen();
+  assert.equal(reopened.modalKind(), null);
 });
 
 test('210: 합치지 않으면 이 브라우저의 기록을 지우고, 로그아웃해도 다시 나오지 않는다', async (t) => {
@@ -288,7 +290,8 @@ test('247: 모달을 띄워 둔 사이에 다른 기기에서 추가해 거절�
   assert.equal(site.modalKind(), 'merge_too_many');
   assert.equal(site.modalCount(), 1, '서버가 알려준 개수가 아님');
   assert.ok(site.nicknames().includes('폰1'), '최신 내용을 불러오지 않음');
-  assert.equal((await site.reopen()).modalKind(), 'merge_too_many');
+  const reopened = await site.reopen();
+  assert.equal(reopened.modalKind(), 'merge_too_many');
   assert.equal(site.server.sent('POST /account/merge').length, 1, '거절된 것을 다시 보냄');
   assert.equal(guestTimer(site.server).characters.length, 2, LOST);
   await site.accept();
@@ -376,7 +379,8 @@ test('합칠지 고르지 않고 로그아웃하면 이 브라우저의 기록�
   await first.logOut();
   assert.equal(first.nicknames()[0], '브라우저1', LOST);
   assert.equal(first.nicknames().length, 3);
-  assert.equal((await first.logIn('me')).modalKind(), 'merge_too_many');
+  const again = await first.logIn('me');
+  assert.equal(again.modalKind(), 'merge_too_many');
 });
 
 test('고른 답이 처리되지 않은 채 로그인이 풀렸으면, 다시 로그인했을 때 또 묻는다', async (t) => {
@@ -495,9 +499,11 @@ test('로그인이 풀리면 기록을 치우고 알린다. 다시 로그인하�
     assert.equal(first.mode(), 'login_expired', '빈 타이머로 보임: 기록이 모두 사라진 줄 아는 것을 막기 위한 규칙');
     assert.deepEqual(first.nicknames(), []);
     assert.equal(first.copiedCharacters(), null);
-    assert.equal((await first.reopen()).mode(), 'login_expired');
+    const reopened = await first.reopen();
+    assert.equal(reopened.mode(), 'login_expired');
 
-    assert.deepEqual((await first.logIn('me')).nicknames(), ['계정1']);
+    const again = await first.logIn('me');
+    assert.deepEqual(again.nicknames(), ['계정1']);
     await first.pressStatusButton(1); // 로그아웃
     assert.equal(first.mode(), 'ready');
     assert.equal(first.canLogIn(), true);
@@ -642,7 +648,8 @@ test('221: 서버와 끊겨 있어도 로그아웃할 수 있다', async (t) => 
   await site.logOut();
   assert.deepEqual(site.nicknames(), [], LEFT);
   assert.ok(!JSON.stringify(site.stored()).includes('계정1'), LEFT);
-  assert.deepEqual((await site.reopen()).nicknames(), [], LEFT);
+  const reopened = await site.reopen();
+  assert.deepEqual(reopened.nicknames(), [], LEFT);
 });
 
 test('222, 223: 모든 기기에서 로그아웃하거나 탈퇴하면 이 브라우저도 로그아웃한다', async (t) => {
@@ -787,5 +794,6 @@ test('165: 디스코드에서 돌아왔을 때 저장 공간이 부족하면 로
   assert.equal(site.loginFailure(), 'storage_full');
   // 공간이 생긴 뒤 다시 로그인하면 기록이 그대로 나온다.
   const again = await site.reopen({ beforeRun() {} });
-  assert.deepEqual((await again.logIn('me')).nicknames(), ['달빛궁수'], LOST);
+  const loggedIn = await again.logIn('me');
+  assert.deepEqual(loggedIn.nicknames(), ['달빛궁수'], LOST);
 });

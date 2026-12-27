@@ -125,7 +125,7 @@ export type ItemSlots = Record<string, Record<string, { name: string | null; opt
 
 // DB에 저장된 유저의 데이터 전체. 요청 전후를 비교해 아무것도 바뀌지 않았는지 확인한다.
 export async function savedData() {
-  const [accounts, timers, characters, records, permissions, hidden, itemSlots, hiddenItems] = await env.DB.batch([
+  const [accounts, timers, characters, records, permissions, hidden, itemSlots, hiddenItems, hiddenEvents] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM accounts ORDER BY id'),
     env.DB.prepare('SELECT * FROM timers ORDER BY id'),
     env.DB.prepare('SELECT * FROM characters ORDER BY id'),
@@ -134,8 +134,9 @@ export async function savedData() {
     env.DB.prepare('SELECT * FROM hidden_bosses ORDER BY character_id, boss_id'),
     env.DB.prepare('SELECT * FROM item_slots ORDER BY character_id, item_id, slot_no'),
     env.DB.prepare('SELECT * FROM hidden_items ORDER BY character_id, item_id'),
+    env.DB.prepare('SELECT * FROM hidden_events ORDER BY character_id, event_id'),
   ]);
-  return { accounts: accounts!.results, timers: timers!.results, characters: characters!.results, records: records!.results, permissions: permissions!.results, hidden: hidden!.results, itemSlots: itemSlots!.results, hiddenItems: hiddenItems!.results };
+  return { accounts: accounts!.results, timers: timers!.results, characters: characters!.results, records: records!.results, permissions: permissions!.results, hidden: hidden!.results, itemSlots: itemSlots!.results, hiddenItems: hiddenItems!.results, hiddenEvents: hiddenEvents!.results };
 }
 
 export async function runSql(text: string) {

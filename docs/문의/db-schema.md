@@ -1,8 +1,8 @@
 # 문의 DB 스키마
 
-> 상태: 초안 v2 (2026-12-21)
+> 상태: 초안 v3 (2026-12-25)
 > 기준: [문의 요구사항 초안 v3](inquiry-requirements.md)
-> 다른 테이블은 [타이머 공유 및 저장의 DB 스키마](../타이머-공유-및-저장/db-schema.md)에 있다.
+> 지금 DB 전체는 [전체 DB 스키마](../db-schema.md)에 있다.
 
 ## 1. 테이블
 
@@ -14,6 +14,8 @@ CREATE TABLE inquiries (
   issue_url  TEXT,                 -- 만든 이슈의 주소. 만드는 중이거나 확인하지 못했으면 NULL
   created_at INTEGER NOT NULL
 );
+CREATE INDEX inquiries_by_account ON inquiries (account_id, created_at);  -- 한 계정이 보낸 개수를 셀 때 쓴다
+CREATE INDEX inquiries_by_time ON inquiries (created_at);                  -- 오래된 행을 찾을 때 쓴다
 ```
 
 ## 2. 동작별로 바뀌는 것

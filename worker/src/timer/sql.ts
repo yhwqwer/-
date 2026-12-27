@@ -9,6 +9,7 @@ import type { ReadRequester, SaveRequester } from '../common/requester';
 import { changeTimer } from './change-timer';
 import type { NewCharacter } from './input';
 import { createAccountTimer, notOwner, ownerOf, type Owner } from './owner';
+import { changeTodoRevision, readChangedTodos, revisionStatements, todoStatements, toTodoContent, type KnownRevisions, type RevisionRows, type TodoRows } from './todo-sql';
 
 // ── 불러오기 ──
 
@@ -78,8 +79,23 @@ export function toTimerContent([bosses, [account], timers, characters, records, 
   };
 }
 
+// 주인에게 보내는 내용. 공유받은 사람에게는 보내지 않는 할 일을 더한다 (D-25).
+export type OwnTimerRows = [...RevisionRows, ...TodoRows, ...TimerRows];
+export const ownTimerStatements = (owner: Owner): Statements<OwnTimerRows> => [
+  ...revisionStatements(owner.timer),
+  ...todoStatements(owner.timer),
+  ...timerStatements(owner),
+];
+
+export function toOwnTimerContent([todoRevision, eventRevision, hiddenEvents, events, ...rows]: Results<OwnTimerRows>) {
+  return addTodos(toTimerContent(rows), toTodoContent([todoRevision, eventRevision], { hiddenEvents, events }));
+}
+
+const addTodos = ({ timer, ...content }: ReturnType<typeof toTimerContent>, { events, todos }: ReturnType<typeof toTodoContent>) =>
+  ({ ...content, events, timer: timer && { ...timer, todos } });
+
 // records: 보스마다 첫 번째 입장 기록. extraRecords: 두 번째부터. 예: { zakum: { 2: 시각 } }
-// 첫 번째를 예전 모양 그대로 두어서, 예전에 열어 둔 탭도 읽을 수 있다 (API 3장).
+// 첫 번째를 예전 모양 그대로 두어서, 예전에 열어 둔 탭도 읽을 수 있다 (docs/보스-기록-개선/api.md).
 function recordsOf(rows: RecordRow[]) {
   const records: Record<string, number> = {};
   const extraRecords: Record<string, Record<number, number>> = {};
@@ -101,12 +117,20 @@ function itemSlotsOf(rows: ItemSlotRow[]) {
 export const isOwner = (requester: ReadRequester | SaveRequester, { account, timer }: ReturnType<typeof toTimerContent>) =>
   (requester.kind === 'account' ? account : timer) !== null;
 
-export async function loadTimer(env: Env, requester: ReadRequester) {
-  const content = toTimerContent(await read<TimerRows>(env, requester, timerStatements(ownerOf(requester))));
+// known: 사이트가 이미 가진 할 일의 변경 번호. 번호가 같은 내용은 읽지도 보내지도 않는다 (docs/할-일/todo-design.md 3장).
+export async function loadTimer(env: Env, requester: ReadRequester, known: KnownRevisions) {
+  const owner = ownerOf(requester);
+  const [todoRevision, eventRevision, ...rows] = await read<[...RevisionRows, ...TimerRows]>(env, requester, [
+    ...revisionStatements(owner.timer),
+    ...timerStatements(owner),
+  ]);
+  const content = toTimerContent(rows);
   const isNewcomer = requester.kind === 'guest' && requester.editKey === null;
   // 빈 타이머로 답하면 유저는 기록이 모두 사라진 줄 안다.
   if (!isNewcomer && !isOwner(requester, content)) throw notOwner(requester);
-  return content;
+
+  const revisions: Results<RevisionRows> = [todoRevision, eventRevision];
+  return addTodos(content, toTodoContent(revisions, await readChangedTodos(env, requester, owner.timer, revisions, known)));
 }
 
 // ── 보스 기록 ──
@@ -169,6 +193,31 @@ export async function saveHidden(env: Env, requester: SaveRequester, characterId
   return { characterId, bossId, hidden };
 }
 
+// ── 가린 이벤트 (docs/할-일 D-8) ──
+
+type SavedHiddenEvent = { characterId: number; eventId: string; hidden: boolean };
+
+// 가린 보스와 같은 규칙이다. 할 일의 변경 번호도 함께 바꾼다.
+export async function saveHiddenEvent(env: Env, requester: SaveRequester, characterId: number, eventId: string, hidden: boolean): Promise<SavedHiddenEvent> {
+  const timer = ownerOf(requester).timer;
+  const [changed] = await changeTimer<[object, object]>(env, requester, [
+    hidden
+      ? sql`
+        INSERT INTO hidden_events (character_id, event_id)
+        SELECT id, ${eventId} FROM characters
+        WHERE id = ${characterId} AND timer_id = ${timer} AND EXISTS (SELECT 1 FROM events WHERE id = ${eventId} AND is_active = 1)
+        ON CONFLICT (character_id, event_id) DO NOTHING
+        RETURNING character_id`
+      : sql`
+        DELETE FROM hidden_events
+        WHERE event_id = ${eventId} AND character_id = (SELECT id FROM characters WHERE id = ${characterId} AND timer_id = ${timer})
+        RETURNING character_id`,
+    changeTodoRevision(timer),
+  ]);
+  if (changed.length === 0) await findWhyNotSaved(env, requester, hidden ? { characterId, eventId } : { characterId });
+  return { characterId, eventId, hidden };
+}
+
 // ── 캐릭터 ──
 
 type SavedCharacter = { characterId: number; nickname: string };
@@ -229,10 +278,10 @@ export async function deleteCharacter(env: Env, requester: SaveRequester, charac
 
 // ── 저장되지 않은 이유 ──
 
-// 바뀐 행이 없을 때만 부른다. 주인이 아니거나 캐릭터, 보스, 입장 기록 자리가 없으면 여기서 거절한다.
-type Wanted = { characterId?: number; bossId?: string; entryNo?: number };
-export async function findWhyNotSaved(env: Env, requester: SaveRequester, { characterId, bossId, entryNo }: Wanted) {
-  type Row = { isOwner: number; hasCharacter: number; cooldownMinutes: number | null; entrySlots: number | null; characterCount: number };
+// 바뀐 행이 없을 때만 부른다. 주인이 아니거나 캐릭터, 보스, 이벤트, 입장 기록 자리가 없으면 여기서 거절한다.
+type Wanted = { characterId?: number; bossId?: string; eventId?: string; entryNo?: number };
+export async function findWhyNotSaved(env: Env, requester: SaveRequester, { characterId, bossId, eventId, entryNo }: Wanted) {
+  type Row = { isOwner: number; hasCharacter: number; cooldownMinutes: number | null; entrySlots: number | null; hasEvent: number; characterCount: number };
   const { account, timer } = ownerOf(requester);
   const [[row]] = await read<[Row]>(env, requester, [
     sql`
@@ -241,11 +290,13 @@ export async function findWhyNotSaved(env: Env, requester: SaveRequester, { char
         EXISTS (SELECT 1 FROM characters WHERE id = ${characterId ?? null} AND timer_id = ${timer}) AS hasCharacter,
         (SELECT cooldown_minutes FROM bosses WHERE id = ${bossId ?? null} AND is_active = 1) AS cooldownMinutes,
         (SELECT entry_slots FROM bosses WHERE id = ${bossId ?? null} AND is_active = 1) AS entrySlots,
+        EXISTS (SELECT 1 FROM events WHERE id = ${eventId ?? null} AND is_active = 1) AS hasEvent,
         (SELECT COUNT(*) FROM characters WHERE timer_id = ${timer}) AS characterCount`,
   ]);
   if (!row?.isOwner) throw notOwner(requester);
   if (characterId !== undefined && !row.hasCharacter) throw new Rejection('character_gone');
   if (bossId !== undefined && row.cooldownMinutes === null) throw new Rejection('boss_gone');
+  if (eventId !== undefined && !row.hasEvent) throw new Rejection('event_gone');
   // 패치로 입장 기록 수가 줄어 숨긴 자리다 (B-10).
   if (entryNo !== undefined && entryNo > (row.entrySlots ?? 0)) throw new Rejection('invalid_input', { field: 'entryNo' });
   return { cooldownMinutes: row.cooldownMinutes ?? 0, characterCount: row.characterCount };

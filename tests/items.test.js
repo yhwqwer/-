@@ -238,7 +238,8 @@ test('830: 아이템 칸을 가리면 구역이 비고, 모두 가리면 크게 
   assert.equal(site.isAllHiddenShown(), true, '모두 가렸는데 큰 안내가 없음 (I-17)');
   assert.equal(site.hiddenCount(), 6);
   await site.pressHiddenCount();
-  assert.equal(site.isHidingOn(), true);
+  assert.deepEqual(site.hiddenList(), ['papulatus', 'pianus', 'zakum', 'pet', 'msw-ring', 'pendant-slot']);
+  await site.toggleHiding();
   assert.equal(site.isAllHiddenShown(), false);
   assert.deepEqual(site.fadedItems(), ['pet', 'msw-ring', 'pendant-slot']);
 
@@ -291,6 +292,23 @@ test('830: 가리기를 저장하는 동안 그 칸에 로딩을 보여주고, �
   assert.deepEqual(site.items(), ['pet', 'msw-ring'], '목록에서 빠진 칸이 남아 있음');
 });
 
+test('833: 가리기 버튼으로 아이템 칸을 가리고 되돌린다. 자리를 저장하는 동안에는 가릴 수 없다', async (t) => {
+  const site = await openItems(t);
+  await site.hide('msw-ring');
+  assert.deepEqual(site.server.sent('POST /timer/hidden'), [{ characterId: savedCharacter(site).id, itemId: 'msw-ring', hidden: true }]);
+  assert.deepEqual(site.items(), ['pet', 'pendant-slot']);
+  await site.undoHide();
+  assert.deepEqual(site.items(), ['pet', 'msw-ring', 'pendant-slot']);
+
+  const late = hold();
+  site.server.plan('POST /timer/item/use', late);
+  await site.useItem('pet', 2, 'water');
+  assert.equal(site.canHideCard('pet'), false, '기록을 저장하는 동안 가리기 버튼을 누를 수 있음');
+  late.release();
+  await site.settle();
+  assert.equal(site.canHideCard('pet'), true);
+});
+
 test('830: 자리를 저장하는 동안에는 그 칸을 가리지 않는다', async (t) => {
   const site = await openItems(t);
   const late = hold();
@@ -337,7 +355,8 @@ test('831: 공유받은 타이머에서는 아이템 기록과 펫 이름을 보
   assert.deepEqual(site.items(), ['pet', 'pendant-slot'], '주인이 가린 칸이 보는 사람에게 보인다');
   assert.equal(site.hiddenCount(), 1);
   await site.pressHiddenCount();
-  assert.equal(site.isHidingOn(), false, '공유받은 사람이 가림 설정 모드를 켬');
+  assert.equal(site.hiddenList(), null, '공유받은 사람이 다시 보이게 할 수 있음');
+  assert.equal(site.canHideCard('pet'), false, '공유받은 사람에게 가리기 버튼이 보임');
   assert.deepEqual(site.items(), ['pet', 'pendant-slot']);
   assert.equal(site.itemSlotOf('pet', 2).name, '흰둥이');
   assert.equal(site.itemSlotOf('pet', 2).left, '29일 0시간 남음');

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { down, hold, lost, reject } from './fake-server.js';
+import { NOTICE_MS } from '../js/screens/hidden-notice.js';
 import { FIRST, HOUR, NOW, createClock, openSite, shownTime, startServer } from './open-site.js';
 
 const ZAKUM = { id: 'zakum', name: '일반자쿰', cooldownMinutes: 1440, entrySlots: 2 };
@@ -129,14 +130,24 @@ test('725: 다른 캐릭터로 가도 모드는 켜진 채로, 그 캐릭터가 
   assert.deepEqual(site.fadedBosses(), ['horntail']);
 });
 
-test('726: "가린 항목 n개"를 누르면 가림 설정 모드가 켜진다', async (t) => {
+test('726: "가린 항목 n개"를 누르면 가린 것이 펼쳐지고, 하나씩 다시 보이게 할 수 있다', async (t) => {
   const site = await openHiding(t);
-  await site.toggleHiding();
-  await site.pressCard('horntail');
-  await site.toggleHiding();
+  await site.hide('horntail');
+  await site.hide('zakum');
+  assert.equal(site.hiddenList(), null, '누르지 않았는데 펼쳐짐');
   await site.pressHiddenCount();
-  assert.equal(site.isHidingOn(), true);
-  assert.deepEqual(site.fadedBosses(), ['horntail']);
+  assert.equal(site.isHidingOn(), false);
+  assert.deepEqual(site.hiddenList(), ['zakum', 'horntail']);
+  assert.deepEqual(site.hiddenNames(), ['일반자쿰', '혼테일'], '무엇을 가렸는지 알 수 없음');
+
+  await site.showAgain('horntail');
+  assert.deepEqual(site.bosses(), ['horntail', 'pianus'], '누른 것만 다시 보여야 한다');
+  assert.deepEqual(site.hiddenList(), ['zakum'], '하나를 되돌렸더니 목록이 접히거나 그대로임');
+  await site.showAgain('zakum');
+  assert.deepEqual(site.bosses(), ALL);
+  assert.equal(site.hiddenCount(), null);
+  const again = await site.reopen();
+  assert.deepEqual(again.bosses(), ALL, '다시 보이게 한 것이 저장되지 않음');
 });
 
 test('727: 저장하지 않은 첫 캐릭터에서 가리면 캐릭터를 먼저 저장한다', async (t) => {
@@ -162,8 +173,9 @@ test('728: 공유받은 사람에게도 가린 카드는 보이지 않고, 가�
   assert.equal(site.hiddenCount(), 1);
   assert.equal(site.isAllHiddenShown(), false);
   assert.equal(site.canHide(), false, '공유받은 사람에게 눈 모양 버튼이 보임');
+  assert.equal(site.canHideCard('pianus'), false, '공유받은 사람에게 가리기 버튼이 보임');
   await site.pressHiddenCount();
-  assert.equal(site.isHidingOn(), false);
+  assert.equal(site.hiddenList(), null, '공유받은 사람이 다시 보이게 할 수 있음');
   assert.deepEqual(site.bosses(), ['papulatus', 'pianus'], '공유받은 사람이 가린 카드를 볼 수 있음');
 });
 
@@ -211,12 +223,201 @@ test('731: 서버에 닿지 않아 사본으로 열어도 가린 카드는 보�
   assert.equal(offline.hiddenCount(), 1);
   assert.equal(offline.isAllHiddenShown(), false);
 
-  // 끊긴 동안 "가린 항목 n개"를 눌러도, 다시 연결된 뒤에 모드가 켜져 있지 않다.
+  assert.equal(offline.canHideCard('pianus'), false, '저장할 수 없는데 가리기 버튼이 보임');
+
+  // 끊긴 동안에는 펼쳐지지 않는다.
   await offline.pressHiddenCount();
+  assert.equal(offline.hiddenList(), null);
   offline.server.planAll(null);
   await offline.connect();
   assert.equal(offline.mode(), 'ready');
   assert.equal(offline.isHidingOn(), false);
+  assert.equal(offline.canHideCard('pianus'), true);
   await offline.recordNow('pianus');
   assert.equal(recordRequests(offline).length, 1, '다시 연결된 뒤에 기록할 수 없음');
+});
+
+test('732: 모드를 켜지 않고 카드의 가리기 버튼으로 가리고, 알림에서 바로 되돌린다', async (t) => {
+  const site = await openHiding(t);
+  await site.recordNow('horntail');
+  await site.hide('horntail');
+  const [{ id: characterId }] = savedCharacters(site);
+  assert.equal(site.modalKind(), null, '가리기 전에 물음');
+  assert.deepEqual(site.server.sent('POST /timer/hidden'), [{ characterId, bossId: 'horntail', hidden: true }]);
+  assert.equal(recordRequests(site).length, 1, '가리면서 기록을 바꿈');
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus']);
+  assert.ok(site.hiddenNotice()?.includes('혼테일'), '무엇을 가렸는지 알리지 않음');
+
+  await site.undoHide();
+  assert.deepEqual(site.bosses(), ALL);
+  assert.deepEqual(site.recordOf('horntail'), { clear: shownTime(NOW), respawn: shownTime(NOW + 24 * HOUR) });
+  assert.equal(site.hiddenNotice(), null, '되돌렸는데 알림이 남음');
+
+  // 화면에는 모두 "가리기"로 보여서, 읽어 주는 이름에 보스가 없으면 무엇을 가리는지 알 수 없다.
+  assert.ok(site.hideLabel('horntail').includes('혼테일') && site.hideLabel('pianus').includes('피아누스'));
+});
+
+test('732: 저장하지 않은 첫 캐릭터에서 가려도 되돌릴 수 있다', async (t) => {
+  const site = await openHiding(t, { start: false });
+  await site.hide('horntail');
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus']);
+  await site.undoHide();
+  assert.deepEqual(site.bosses(), ALL);
+  assert.equal(savedCharacters(site).length, 1, '되돌리면서 캐릭터를 또 만듦');
+});
+
+test('733: 알림은 5초 뒤에 사라지고, 이어서 가리면 마지막 것을 다시 5초 동안 보여준다', async (t) => {
+  const site = await openHiding(t);
+  await site.hide('horntail');
+  await site.pass(NOTICE_MS / 2);
+  await site.hide('pianus');
+  await site.pass(NOTICE_MS - 1); // 혼테일의 알림이 사라질 때는 이미 지났다
+  assert.ok(site.hiddenNotice()?.includes('피아누스'), '앞의 알림의 시간으로 뒤의 알림을 지움');
+  await site.pass(1);
+  assert.equal(site.hiddenNotice(), null);
+  assert.deepEqual(site.bosses(), ['zakum'], '알림이 사라지며 가린 것이 풀림');
+  assert.equal(site.hiddenCount(), 2, '알림이 사라진 뒤에 되돌릴 방법이 없음');
+});
+
+test('734: 다른 캐릭터로 가거나, 모드를 켜거나, 이미 다시 보이게 했으면 알림이 없다', async (t) => {
+  const site = await openHiding(t);
+  await site.addCharacter('별빛법사');
+  await site.hide('horntail');
+  await site.select(0);
+  assert.equal(site.hiddenNotice(), null, '다른 캐릭터에서 가린 것을 이 캐릭터에서 되돌릴 수 있는 것처럼 보임');
+
+  await site.hide('horntail');
+  await site.toggleHiding();
+  assert.equal(site.hiddenNotice(), null);
+  await site.pressCard('pianus');
+  assert.equal(site.hiddenNotice(), null, '모드에서는 가린 카드가 보이므로 알리지 않는다');
+  assert.equal(site.canHideCard('zakum'), false, '모드에서는 카드 전체를 누른다');
+  await site.toggleHiding();
+
+  await site.hide('zakum');
+  await site.pressHiddenCount();
+  await site.showAgain('horntail');
+  assert.ok(site.hiddenNotice()?.includes('일반자쿰'), '다른 것을 다시 보이게 했는데 알림이 사라짐');
+  await site.showAgain('zakum');
+  assert.equal(site.hiddenNotice(), null, '이미 다시 보이는데 되돌리라고 함');
+});
+
+test('735: 서버가 확인하기 전에는 그대로 보여주고, 다시 눌러도 한 번만 보낸다', async (t) => {
+  const site = await openHiding(t);
+  const hiding = hold();
+  site.server.plan('POST /timer/hidden', hiding);
+  await site.hide('horntail');
+  await site.hide('horntail');
+  assert.deepEqual(site.bosses(), ALL, '서버가 확인하기 전에 가려짐');
+  assert.equal(site.hiddenNotice(), null, '서버가 확인하기 전에 가렸다고 알림');
+  assert.equal(site.isCardSaving('horntail'), true);
+  assert.equal(site.canHideCard('horntail'), false);
+  assert.equal(site.canHideCard('pianus'), true, '한 카드를 가리는 동안 다른 카드를 가릴 수 없음');
+  hiding.release();
+  await site.settle();
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus']);
+
+  const showing = hold();
+  site.server.plan('POST /timer/hidden', showing);
+  await site.pressHiddenCount();
+  await site.showAgain('horntail');
+  assert.equal(site.isShowingAgain('horntail'), true);
+  assert.equal(site.isUndoing(), true);
+  await site.showAgain('horntail');
+  await site.undoHide();
+  await site.pass(NOTICE_MS);
+  assert.ok(site.hiddenNotice(), '되돌리는 중인데 알림이 사라짐');
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus'], '서버가 확인하기 전에 다시 보임');
+  assert.equal(site.server.sent('POST /timer/hidden').length, 2, '저장하는 동안 다시 눌림');
+  showing.release();
+  await site.settle();
+  assert.deepEqual(site.bosses(), ALL);
+});
+
+test('736: 가리거나 다시 보이게 하지 못하면, 카드가 보이지 않아도 알 수 있게 창으로 알린다', async (t) => {
+  const site = await openHiding(t);
+  // 서버는 가렸지만 답을 받지 못했다. 최신 내용을 불러오면 카드가 사라져서, 카드에 적으면 볼 수 없다.
+  site.server.plan('POST /timer/hidden', lost, lost); // 사이트는 한 번 다시 보낸다
+  await site.hide('horntail');
+  for (const word of ['달빛궁수', '혼테일', '가리기']) assert.ok(site.modalText().includes(word), site.modalText());
+  await site.accept();
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus']);
+
+  site.server.plan('POST /timer/hidden', down, down);
+  await site.pressHiddenCount();
+  await site.showAgain('horntail');
+  assert.ok(site.modalText().includes('다시 보이기'), site.modalText());
+  await site.accept();
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus'], '저장하지 못했는데 다시 보임');
+});
+
+test('736: 가리기나 되돌리기가 거절되면 이유를 알리고 화면은 그대로다', async (t) => {
+  const site = await openHiding(t);
+  site.server.plan('POST /timer/hidden', reject('too_many_requests'));
+  await site.hide('horntail');
+  for (const word of ['달빛궁수', '혼테일', '가리기']) assert.ok(site.modalText().includes(word), site.modalText());
+  await site.accept();
+  assert.deepEqual(site.bosses(), ALL, '거절됐는데 가려짐');
+  assert.equal(site.hiddenNotice(), null, '거절됐는데 가렸다고 알림');
+
+  await site.hide('horntail');
+  site.server.plan('POST /timer/hidden', reject('too_many_requests'));
+  await site.undoHide();
+  assert.ok(site.modalText().includes('다시 보이기'), site.modalText());
+  await site.accept();
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus'], '거절됐는데 다시 보임');
+});
+
+test('734: 이미 다시 보이는데 가렸다고 하지 않는다', async (t) => {
+  const site = await openHiding(t);
+  // 서버는 되돌렸지만 답을 받지 못했다. 최신 내용에는 카드가 다시 보인다.
+  await site.hide('horntail');
+  site.server.plan('POST /timer/hidden', lost, lost);
+  await site.undoHide();
+  await site.accept();
+  assert.deepEqual(site.bosses(), ALL);
+  assert.equal(site.hiddenNotice(), null);
+
+  // 다른 기기에서 다시 보이게 했다.
+  await site.hide('pianus');
+  savedCharacters(site)[0].hiddenBosses = [];
+  await site.returnToTab();
+  assert.deepEqual(site.bosses(), ALL);
+  assert.equal(site.hiddenNotice(), null);
+
+  // 보스 타이머 탭에서 가린 것은 이벤트 탭에서 보이지 않는다.
+  await site.hide('horntail');
+  await site.openTab('todo');
+  assert.equal(site.hiddenNotice(), null);
+});
+
+test('734: 다른 캐릭터에서 늦게 끝난 가리기가 이 캐릭터의 알림을 지우지 않는다', async (t) => {
+  const site = await openHiding(t);
+  await site.addCharacter('별빛법사');
+  await site.select(0);
+  const late = hold();
+  site.server.plan('POST /timer/hidden', late);
+  await site.hide('horntail');
+  await site.select(1);
+  await site.hide('zakum');
+  late.release();
+  await site.settle();
+  assert.ok(site.hiddenNotice()?.includes('일반자쿰'), '방금 가린 것을 되돌릴 알림이 사라짐');
+  await site.select(0);
+  assert.deepEqual(site.bosses(), ['zakum', 'pianus']);
+});
+
+test('737: 키보드로 가리고 다시 보이게 해도 하던 자리를 잃지 않는다', async (t) => {
+  const site = await openHiding(t);
+  for (const bossId of ['horntail', 'pianus']) {
+    site.focusHide(bossId);
+    await site.hide(bossId);
+    assert.equal(site.focusPlace(), 'count');
+  }
+  await site.pressHiddenCount();
+  site.focusShowAgain('horntail');
+  await site.showAgain('horntail');
+  assert.equal(site.focusPlace(), '다시 보이기 pianus');
+  await site.showAgain('pianus');
+  assert.equal(site.focusPlace(), '가리기 pianus');
 });

@@ -3,6 +3,8 @@
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, cutNickname } from '../../../js/timer-rules.js';
 import { Rejection } from '../common/rejection';
 import { isObject, isUuid, type Body } from '../common/request-body';
+import { readRevision } from '../common/revision';
+import type { KnownRevisions } from './todo-sql';
 
 export type NewTimer = { createRequestId: string; indexedDbError: string | null };
 export type NewCharacter = { createRequestId: string; nickname: string };
@@ -29,10 +31,11 @@ export function readBossId({ bossId }: Body) {
   return bossId;
 }
 
-// 가릴 보스나 아이템 칸. 둘 중 정확히 하나를 보낸다 (I-15).
-export function readHiddenTarget(body: Body): { bossId: string } | { itemId: string } {
-  if ((body.bossId === undefined) === (body.itemId === undefined)) throw invalid('bossId');
-  return body.itemId === undefined ? { bossId: readBossId(body) } : { itemId: readItemId(body) };
+// 가릴 보스, 아이템 칸(I-15), 이벤트(D-8). 셋 중 정확히 하나를 보낸다.
+export function readHiddenTarget(body: Body): { bossId: string } | { itemId: string } | { eventId: string } {
+  if ([body.bossId, body.itemId, body.eventId].filter((id) => id !== undefined).length !== 1) throw invalid('bossId');
+  if (body.itemId !== undefined) return { itemId: readItemId(body) };
+  return body.eventId === undefined ? { bossId: readBossId(body) } : { eventId: readEventId(body) };
 }
 
 // true면 가리기, false면 다시 보이기 (H-1)
@@ -40,6 +43,20 @@ export function readHidden({ hidden }: Body) {
   if (typeof hidden !== 'boolean') throw invalid('hidden');
   return hidden;
 }
+
+// ── 할 일 (docs/할-일) ──
+
+// 이벤트가 목록에 있는지는 저장하는 SQL이 확인한다.
+function readEventId({ eventId }: Body) {
+  if (typeof eventId !== 'string' || eventId === '') throw invalid('eventId');
+  return eventId;
+}
+
+// 사이트가 사본에 가진 변경 번호. 모양이 틀려도 거절하지 않고, 없는 것으로 보고 모두 보낸다.
+export const readKnownRevisions = (headers: Headers): KnownRevisions => ({
+  events: readRevision(headers.get('X-Event-Revision')),
+  todos: readRevision(headers.get('X-Todo-Revision')),
+});
 
 // ── 기간제 아이템 (docs/기간제-아이템) ──
 
@@ -75,7 +92,7 @@ export function readItemName({ name }: Body) {
   return trimmed === '' ? null : trimmed;
 }
 
-// 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (API 3장).
+// 몇 번째 입장 기록인지. 보내지 않으면 null이다. 예전에 열어 둔 탭은 보내지 않는다 (docs/보스-기록-개선/api.md).
 // 입장 기록 수를 넘는지는 저장하는 SQL이 확인한다.
 export function readEntryNo({ entryNo }: Body) {
   if (entryNo === undefined) return null;

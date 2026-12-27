@@ -183,8 +183,10 @@ function makeUi(document, settle) {
   const card = (bossId) => [...document.querySelectorAll('.boss-card')].find((element) => element.dataset.boss === bossId);
   const entryRow = (bossId, entryNo) => card(bossId).querySelector(`.entry[data-entry="${entryNo}"]`);
   const tabs = () => [...document.querySelectorAll('.char-tab:not(.char-add)')];
-  const itemCard = (itemId) => [...document.querySelectorAll('.item-card')].find((element) => element.dataset.item === itemId);
+  const itemCard = (itemId) => [...document.querySelectorAll('.item-card[data-item]')].find((element) => element.dataset.item === itemId);
   const itemSlot = (itemId, slotNo) => itemCard(itemId).querySelector(`.item-slot[data-slot="${slotNo}"]`);
+  const eventCard = (eventId) => [...document.querySelectorAll('.event-card')].find((element) => element.dataset.event === eventId);
+  const hideButton = (id) => (card(id) ?? itemCard(id) ?? eventCard(id)).querySelector('.hide-card');
   const modal = () => [...document.querySelectorAll('dialog')].filter((dialog) => dialog.open).at(-1); // 맨 위에 열린 창
   const click = async (button) => {
     button.click();
@@ -227,9 +229,35 @@ function makeUi(document, settle) {
     // 흐리게 보이는 가린 카드
     fadedBosses: () => [...document.querySelectorAll('.boss-card.is-hidden')].filter(isVisible).map((element) => element.dataset.boss),
     isCardSaving: (bossId) => card(bossId).getAttribute('aria-busy') === 'true',
-    // 맨 아래의 "가린 항목 n개". 보스와 아이템 칸을 함께 센다. 보이지 않으면 null
+    // "가린 항목 n개". 보스와 아이템 칸을 함께 센다. 보이지 않으면 null
     hiddenCount: () => (isVisible(document.querySelector('.hidden-count')) ? Number(document.querySelector('.hidden-count').dataset.count) : null),
     pressHiddenCount: () => click(document.querySelector('.hidden-count')),
+    // 펼친 목록에 있는 것의 id. 펼치지 않았으면 null
+    hiddenList: () => (isVisible(document.querySelector('.hidden-list')) ? [...document.querySelectorAll('.show-again')].map((button) => button.dataset.id) : null),
+    hiddenNames: () => [...document.querySelectorAll('.show-again-name')].map(({ textContent }) => textContent),
+    isShowingAgain: (id) => [...document.querySelectorAll('.show-again')].find((button) => button.dataset.id === id).getAttribute('aria-busy') === 'true',
+    // 키보드로 버튼에 간다. 어디에 있는지는 focusPlace로 본다.
+    focusHide: (id) => hideButton(id).focus(),
+    focusShowAgain: (id) => [...document.querySelectorAll('.show-again')].find((button) => button.dataset.id === id).focus(),
+    // 초점이 있는 곳. 'count'(가린 항목 n개), '다시 보이기 <id>', '가리기 <id>'. 그 밖이거나 보이지 않으면 null
+    focusPlace() {
+      const focused = document.activeElement;
+      if (!isVisible(focused) || focused.disabled) return null;
+      if (focused.matches('.hidden-count')) return 'count';
+      if (focused.matches('.show-again')) return `다시 보이기 ${focused.dataset.id}`;
+      const shownCard = focused.matches('.hide-card') ? focused.parentElement.dataset : {};
+      const id = shownCard.boss ?? shownCard.item ?? shownCard.event;
+      return id ? `가리기 ${id}` : null;
+    },
+    showAgain: (id) => click([...document.querySelectorAll('.show-again')].find((button) => button.dataset.id === id)),
+    // 카드의 가리기 버튼. id: 보스, 아이템 칸, 이벤트의 id
+    hide: (id) => click(hideButton(id)),
+    canHideCard: (id) => isVisible(hideButton(id)) && !hideButton(id).disabled,
+    hideLabel: (id) => hideButton(id).getAttribute('aria-label'), // 화면을 읽어 주는 프로그램이 읽는 이름
+    // 방금 가린 것을 되돌리는 알림의 글. 보이지 않으면 null
+    isUndoing: () => document.querySelector('.hidden-notice-undo').getAttribute('aria-busy') === 'true',
+    hiddenNotice: () => (isVisible(document.querySelector('.hidden-notice')) ? document.querySelector('.hidden-notice-text').textContent : null),
+    undoHide: () => click(document.querySelector('.hidden-notice-undo')),
     // 모든 구역이 비었을 때의 "어라... 아무 것도 안보이네요" (docs/기간제-아이템 I-17)
     isAllHiddenShown: () => isVisible(document.querySelector('.nothing-shown')),
     recordNow: (bossId) => click(card(bossId).querySelector('.btn-primary')),
@@ -386,9 +414,9 @@ function makeUi(document, settle) {
     isItemSectionVisible: () => isVisible(document.getElementById('item-list')),
     isItemSectionBelowBosses: () => Boolean(document.getElementById('boss-list').compareDocumentPosition(document.getElementById('item-list')) & document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING),
     // 화면에 보이는 아이템 칸. 가린 칸은 가림 설정 모드에서만 보인다.
-    items: () => [...document.querySelectorAll('.item-card')].filter(isVisible).map((element) => element.dataset.item),
+    items: () => [...document.querySelectorAll('.item-card[data-item]')].filter(isVisible).map((element) => element.dataset.item),
     pressItemCard: (itemId) => click(itemCard(itemId)),
-    fadedItems: () => [...document.querySelectorAll('.item-card.is-hidden')].filter(isVisible).map((element) => element.dataset.item),
+    fadedItems: () => [...document.querySelectorAll('.item-card[data-item].is-hidden')].filter(isVisible).map((element) => element.dataset.item),
     isItemCardSaving: (itemId) => itemCard(itemId).getAttribute('aria-busy') === 'true',
     itemCardMessageOf(itemId) {
       const message = itemCard(itemId).querySelector(':scope > .save-message');
@@ -431,6 +459,51 @@ function makeUi(document, settle) {
     itemImages: (itemId) => [...itemCard(itemId).querySelectorAll('img')].map((image) => image.src),
     // 과거 시간 입력 창에서 고를 수 있는 것의 글자
     modalChoices: () => [...modal().querySelectorAll('.entry-pick-item')].map((label) => label.textContent),
+    // ── 할 일 (docs/할-일) ──
+    hasTabs: () => isVisible(document.getElementById('content-tabs')),
+    // tab: 'boss'(보스 타이머) 또는 'todo'(할 일)
+    openTab: (tab) => click(document.querySelector(`[data-tab="${tab}"]`)),
+    // 화면에 보이는 이벤트. 가린 이벤트는 가림 설정 모드에서만 보인다.
+    events: () => [...document.querySelectorAll('.event-card')].filter(isVisible).map((element) => element.dataset.event),
+    fadedEvents: () => [...document.querySelectorAll('.event-card.is-hidden')].filter(isVisible).map((element) => element.dataset.event),
+    pressEvent: (eventId) => click(eventCard(eventId)),
+    // 카드에 초점을 두고 키를 누른다. repeat: 누르고 있어서 되풀이된 것
+    pressKeyOnEvent(eventId, key, { repeat = false } = {}) {
+      eventCard(eventId).dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }));
+      return settle();
+    },
+    failEventImage: (eventId) => eventCard(eventId).querySelector('img').dispatchEvent(new document.defaultView.Event('error')),
+    isEventSaving: (eventId) => eventCard(eventId).getAttribute('aria-busy') === 'true',
+    // due: 기한(요일 빼고)   left: 남은 시간   stage: ok, soon(7일 안), urgent(3일 안)   image: 그림의 주소. 없으면 null   notice: 공지의 주소. 없으면 null
+    eventOf(eventId) {
+      const element = eventCard(eventId);
+      const due = element.querySelector('.event-due').cloneNode(true);
+      const day = due.querySelector('.event-day');
+      day.remove();
+      return {
+        name: element.querySelector('.item-name').textContent,
+        due: due.textContent.replace(/\s+/g, ' ').trim(),
+        weekday: day.textContent,
+        left: element.querySelector('.event-left').textContent,
+        stage: element.dataset.stage,
+        image: element.querySelector('img')?.src ?? null,
+        notice: element.querySelector('a')?.href ?? null,
+      };
+    },
+    // 키보드로 공지에 갈 수 있는지. jsdom은 inert를 따르지 않아 직접 본다.
+    canFocusNotice: (eventId) => eventCard(eventId).querySelector('a').closest('[inert]') === null,
+    // 공지를 누른다. 새 창으로 열리면 그 주소를, 열리지 않으면 null을 준다.
+    pressNotice(eventId) {
+      const link = eventCard(eventId).querySelector('a');
+      const isOpened = link.dispatchEvent(new document.defaultView.MouseEvent('click', { bubbles: true, cancelable: true }));
+      return isOpened && link.target === '_blank' ? link.href : null;
+    },
+    eventMessageOf(eventId) {
+      const message = eventCard(eventId).querySelector('.save-message');
+      return isVisible(message) && message.textContent !== '' ? message.dataset.kind : '';
+    },
+    // 진행 중인 이벤트가 없다는 안내 (D-27)
+    isNoEventsShown: () => isVisible(document.getElementById('no-events')),
     // 문의 (docs/문의/screen-design.md)
     toggleInquiry: () => click(document.getElementById('open-inquiry')),
     isInquiryOpen: () => isVisible(document.getElementById('inquiry-panel')),

@@ -21,7 +21,8 @@ test('101: 페이지를 열기만 하면 저장하지 않는다', async (t) => {
   assert.equal(site.canAdd(), true);
   assert.equal(site.canRecord('zakum'), true);
   await site.returnToTab();
-  assert.deepEqual((await site.reopen()).nicknames(), [FIRST]);
+  const reopened = await site.reopen();
+  assert.deepEqual(reopened.nicknames(), [FIRST]);
   assert.deepEqual(site.server.saves(), [], '빈 타이머를 저장함: 쓰지 않는 유저의 데이터가 DB에 쌓이는 것을 막기 위한 규칙');
 });
 
@@ -465,7 +466,8 @@ test('기존 기록을 옮길 때 권한이 없거나 새로고침이 필요하�
   const site = await openSite(t);
   for (const code of ['no_permission', 'update_required']) {
     site.server.plan('POST /timer/import', reject(code));
-    assert.equal((await site.reopen({ storage: OLD })).mode(), code);
+    const reopened = await site.reopen({ storage: OLD });
+    assert.equal(reopened.mode(), code);
   }
 });
 

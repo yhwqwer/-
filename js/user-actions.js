@@ -7,14 +7,15 @@ import {
 } from './notices.js';
 import { StorageFull } from './browser-storage.js';
 import { pagePath } from './page-address.js';
-import { cardId, hiddenBossesOf, hiddenItemsOf, itemCardId, itemSlotId } from './screen-state.js';
+import { fillTodos, revisionsOf } from './known-todos.js';
+import { cardId, hiddenPartsOf, itemCardId, itemSlotId, partCardId } from './screen-state.js';
 import { OwnerChanged, Rejected, Unconfirmed } from './server-api.js';
 import { createInquiryActions } from './inquiry-actions.js';
 import { createShareActions } from './share-actions.js';
 import { MAX_CHARACTERS, MAX_NICKNAME_LENGTH, countLetters, countToDelete, cutNickname, entrySlotsOf, entryTimesOf, entryToFill, findWrongTime, itemSlotOf, slotLabelOf } from './timer-rules.js';
 
 export function createUserActions({
-  state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, now, newId,
+  state, api, storage, queue, modal, askLogin, askMerge, askProfile, askTimer, openShareModal, drawScreens, keepHiddenFocus, now, newId,
   askNickname, askItemName, isTabVisible, reloadPage, goToDiscord, copyText, openPage, showAddress, readPage, requestIds, inquiryWidget,
 }) {
   let loading = null;
@@ -46,6 +47,7 @@ export function createUserActions({
     state.messages.clear();
     state.postponedMerge = null;
     state.hiding = false;
+    state.justHidden = null;
     state.mode = 'loading';
     lateNotices = [];
     draw();
@@ -115,7 +117,10 @@ export function createUserActions({
       if (!address || storage.readViewer() === null) throw new Rejected({ code: 'no_permission' });
       return api.current().loadSharedTimer(address);
     }
-    return storage.readOldCharacters().length > 0 ? importOldRecords() : api.current().loadTimer();
+    if (storage.readOldCharacters().length > 0) return importOldRecords();
+    // 기다리는 사이에 화면의 내용이 바뀌어도, 보낸 변경 번호와 짝이 맞는 내용으로 채운다.
+    const known = state.copy;
+    return api.current().loadTimer(revisionsOf(known)).then((content) => ({ ...content, ...fillTodos(content, known) }));
   }
 
   // 서버를 쓰기 전의 기록을 서버로 옮긴다 (G-11). 옮기면 내 타이머의 최신 내용을 받는다.
@@ -152,8 +157,9 @@ export function createUserActions({
     if (before && !before.unsaved && state.selected?.id !== before.id) modal.tell(selectedGoneNotice(before, state.selected));
   }
 
-  function showLoaded({ account, bosses, items, timer }) {
-    showLatest({ account, bosses, items, characters: timer?.characters ?? [] });
+  // events, todos: fillTodos의 결과. 언제나 모두 받는 응답(로그인, 합치기, 옮기기)에서는 그대로 꺼낸다.
+  function showLoaded({ account, bosses, items, events, timer, todos = timer?.todos ?? null }) {
+    showLatest({ account, bosses, items, events, todos, characters: timer?.characters ?? [] });
     if (storage.readMergeCount() === null) state.postponedMerge = null; // 다른 탭에서 골랐을 수 있다
     state.mode = 'ready';
     storage.saveCopy(state.copy);
@@ -273,12 +279,15 @@ export function createUserActions({
     // 가림 설정 모드에서는 기록하거나 초기화하지 않는다 (docs/보스-카드-가리기 H-3). 아이템 칸도 같다.
     if (state.hiding && saving !== 'hidden') return;
 
+    const { tab } = state;
     state.saving.set(card, saving);
     state.messages.delete(card);
     draw();
     await save(character.id, what, send, (notice) => {
-      // 다른 캐릭터나 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
-      if (state.selected?.id === character.id && isTabVisible()) state.messages.set(card, notice);
+      // 다른 캐릭터나, 사이트 안의 다른 탭이나, 브라우저의 다른 탭을 보고 있으면 카드의 안내를 보지 못한다.
+      // 가림 설정 모드가 아니면 카드가 가려져 있을 수 있어서, 가리기의 안내는 카드에 두지 않는다.
+      const isCardVisible = saving !== 'hidden' || state.hiding;
+      if (isCardVisible && state.selected?.id === character.id && state.tab === tab && isTabVisible()) state.messages.set(card, notice);
       else modal.tell(notice);
     });
     state.saving.delete(card);
@@ -302,6 +311,35 @@ export function createUserActions({
       const { server: ready, id } = await saveFirst(server, character);
       await send(ready, id);
     });
+  }
+
+  // 종류마다 다른 요청과 화면 반영
+  const HIDDEN_SAVES = {
+    boss: { send: (server, ...hidden) => server.saveHidden(...hidden), confirm: state.confirmHidden },
+    item: { send: (server, ...hidden) => server.saveHiddenItem(...hidden), confirm: state.confirmHiddenItem },
+    event: { send: (server, ...hidden) => server.saveHiddenEvent(...hidden), confirm: (...hidden) => state.confirmHiddenEvent(...hidden) },
+  };
+
+  // 보스 카드, 아이템 칸, 이벤트를 가리거나 다시 보이게 한다. 서버가 확인한 뒤에 바꾼다 (docs/보스-카드-가리기 H-7).
+  // 펫 칸은 한 번에 가린다 (docs/기간제-아이템 I-15). kind: boss, item, event   part: 보스, 아이템 칸, 이벤트
+  async function saveHidden(kind, part, hidden) {
+    if (!isMine()) return;
+    const character = useSelected();
+    // 자리를 저장하는 동안에는 칸을 가리지 않는다.
+    if (kind === 'item' && Array.from({ length: part.slots }, (_, i) => itemSlotId(character.id, part.id, i + 1)).some((id) => state.saving.has(id))) return;
+    const { send, confirm } = HIDDEN_SAVES[kind];
+    let isSaved = false;
+    await saveOnPart(character, partCardId(character.id, kind, part.id), 'hidden', target.hidden(character, part, hidden), async (server) => {
+      const { server: ready, id } = await saveFirst(server, character);
+      const saved = await send(ready, id, part.id, hidden);
+      confirm(id, part.id, saved.hidden);
+      const isUndone = state.justHidden?.characterId === id && state.justHidden.kind === kind && state.justHidden.part.id === part.id;
+      // 모드에서는 가린 카드가 보여서 알리지 않는다. 응답을 기다리는 사이에 다른 캐릭터로 갔으면 그 캐릭터의 알림을 지우지 않는다.
+      if (saved.hidden && !state.hiding && state.selected?.id === id) state.justHidden = { kind, part, characterId: id };
+      else if (!saved.hidden && isUndone) state.justHidden = null;
+      isSaved = true;
+    });
+    if (isSaved && !state.hiding) keepHiddenFocus(kind, part, hidden);
   }
 
   const useItem = (character, item, slotNo, option, usedAt) => saveOnSlot(character, item, slotNo, target.itemUse(character, slotLabelOf(item, slotNo), option), async (server, id) => {
@@ -601,6 +639,12 @@ export function createUserActions({
     merge: () => sendMerge(true),
     chooseMerge: () => chooseMerge(),
 
+    // tab: 'boss' 또는 'todo' (docs/할-일 D-1)
+    selectTab(tab) {
+      state.tab = tab;
+      draw();
+    },
+
     selectCharacter(id) {
       usedSelected = true;
       state.select(id);
@@ -677,43 +721,32 @@ export function createUserActions({
       return recordBoss(character, boss, answer.entryNo, answer.time);
     },
 
-    // 가림 설정 모드를 켜고 끈다 (docs/보스-카드-가리기 H-2, H-4). 공유받은 타이머에서는 켜지 않는다 (H-11).
+    // 가림 설정 모드를 켜고 끈다 (docs/보스-카드-가리기 H-2). 공유받은 타이머에서는 켜지 않는다 (H-11).
     // 수정할 수 없는 동안에는 켜지 않는다. 켜 두면 다시 연결된 뒤에 갑자기 기록 버튼이 듣지 않는다.
     toggleHiding() {
       if (!isMine() || (!state.hiding && state.mode !== 'ready')) return;
       state.hiding = !state.hiding;
-      draw();
-    },
-    showHiding() {
-      if (!isMine() || state.mode !== 'ready' || state.hiding) return;
-      state.hiding = true;
+      state.justHidden = null;
       draw();
     },
 
-    // 가림 설정 모드에서 카드를 누르면 가리거나 다시 보이게 한다 (H-3). 서버가 확인한 뒤에 바꾼다 (H-7).
-    toggleHidden(boss) {
-      if (!state.hiding || !isMine()) return;
-      const character = useSelected();
-      const hidden = !hiddenBossesOf(character).includes(boss.id);
-      return saveOnCard(character, boss, 'hidden', target.hidden(character, boss, hidden), async (server) => {
-        const { server: ready, id } = await saveFirst(server, character);
-        const saved = await ready.saveHidden(id, boss.id, hidden);
-        state.confirmHidden(id, boss.id, saved.hidden);
-      });
+    // 가림 설정 모드에서 카드를 누르면 가리거나 다시 보이게 한다 (H-3).
+    toggleHidden(kind, part) {
+      if (!state.hiding) return;
+      return saveHidden(kind, part, hiddenPartsOf(state.selected, kind, [part]).length === 0);
     },
-
-    // 아이템 칸도 같다. 펫 칸은 한 번에 가린다 (docs/기간제-아이템 I-15).
-    toggleHiddenItem(item) {
-      if (!state.hiding || !isMine()) return;
-      const character = useSelected();
-      // 자리를 저장하는 동안에는 가리지 않는다.
-      if (Array.from({ length: item.slots }, (_, i) => itemSlotId(character.id, item.id, i + 1)).some((id) => state.saving.has(id))) return;
-      const hidden = !hiddenItemsOf(character).includes(item.id);
-      return saveOnPart(character, itemCardId(character.id, item.id), 'hidden', target.hidden(character, item, hidden), async (server) => {
-        const { server: ready, id } = await saveFirst(server, character);
-        const saved = await ready.saveHiddenItem(id, item.id, hidden);
-        state.confirmHiddenItem(id, item.id, saved.hidden);
-      });
+    // 카드의 가리기 버튼 (H-19), 가린 항목 목록의 "다시 보이기" (H-4), 방금 가린 것 되돌리기 (H-20)
+    hide: (kind, part) => saveHidden(kind, part, true),
+    showAgain: (kind, part) => saveHidden(kind, part, false),
+    undoHidden() {
+      const { justHidden } = state;
+      if (justHidden && justHidden.characterId === state.selected?.id) return saveHidden(justHidden.kind, justHidden.part, false);
+    },
+    // 알림을 보여줄 시간이 지났다. 그 사이에 다른 것을 가렸으면 그 알림은 그대로 둔다.
+    forgetHidden(justHidden) {
+      if (state.justHidden !== justHidden) return;
+      state.justHidden = null;
+      draw();
     },
 
     // ── 기간제 아이템 (docs/기간제-아이템) ──

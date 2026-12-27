@@ -1,4 +1,4 @@
-// 주소를 보고 어떤 화면을 열지 정한다 (docs/타이머-공유-및-저장/api.md 5장).
+// 주소를 보고 어떤 화면을 열지 정한다 (docs/타이머-공유-및-저장/api.md 4장).
 //   (없음)               { kind: 'mine' }              내 타이머
 //   invite/?code=초대 값   { kind: 'invite', code }      초대 링크
 //   timer/?id=타이머 주소   { kind: 'shared', address }   공유받은 타이머

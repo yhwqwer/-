@@ -37,6 +37,7 @@ function sharedStatements(columns: Columns, character: Sql): Statements<SharedRo
 }
 
 // 주인의 디스코드 정보와 createRequestId는 넣지 않는다. 가린 보스는 공유받은 사람에게도 가린다 (H-11).
+// 할 일은 읽지도 않는다 (docs/할-일 D-25).
 function toSharedContent(viewer: Viewer | ViewerChange, [[status], [share], ...rows]: Results<SharedRows>, whyNot: 'no_permission' | 'invite_invalid') {
   if (viewer.kind === 'account' && !status?.hasAccount) throw new Rejection('login_expired');
   if (status?.isOwner) return { mine: true }; // 사이트가 내 타이머를 연다 (S-14)

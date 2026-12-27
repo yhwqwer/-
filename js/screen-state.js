@@ -2,12 +2,12 @@
 //   saved  서버가 확인해 준 내용. 브라우저에도 사본으로 남긴다.
 //   early  서버가 확인하기 전에 먼저 보여주는 변경 (3.3). 저장에 실패하면 빼기만 하면 원래대로 돌아간다.
 
-import { FIRST_NICKNAME, usableItems } from './timer-rules.js';
+import { FIRST_NICKNAME, usableEvents, usableItems } from './timer-rules.js';
 
 // 저장된 캐릭터가 하나도 없을 때 보여주는 캐릭터 (T-18). 이 캐릭터로 무엇을 하면 그때 서버에 만들고, 그 전에는 사본에도 남기지 않는다.
 const FIRST_CHARACTER = { id: 'first', nickname: FIRST_NICKNAME, records: {}, extraRecords: {}, hiddenBosses: [], itemSlots: {}, hiddenItems: [], unsaved: true };
 
-const EMPTY = { loadedAt: null, account: null, bosses: [], items: [], characters: [] }; // 공유받은 타이머면 name도 있다
+const EMPTY = { loadedAt: null, account: null, bosses: [], items: [], characters: [], events: null, todos: null }; // 공유받은 타이머면 name도 있다. events와 todos는 known-todos.js
 
 export function createScreenState() {
   let saved = EMPTY;
@@ -19,7 +19,11 @@ export function createScreenState() {
     const left = saved.characters.filter(({ id }) => !deleted.has(id));
     const shown = left.length === 0 && state.hasContent && state.page.kind === 'mine' ? [FIRST_CHARACTER] : left;
     const nicknames = new Map([...early].filter((change) => !change.deleted).map(({ id, nickname }) => [id, nickname]));
-    return shown.map((character) => ({ ...character, nickname: nicknames.get(character.id) ?? character.nickname }));
+    return shown.map((character) => ({
+      ...character,
+      nickname: nicknames.get(character.id) ?? character.nickname,
+      hiddenEvents: saved.todos?.byCharacter[character.id]?.hiddenEvents ?? [],
+    }));
   }
 
   // 내용이 바뀔 때마다 부른다. 선택한 캐릭터가 사라졌으면 그 자리의 캐릭터를 선택한다.
@@ -42,6 +46,7 @@ export function createScreenState() {
     // not_shared: 공유받은 타이머를 볼 권한이 없음   invite_invalid: 쓸 수 없는 초대 링크
     // 나머지는 수정할 수 없는 이유다. offline: 서버 장애   no_permission: 권한 없음   login_expired: 로그인이 풀림   import_failed: 기존 기록을 옮기지 못함   storage_full: 브라우저의 저장 공간이 부족함   storage_blocked: 브라우저가 저장을 막음   too_many_requests: 너무 많이 요청함   update_required: 새로고침 필요
     mode: 'loading',
+    tab: 'boss', // 보고 있는 탭. 'boss'(보스 타이머) 또는 'todo'(할 일). 저장하지 않는다 (docs/할-일 D-1).
     adding: false, // 캐릭터를 추가하고 서버의 확인을 기다리는 중
     saving: new Map(), // 저장을 기다리는 보스 카드 (cardId) → 저장하는 입장 번호. 모두 초기화면 null. 아이템 칸의 자리(itemSlotId)도 있다
     messages: new Map(), // 보스 카드(cardId)나 아이템 칸의 자리(itemSlotId)에 보여줄 안내
@@ -51,6 +56,7 @@ export function createScreenState() {
     accountBusy: false, // 로그인하러 가거나, 기록을 합치거나, 탈퇴하는 중. 로그인 버튼과 계정 메뉴를 누를 수 없다.
     hasGuestTimer: false, // 로그인하면서 옮길 타이머가 있는지
     postponedMerge: null, // 합치기를 미뤄 두고 캐릭터를 지우는 중이면 이 브라우저의 캐릭터 수 (5.3)
+    justHidden: null, // 방금 가려서 되돌리기를 보여줄 것 { kind, part, characterId } (docs/보스-카드-가리기 H-20)
     hiding: false, // 가림 설정 모드를 켰는지. 저장하지 않고 이 탭에서만 켠다 (docs/보스-카드-가리기 H-2).
 
     get hasContent() { return saved.loadedAt !== null; },
@@ -60,6 +66,11 @@ export function createScreenState() {
     get bosses() { return state.selected ? saved.bosses : []; },
     // 기간제 아이템 칸 (docs/기간제-아이템). 예전에 적은 사본에는 없다.
     get items() { return state.selected ? usableItems(saved.items) : []; },
+    // 이벤트 (docs/할-일). 기한이 지난 것도 있다.
+    get events() { return state.selected ? usableEvents(saved.events?.list) : []; },
+    get hasEventList() { return Boolean(saved.events); }, // 서버에서 이벤트 목록을 받은 적이 있는지
+    // 할 일 탭을 보여주는지. 공유받은 타이머에는 없다 (D-25).
+    get showsTodo() { return state.tab === 'todo' && state.page.kind === 'mine' && state.selected !== null; },
     // 저장된 캐릭터가 없으면 아직 저장하지 않은 첫 캐릭터(unsaved) 하나다.
     get characters() { return characters(); },
     get savedCount() { return characters().filter(({ unsaved }) => !unsaved).length; },
@@ -106,6 +117,13 @@ export function createScreenState() {
       const others = hiddenItemsOf(character).filter((hiddenId) => hiddenId !== itemId);
       return { ...character, hiddenItems: hidden ? [...others, itemId] : others };
     }),
+    // 변경 번호를 비운다. 내용이 그 번호의 내용과 달라졌으므로, 다음에 불러올 때 모두 받는다.
+    confirmHiddenEvent(id, eventId, hidden) {
+      const { byCharacter = {} } = saved.todos ?? {};
+      const others = (byCharacter[id]?.hiddenEvents ?? []).filter((hiddenId) => hiddenId !== eventId);
+      const todo = { ...byCharacter[id], hiddenEvents: hidden ? [...others, eventId] : others };
+      state.load({ ...saved, todos: { revision: null, byCharacter: { ...byCharacter, [id]: todo } } });
+    },
     // clearedAt이 null이면 기록을 지운다. entryNo가 null이면 그 보스의 입장 기록을 모두 지운다.
     // 첫 번째 입장 기록은 records에, 두 번째부터는 extraRecords에 둔다. 서버가 주는 모양과 같다.
     confirmRecord: (id, bossId, entryNo, clearedAt) => changeCharacter(id, (character) => {
@@ -138,12 +156,28 @@ export const cardId = (characterId, bossId) => `${characterId}/${bossId}`;
 export const itemSlotId = (characterId, itemId, slotNo) => `${characterId}/item/${itemId}/${slotNo}`;
 // 아이템 칸 전체. 가리기를 저장할 때 쓴다.
 export const itemCardId = (characterId, itemId) => `${characterId}/item/${itemId}`;
+export const eventCardId = (characterId, eventId) => `${characterId}/event/${eventId}`;
 
 // 캐릭터가 가린 보스의 id. 예전 사본이나 서버가 주지 않았으면 가린 보스가 없다.
 // 보스 목록에 없는 id도 그대로 둔다. 그 보스가 다시 들어오면 가린 그대로다 (H-14).
 export const hiddenBossesOf = (character) => (Array.isArray(character?.hiddenBosses) ? character.hiddenBosses : []);
 // 캐릭터가 가린 아이템 칸의 id. 가린 보스와 같다 (docs/기간제-아이템 I-15).
 export const hiddenItemsOf = (character) => (Array.isArray(character?.hiddenItems) ? character.hiddenItems : []);
+// 캐릭터가 가린 이벤트의 id (docs/할-일 D-8)
+export const hiddenEventsOf = (character) => (Array.isArray(character?.hiddenEvents) ? character.hiddenEvents : []);
 
+// 가릴 수 있는 것의 종류. boss(보스), item(아이템 칸), event(이벤트)
+const HIDDEN_KINDS = {
+  boss: { idOf: cardId, hiddenOf: hiddenBossesOf },
+  item: { idOf: itemCardId, hiddenOf: hiddenItemsOf },
+  event: { idOf: eventCardId, hiddenOf: hiddenEventsOf },
+};
+// 가리기를 저장할 때 쓰는 카드의 id
+export const partCardId = (characterId, kind, partId) => HIDDEN_KINDS[kind].idOf(characterId, partId);
+// parts 중에 캐릭터가 가린 것
+export const hiddenPartsOf = (character, kind, parts) => parts.filter(({ id }) => HIDDEN_KINDS[kind].hiddenOf(character).includes(id));
+
+// 수정하는 버튼을 보여주는지. 최신 내용을 기다리는 동안에는 보이지만 누를 수 없다.
+export const canEdit = ({ page, mode }) => page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
 // 화면을 가림 설정 모드로 보여주는지. 수정할 수 있는 내 타이머에서만 그렇다.
-export const showsHiding = ({ hiding, page, mode }) => hiding && page.kind === 'mine' && (mode === 'ready' || mode === 'loading');
+export const showsHiding = ({ hiding, page, mode }) => hiding && canEdit({ page, mode });

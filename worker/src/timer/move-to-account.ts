@@ -3,6 +3,7 @@
 import { MAX_CHARACTERS } from '../../../js/timer-rules.js';
 import { sql, type Sql, type Statements } from '../common/database';
 import { timerOfAccount, timerOfEditKey } from './owner';
+import { changeTodoRevision } from './todo-sql';
 
 const characterCount = (timer: Sql) => sql`(SELECT COUNT(*) FROM characters WHERE timer_id = ${timer})`;
 
@@ -10,7 +11,7 @@ type When = 'one_side_empty' | 'within_limit';
 
 // when: 계정에 이미 타이머가 있을 때 합쳐도 되는 조건.
 // 로그인할 때는 한쪽에 캐릭터가 없을 때만 합치고, 유저가 합치기를 골랐으면 최대 개수를 넘지 않을 때 합친다.
-export function moveToAccount(account: Sql, editKey: string | null, when: When): Statements<[object, object, object]> {
+export function moveToAccount(account: Sql, editKey: string | null, when: When): Statements<[object, object, object, object]> {
   const from = timerOfEditKey(editKey);
   const to = timerOfAccount(account);
   const canJoin = when === 'one_side_empty'
@@ -27,6 +28,8 @@ export function moveToAccount(account: Sql, editKey: string | null, when: When):
       SET timer_id = ${to},
         sort_order = sort_order + (SELECT COALESCE(MAX(sort_order), 0) FROM characters WHERE timer_id = ${to})
       WHERE timer_id = ${from} AND ${to} IS NOT NULL AND ${canJoin}`,
+    // 가린 이벤트도 캐릭터를 따라온다. 계정을 쓰던 다른 기기가 새로 받게 한다.
+    changeTodoRevision(to),
     // 옮길 것이 남지 않은 비로그인 타이머를 지운다.
     sql`
       DELETE FROM timers

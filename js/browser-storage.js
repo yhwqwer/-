@@ -1,5 +1,7 @@
 // 브라우저(localStorage)에 저장한 값을 읽고 쓴다.
 
+import { cleanTodos } from './known-todos.js';
+
 const EDIT_KEY = 'bossTimer.editKey'; // 이 타이머를 수정할 수 있는 키. 화면, 주소, 로그에 드러내지 않는다.
 const GUEST_KEY = 'bossTimer.guestKey'; // 로그인하지 않고 공유받은 타이머를 볼 때 쓰는 읽기 키. 초대 링크로 들어간 적이 있을 때만 있다.
 const LOGIN = 'bossTimer.login'; // { id, token }. id는 로그인할 때마다 새로 만들고, 토큰을 새로 받아도 그대로다.
@@ -151,7 +153,10 @@ export function createBrowserStorage(storage, newId) {
     saveEditKey: (editKey) => write(EDIT_KEY, editKey),
     deleteEditKey: () => storage.removeItem(EDIT_KEY),
 
-    readCopy: () => readContent(COPY),
+    readCopy() {
+      const copy = readContent(COPY);
+      return copy && cleanTodos(copy);
+    },
     saveCopy: (copy) => saveContent(COPY, copy),
     deleteCopy: () => storage.removeItem(COPY),
     readSharedCopy: (address) => readContent(SHARED_COPY + address),

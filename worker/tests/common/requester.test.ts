@@ -56,7 +56,10 @@ describe('누가 보냈는지 확인', () => {
         expect(withToken, `${route}에 틀린 로그인 토큰`).toMatchObject({ code: 'login_expired' });
       }
     }
-    expect(await savedData(), '거절한 요청이 DB를 바꿨다').toEqual(before);
+
+    const after = await savedData();
+
+    expect(after, '거절한 요청이 DB를 바꿨다').toEqual(before);
   });
 
   test('134, 218: 정상적으로 로그인해도 다른 유저의 타이머를 읽거나 바꿀 수 없다', async () => {
@@ -68,11 +71,17 @@ describe('누가 보냈는지 확인', () => {
 
     for (const route of ['POST /timer/record', 'POST /timer/record/reset', 'POST /timer/hidden', 'POST /timer/character/rename']) {
       const body = rightBody(characterId, '')[route]?.[0];
-      expect((await send(route, { token: me.token, body })).code, `${route}: 번호만 알면 남의 기록을 바꿀 수 있다`).toBe('character_gone');
+      const answer = await send(route, { token: me.token, body });
+      expect(answer.code, `${route}: 번호만 알면 남의 기록을 바꿀 수 있다`).toBe('character_gone');
     }
+
     await send('POST /timer/character/delete', { token: me.token, body: { characterId } });
-    expect(await savedData()).toEqual(before);
-    expect(await loadCharacters(me)).toMatchObject([{ nickname: '내 캐릭터' }]);
+
+    const after = await savedData();
+    const myCharacters = await loadCharacters(me);
+
+    expect(after).toEqual(before);
+    expect(myCharacters).toMatchObject([{ nickname: '내 캐릭터' }]);
   });
 
   test('222: 모든 기기에서 로그아웃한 토큰은 어떤 요청에도 쓸 수 없다', async () => {
@@ -81,15 +90,26 @@ describe('누가 보냈는지 확인', () => {
     const editKey = await createTimer();
     await createCharacter(editKey);
     const emptyTimerKey = await createTimer();
-    expect((await send('POST /account/logout-all', { token: me.token })).status).toBe(204);
+
+    const logout = await send('POST /account/logout-all', { token: me.token });
+
     const before = await savedData();
+
+    expect(logout.status).toBe(204);
+
     for (const route of routesToCheck) {
       for (const body of rightBody(characterId, editKey)[route] ?? []) {
-        expect((await send(route, { token: me.token, body })).code, `${route}: 훔친 로그인을 끊을 수 없다`).toBe('login_expired');
+        const answer = await send(route, { token: me.token, body });
+        expect(answer.code, `${route}: 훔친 로그인을 끊을 수 없다`).toBe('login_expired');
       }
     }
+
     await send('POST /account/merge', { token: me.token, body: { editKey: emptyTimerKey, merge: true } });
-    expect((await send('GET /timer', { token: me.token })).code).toBe('login_expired');
-    expect(await savedData()).toEqual(before);
+
+    const withOldToken = await send('GET /timer', { token: me.token });
+    const after = await savedData();
+
+    expect(withOldToken.code).toBe('login_expired');
+    expect(after).toEqual(before);
   });
 });

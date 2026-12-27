@@ -14,6 +14,8 @@ body {
     max-width: 1280px;
     margin: 0 auto;
     min-width: 0;
+    min-height: 100vh;
+    min-height: 100dvh; /* 폰에서 주소창을 뺀 높이 */
 }
 /* 개발 사이트에만 나온다 (vite.config.js) */
 .dev-site {
@@ -143,7 +145,6 @@ h1 {
    아이템 칸도 같다 (docs/기간제-아이템 I-15) */
 .boss-card.is-hiding,
 .item-card.is-hiding {
-    position: relative;
     cursor: pointer;
     border-color: #ffb74d;
 }
@@ -152,7 +153,8 @@ h1 {
 .boss-card.is-hiding .entry-reset,
 .item-card.is-hiding .item-slot-name,
 .item-card.is-hiding .item-tools,
-.item-card.is-hiding .item-buttons {
+.item-card.is-hiding .item-buttons,
+.item-card.is-hiding .event-notice {
     pointer-events: none;
 }
 .boss-card.is-hiding:hover,
@@ -179,12 +181,215 @@ h1 {
     right: 12px;
     font-size: 18px;
 }
-.hidden-info {
+/* 카드 오른쪽 위의 가리기 버튼 (docs/보스-카드-가리기 H-19) */
+.boss-card,
+.item-card {
+    position: relative;
+}
+.item-header {
+    padding-right: 30px;
+}
+.hide-card {
+    position: absolute;
+    top: 8px;
+    right: 8px;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 10px;
-    margin-top: 16px;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    overflow: visible; /* 툴팁이 버튼 밖에 보인다 */
+    background: #2f2f2f;
+    color: #e6e6e6;
+    border: 1px solid #5a5a5a;
+    border-radius: 8px;
+}
+/* 손가락으로 누르기 쉽게, 보이는 것보다 넓게 눌린다 */
+.hide-card::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+}
+.hide-card:focus-visible {
+    color: #ffb74d;
+    border-color: #ffb74d;
+}
+.hide-card[aria-busy="true"] .hidden-icon {
+    display: none;
+}
+.hide-card[aria-busy="true"]::after {
+    content: '⏳';
+}
+.hidden-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+/* 기다리지 않고 바로 뜬다. 마우스가 있는 기기와, 키보드로 버튼에 갔을 때만 보인다 */
+.hide-tooltip {
+    visibility: hidden;
+    position: absolute;
+    z-index: 1;
+    bottom: calc(100% + 9px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+    background: #ffb74d;
+    color: #1a1a1a;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+.hide-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-left: -6px;
+    border: 6px solid transparent;
+    border-top-color: #ffb74d;
+    border-bottom: 0;
+}
+.hide-card:focus-visible .hide-tooltip {
+    visibility: visible;
+}
+@media (hover: hover) {
+    .hide-card:hover:not(:disabled) {
+        color: #ffb74d;
+        border-color: #ffb74d;
+    }
+    .hide-card:hover:not(:disabled) .hide-tooltip {
+        visibility: visible;
+    }
+}
+/* 카드 위의 "가린 항목 n개"와 펼친 목록 (H-4) */
+.hidden-bar {
+    margin: -4px 0 16px;
+}
+.hidden-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.show-again {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 6px 12px 6px 8px;
+    background: #1a1a1a;
+    color: #ddd;
+    border: 1px dashed #555;
+    border-radius: 10px;
+    font-size: 14px;
+    text-align: left;
+}
+.show-again:hover:not(:disabled) {
+    border-color: #ffb74d;
+}
+.show-again img {
+    flex: none;
+    width: 30px;
+    height: 28px;
+    object-fit: contain;
+}
+.show-again-name {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.show-again-label {
+    flex: none;
+    font-size: 12px;
+    color: #ffb74d;
+}
+/* 다시 보이게 하는 중 (H-7) */
+.show-again[aria-busy="true"] .show-again-label {
+    display: none;
+}
+.show-again[aria-busy="true"]::after {
+    content: '⏳';
+}
+/* 방금 가린 것을 되돌리는 알림 (H-20) */
+.hidden-notice {
+    position: fixed;
+    z-index: 1;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 6px 6px 6px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    background: #f5f5f5;
+    color: #1a1a1a;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+}
+.hidden-notice-text {
+    min-width: 0;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+.hidden-notice-undo {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    width: auto;
+    padding: 10px 12px;
+    background: none;
+    color: #b34700;
+    font-size: 14px;
+    font-weight: 800;
+}
+/* 알림이 사라질 때까지 차오르는 고리. 걸리는 시간은 hidden-notice.js가 넣는다 */
+.hidden-notice-ring,
+.hidden-notice-ring svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+.hidden-notice-ring path {
+    fill: none;
+    stroke: #d8c4b8;
+    stroke-width: 3;
+}
+.hidden-notice-ring path:last-child {
+    stroke: currentColor;
+    stroke-dasharray: 50.3; /* 고리의 둘레 */
+    animation: notice-fill linear both;
+}
+@keyframes notice-fill {
+    from { stroke-dashoffset: 50.3; }
+    to { stroke-dashoffset: 0; }
+}
+/* 되돌리는 중이면 고리의 일부가 돈다 */
+.hidden-notice-undo[aria-busy="true"] .hidden-notice-ring svg {
+    animation: notice-spin 0.8s linear infinite;
+}
+.hidden-notice-undo[aria-busy="true"] .hidden-notice-ring path:last-child {
+    animation: none;
+    stroke-dashoffset: 36;
+}
+@keyframes notice-spin {
+    to { transform: rotate(360deg); }
 }
 /* 모든 구역이 비었을 때 (docs/기간제-아이템 I-17) */
 .nothing-shown {
@@ -210,14 +415,23 @@ h1 {
     }
 }
 .hidden-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     width: auto;
     background: #2a2a2a;
     color: #ddd;
     border: 1px solid #555;
-    padding: 6px 14px;
+    padding: 8px 12px;
     font-size: 13px;
-    border-radius: 6px;
-    cursor: pointer;
+    border-radius: 8px;
+}
+/* 펼칠 수 있을 때만 화살표를 붙인다 */
+.hidden-count:not(:disabled)::after {
+    content: '▾';
+}
+.hidden-count[aria-expanded="true"]::after {
+    content: '▴';
 }
 .hidden-count:hover:not(:disabled) {
     border-color: #ffb74d;
@@ -228,6 +442,7 @@ h1 {
 }
 .boss-header {
     display: flex;
+    min-height: 74px; /* 그림보다 조금 높게 해서, 이름과 가리기 버튼 사이를 띄운다 */
     align-items: center;
     gap: 12px;
     margin-bottom: 8px;
@@ -253,6 +468,7 @@ h1 {
     line-height: 1;
 }
 .boss-heading {
+    align-self: flex-end; /* 가리기 버튼보다 아래에 둬서, 이름이 버튼 때문에 잘리지 않는다 */
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1019,6 +1235,16 @@ button:disabled {
     .status-updating {
         bottom: 80px;
     }
+    /* 왼쪽에 쌓인 버튼의 옆, 문의 버튼의 위 */
+    .hidden-notice {
+        left: 80px;
+        right: 16px;
+        bottom: 80px;
+        transform: none;
+        width: auto;
+        max-width: none;
+        justify-content: space-between;
+    }
 }
 
 /* 오른쪽 아래의 문의 버튼과 문의 창 (docs/문의/screen-design.md) */
@@ -1236,9 +1462,12 @@ button:disabled {
 }
 
 footer {
+    /* 내용이 짧아도 화면 맨 아래에 둔다. 내용이 길면 내용의 끝에 있다 */
+    position: sticky;
+    top: 100vh;
     text-align: center;
-    margin-top: 30px;
-    padding-bottom: 90px; /* 맨 아래까지 내리면 떠 있는 버튼이 마지막 카드를 가리지 않는다 */
+    margin-top: 105px; /* 맨 아래까지 내리면 떠 있는 버튼이 마지막 카드를 가리지 않는다 */
+    padding-bottom: 15px;
     font-size: 11px;
     color: #777;
     overflow-wrap: anywhere;
@@ -1501,4 +1730,104 @@ footer {
     .item-card.wide .save-message {
         grid-column: 1 / -1;
     }
+}
+
+/* ── 보스 타이머 탭과 할 일 탭 (docs/할-일 D-1) ── */
+.content-tabs {
+    display: flex;
+    margin-bottom: 18px;
+    border-bottom: 1px solid #333;
+}
+.content-tab {
+    flex: 1;
+    padding: 12px 6px;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: #999;
+    font-size: 15px;
+}
+.content-tab[aria-pressed="true"] {
+    color: #ffb74d;
+    border-bottom-color: #ff9800;
+}
+
+/* 이벤트. 카드의 틀은 아이템 칸과 같다 */
+.event-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+}
+@media (min-width: 1020px) {
+    .event-list {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+.event-card .item-header {
+    min-height: 40px;
+}
+/* 그림을 불러오지 못했으면 자리를 비워 두지 않는다 */
+.event-card .item-art:empty {
+    display: none;
+}
+.event-card .item-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+/* 공지로 가는 화살표 (D-28). 손가락으로 누르기 쉽게, 보이는 것보다 넓게 눌린다 */
+.event-notice {
+    display: inline-block;
+    padding: 10px;
+    margin: -10px -10px -10px -4px;
+    line-height: 0;
+    color: #999;
+    vertical-align: middle;
+}
+.event-notice svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.event-notice:hover {
+    color: #ffb74d;
+}
+.event-due {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+.event-day {
+    font-size: 15px;
+    color: #bbb;
+}
+.event-left {
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #66bb6a;
+}
+/* 7일 안: 주황   3일 안: 빨강 (D-4) */
+.event-card[data-stage="soon"] .event-left {
+    color: #ff9800;
+}
+.event-card[data-stage="urgent"] .event-left {
+    color: #ff5252;
+}
+.event-card .save-message {
+    margin: 8px 0 0;
+}
+.no-events {
+    padding: 26px 0;
+    text-align: center;
+    font-size: 14px;
+    color: #999;
 }
