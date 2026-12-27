@@ -14,6 +14,8 @@ body {
     max-width: 1280px;
     margin: 0 auto;
     min-width: 0;
+    min-height: 100vh;
+    min-height: 100dvh; /* 폰에서 주소창을 뺀 높이 */
 }
 /* 개발 사이트에만 나온다 (vite.config.js) */
 .dev-site {
@@ -1237,9 +1239,12 @@ button:disabled {
 }
 
 footer {
+    /* 내용이 짧아도 화면 맨 아래에 둔다. 내용이 길면 내용의 끝에 있다 */
+    position: sticky;
+    top: 100vh;
     text-align: center;
-    margin-top: 30px;
-    padding-bottom: 90px; /* 맨 아래까지 내리면 떠 있는 버튼이 마지막 카드를 가리지 않는다 */
+    margin-top: 105px; /* 맨 아래까지 내리면 떠 있는 버튼이 마지막 카드를 가리지 않는다 */
+    padding-bottom: 15px;
     font-size: 11px;
     color: #777;
     overflow-wrap: anywhere;
