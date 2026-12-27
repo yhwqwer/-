@@ -442,6 +442,7 @@ h1 {
 }
 .boss-header {
     display: flex;
+    min-height: 74px; /* 그림보다 조금 높게 해서, 이름과 가리기 버튼 사이를 띄운다 */
     align-items: center;
     gap: 12px;
     margin-bottom: 8px;
