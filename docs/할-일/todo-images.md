@@ -6,14 +6,18 @@
 
 ## 어디서 가져왔는지
 
-그림은 [maplestory.io](https://maplestory.io)에서 가져왔다. 쿠폰과 택배는 받은 그대로이고, 주소는 `https://maplestory.io/api/{지역}/{버전}/{종류}/{번호}/icon`이다.
+그림은 [maplestory.io](https://maplestory.io)에서 가져왔다. 아래 표의 그림은 받은 그대로이고, 주소는 `https://maplestory.io/api/{지역}/{버전}/{종류}/{번호}/icon`이다.
 
 | 파일 | 그림 | 지역과 버전 | 종류 | 번호 |
 |---|---|---|---|---|
 | `exp-coupon.png` | 경험치 2배 쿠폰 (1시간) | KMS 389 | item | 2450042 |
 | `parcel.png` | 택배 NPC (Duey) | GMS 83 | npc | 9010009 |
+| `thor.png` | 토르 (행복한 마을의 NPC) | KMS 389 | npc | 2002002 |
+| `lilin-ring.png` | 리린의 반지 | KMS 389 | item | 1112405 |
 
 `bulb.png`(퀘스트 알림 전구)는 `https://maplestory.io/api/wz/img/KMS/330/Effect/BasicEff.img/QuestAlert/Default/0`에서 받아, 전구 둘레의 빛을 지우고 전구 크기로 잘랐다. 그대로 쓰면 카드에서 전구가 너무 작게 보인다.
+
+`golden-temple.png`(황금사원 맵 로고)는 `https://maplestory.io/api/wz/img/KMS/330/Map/MapHelper.img/mark/GoldTempleTH`에서 받아, 반투명한 회색 배경과 테두리를 지우고 건물 크기로 잘랐다.
 
 ## 그림을 더할 때
 
